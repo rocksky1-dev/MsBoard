@@ -95,7 +95,7 @@ object MsBoardAgent {
 
         // 3. Brush size
         if (lower.contains("brush") || lower.contains("size") || lower.contains("thickness")) {
-            val num = Regex("\d+").find(lower)?.value?.toFloatOrNull()
+            val num = Regex("\\d+").find(lower)?.value?.toFloatOrNull()
             if (num != null) {
                 val clamped = num.coerceIn(2f, 28f)
                 actions.changeBrushSize(clamped)

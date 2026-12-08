@@ -228,8 +228,7 @@ object AiToolRouter {
         }
 
         val finalMsg = when {
-            executed.isNotEmpty() && textContent.isNotBlank() -> "$textContent
-Executed: ${executed.joinToString(", ")}"
+            executed.isNotEmpty() && textContent.isNotBlank() -> "$textContent\nExecuted: ${executed.joinToString(", ")}"
             executed.isNotEmpty() -> "Executed via $modelId: ${executed.joinToString(", ")}"
             textContent.isNotBlank() -> textContent
             else -> "Completed with no output."
