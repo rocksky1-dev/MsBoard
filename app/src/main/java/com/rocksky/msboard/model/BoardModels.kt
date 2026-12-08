@@ -15,11 +15,18 @@ enum class DockTool {
     MORE
 }
 
+enum class PenInputMode(val label: String) {
+    NORMAL("Pen"),
+    AUTO_TEXT("Auto Text"),
+    SHAPE_DETECTION("Shape Pen")
+}
+
 enum class PenStyle(val label: String) {
     NORMAL("Normal Pen"),
-    HIGHLIGHTER("Highlighter"),
-    MARKER("Marker"),
+    BRUSH("Brush Pen"),
     PENCIL("Pencil"),
+    MARKER("Marker"),
+    HIGHLIGHTER("Highlighter"),
     NEON("Neon Pen"),
     CALLIGRAPHY("Calligraphy"),
     LASER("Laser")
@@ -61,18 +68,25 @@ enum class Model3DKind(val label: String, val category: Model3DCategory, val sum
     OCTAHEDRON("Octahedron", Model3DCategory.MATHEMATICS, "8-face regular polyhedron"),
     PRISM("Triangular Prism", Model3DCategory.MATHEMATICS, "3D triangular prism"),
     ATOM_MODEL("Atom Model", Model3DCategory.PHYSICS, "Nucleus with 3 orbital electron rings"),
+    ELECTRIC_MOTOR("Electric Motor", Model3DCategory.PHYSICS, "Armature coil & magnetic field poles"),
+    PENDULUM("Simple Pendulum", Model3DCategory.PHYSICS, "Pivot, rod, and oscillating bob"),
     WATER_MOLECULE("H2O Molecule", Model3DCategory.CHEMISTRY, "Bent 104.5 deg molecular geometry"),
     DNA_HELIX("DNA Structure", Model3DCategory.BIOLOGY, "Double-helix strand with base pairs"),
     HUMAN_HEART("Human Heart", Model3DCategory.BIOLOGY, "4-chamber anatomical 3D model"),
+    PLANT_CELL("Plant Cell", Model3DCategory.BIOLOGY, "Cell wall, nucleus & organelles"),
     SOLAR_SYSTEM("Solar System", Model3DCategory.ASTRONOMY, "Sun with concentric planetary orbits"),
-    EARTH_GLOBE("Earth Structure", Model3DCategory.GEOGRAPHY, "3D latitude/longitude globe")
+    EARTH_GLOBE("Earth Structure", Model3DCategory.GEOGRAPHY, "3D latitude/longitude globe"),
+    VOLCANO("Volcano Structure", Model3DCategory.GEOGRAPHY, "Magma chamber, vent & cone")
 }
 
 enum class BoardBackground(val label: String) {
     WHITE("Pure White"),
     LIGHT_GRID("Grid Paper"),
     GRAPH_PAPER("Graph Paper"),
+    DOTTED("Dotted Paper"),
     RULED("Notebook"),
+    MUSIC_SHEET("Music Sheet"),
+    ISOMETRIC("Isometric"),
     DARK_SLATE("Dark Mode"),
     BLACKBOARD("Blackboard")
 }
@@ -125,6 +139,7 @@ data class BoardPage(
     val id: Int,
     val title: String = "Page $id",
     val background: BoardBackground = BoardBackground.WHITE,
+    val backgroundBitmap: Bitmap? = null,
     val strokes: List<BoardStroke> = emptyList(),
     val redoStack: List<BoardStroke> = emptyList(),
     val textItems: List<BoardTextItem> = emptyList(),

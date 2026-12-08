@@ -138,7 +138,7 @@ object BoardRepository {
         return arr.toString()
     }
 
-    private fun deserializePages(raw: String): List<BoardPage> {
+    fun deserializePages(raw: String): List<BoardPage> {
         val arr = JSONArray(raw)
         val result = mutableListOf<BoardPage>()
         for (i in 0 until arr.length()) {

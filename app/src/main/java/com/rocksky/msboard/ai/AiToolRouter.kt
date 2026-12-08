@@ -27,24 +27,26 @@ object AiToolRouter {
         actions: AgentActions
     ): AgentMessage {
         if (apiKey.isBlank()) {
-            return MsBoardAgent.processCommand(prompt, actions)
+            return AgentMessage(
+                id = System.nanoTime(),
+                isUser = false,
+                text = "AI API Key is required (no fake AI). Open Control -> API to configure your NVIDIA NIM (nvidia/nemotron-3.5-super-vl-120b-a12b) or Gemini API Key."
+            )
         }
         val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
         val cleanModel = modelId.ifBlank { DEFAULT_MODEL_ID }.trim()
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                val endpoint = if (cleanBase.contains("generativelanguage.googleapis.com")) {
+                if (cleanBase.contains("generativelanguage.googleapis.com")) {
                     return@withContext GeminiToolAgent.runWithGeminiOrLocal(apiKey, prompt, actions)
-                } else {
-                    "$cleanBase/chat/completions"
                 }
-
+                val endpoint = "$cleanBase/chat/completions"
                 val body = buildOpenAiCompatiblePayload(cleanModel, prompt)
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 10000
-                    readTimeout = 25000
+                    readTimeout = 30000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
@@ -59,7 +61,7 @@ object AiToolRouter {
                     return@withContext AgentMessage(
                         id = System.nanoTime(),
                         isUser = false,
-                        text = "API error ($code) from $cleanModel. Check API key or Model ID in Control -> API."
+                        text = "API returned HTTP $code from $cleanModel. Verify your API key and Base URL in Control -> API."
                     )
                 }
 
@@ -68,7 +70,7 @@ object AiToolRouter {
                 AgentMessage(
                     id = System.nanoTime(),
                     isUser = false,
-                    text = "Connection error (${err.message}). Falling back to offline agent."
+                    text = "Network/API error: ${err.message ?: "Unknown error"}. Action was NOT executed."
                 )
             }
         }
@@ -76,28 +78,31 @@ object AiToolRouter {
 
     private fun buildOpenAiCompatiblePayload(modelId: String, userPrompt: String): String {
         val tools = JSONArray()
-            .put(toolSchema("draw_text", "Write heading, explanation, or formula text onto the whiteboard", mapOf(
+            .put(toolSchema("add_text", "Write heading, explanation, or formula text onto the whiteboard", mapOf(
                 "text" to "string", "x" to "number", "y" to "number", "bold" to "boolean"
             )))
-            .put(toolSchema("draw_shape", "Draw a shape on the board (CIRCLE, RECTANGLE, TRIANGLE, ARROW, STAR)", mapOf(
+            .put(toolSchema("add_shape", "Draw a geometric shape on the board (CIRCLE, RECTANGLE, TRIANGLE, ARROW, STAR, LINE, ELLIPSE)", mapOf(
                 "shape" to "string"
             )))
-            .put(toolSchema("change_pen_color", "Change active pen color (blue, red, green, black, purple, orange, white)", mapOf(
+            .put(toolSchema("set_pen_color", "Change active pen color (blue, red, green, black, purple, orange, white)", mapOf(
                 "color" to "string"
             )))
-            .put(toolSchema("change_brush_size", "Change active brush thickness (2 to 28)", mapOf(
+            .put(toolSchema("set_brush_size", "Change active brush thickness (2 to 28)", mapOf(
                 "size" to "number"
             )))
-            .put(toolSchema("change_canvas_background", "Change board background (WHITE, LIGHT_GRID, GRAPH_PAPER, DARK_SLATE, BLACKBOARD)", mapOf(
+            .put(toolSchema("change_background", "Change board background (WHITE, LIGHT_GRID, GRAPH_PAPER, DOTTED, RULED, MUSIC_SHEET, ISOMETRIC, DARK_SLATE, BLACKBOARD)", mapOf(
                 "background" to "string"
             )))
             .put(toolSchema("create_page", "Create and switch to a new whiteboard page", mapOf(
                 "title" to "string"
             )))
-            .put(toolSchema("insert_3d_model", "Insert a 3D model (CUBE, PYRAMID, ATOM_MODEL, DNA_HELIX, SOLAR_SYSTEM, EARTH_GLOBE, HUMAN_HEART)", mapOf(
+            .put(toolSchema("insert_3d_model", "Insert an interactive 3D model (CUBE, PYRAMID, ATOM_MODEL, DNA_HELIX, SOLAR_SYSTEM, EARTH_GLOBE, HUMAN_HEART, ELECTRIC_MOTOR, PENDULUM, WATER_MOLECULE, VOLCANO)", mapOf(
                 "model" to "string"
             )))
-            .put(toolSchema("generate_graph", "Plot a mathematical function (sin or parabola) on coordinate axes", mapOf(
+            .put(toolSchema("create_table", "Draw a structured table grid on the whiteboard", mapOf(
+                "rows" to "number", "cols" to "number"
+            )))
+            .put(toolSchema("create_graph", "Plot a mathematical function (sin or parabola) on coordinate axes", mapOf(
                 "function_type" to "string"
             )))
             .put(toolSchema("create_presentation", "Export current board slides as a PPTX presentation", mapOf(
@@ -107,7 +112,7 @@ object AiToolRouter {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put(
                 "content",
-                "You are MsBoard AI Classroom Agent. Execute teacher instructions by calling the provided whiteboard tools (parallel_tool_calls supported). Always call tools when modifying or drawing on the board."
+                "You are MsBoard AI Classroom Operator. You MUST execute teacher requests using the provided whiteboard tools (parallel_tool_calls enabled). Never pretend an action succeeded if no tool was called."
             ))
             .put(JSONObject().put("role", "user").put("content", userPrompt))
 
@@ -157,22 +162,22 @@ object AiToolRouter {
             val args = runCatching { JSONObject(argsStr) }.getOrDefault(JSONObject())
 
             when (name) {
-                "draw_text" -> {
+                "add_text", "draw_text" -> {
                     val txt = args.optString("text", "Note")
-                    val x = args.optDouble("x", 180.0).toFloat()
-                    val y = args.optDouble("y", 160.0 + i * 48.0).toFloat()
+                    val x = args.optDouble("x", 160.0).toFloat()
+                    val y = args.optDouble("y", 140.0 + i * 48.0).toFloat()
                     val bold = args.optBoolean("bold", false)
                     actions.drawText(txt, Offset(x, y), Color(0xFF0F172A), if (bold) 22f else 18f, bold)
-                    executed.add("draw_text")
+                    executed.add("add_text")
                 }
-                "draw_shape" -> {
+                "add_shape", "draw_shape" -> {
                     val sName = args.optString("shape", "RECTANGLE").uppercase()
                     val kind = runCatching { ShapeKind.valueOf(sName) }.getOrDefault(ShapeKind.RECTANGLE)
                     val pts = ShapeUtils.buildShapePoints(kind, Offset(420f, 180f), Offset(740f, 440f))
                     actions.drawStroke(BoardStroke(System.nanoTime() + i, pts, Color(0xFF2563EB), 5f))
-                    executed.add("draw_shape($sName)")
+                    executed.add("add_shape($sName)")
                 }
-                "change_pen_color" -> {
+                "set_pen_color", "change_pen_color" -> {
                     val c = when (args.optString("color").lowercase()) {
                         "blue" -> Color(0xFF2563EB)
                         "red" -> Color(0xFFEF4444)
@@ -183,18 +188,18 @@ object AiToolRouter {
                         else -> Color(0xFF0F172A)
                     }
                     actions.changePenColor(c)
-                    executed.add("change_pen_color")
+                    executed.add("set_pen_color")
                 }
-                "change_brush_size" -> {
+                "set_brush_size", "change_brush_size" -> {
                     val sz = args.optDouble("size", 6.0).toFloat().coerceIn(2f, 28f)
                     actions.changeBrushSize(sz)
-                    executed.add("change_brush_size(${sz.toInt()})")
+                    executed.add("set_brush_size(${sz.toInt()})")
                 }
-                "change_canvas_background" -> {
+                "change_background", "change_canvas_background" -> {
                     val bName = args.optString("background", "WHITE").uppercase()
                     val bg = runCatching { BoardBackground.valueOf(bName) }.getOrDefault(BoardBackground.WHITE)
                     actions.changeBackground(bg)
-                    executed.add("change_canvas_background($bName)")
+                    executed.add("change_background($bName)")
                 }
                 "create_page" -> {
                     actions.createPage(args.optString("title", "Page"))
@@ -206,10 +211,21 @@ object AiToolRouter {
                     actions.insert3DModel(kind)
                     executed.add("insert_3d_model($mName)")
                 }
-                "generate_graph" -> {
+                "create_table" -> {
+                    val rows = args.optInt("rows", 3).coerceIn(1, 8)
+                    val cols = args.optInt("cols", 3).coerceIn(1, 8)
+                    val sx = 240f; val sy = 160f; val cw = 160f; val ch = 64f
+                    for (r in 0..rows) {
+                        actions.drawStroke(BoardStroke(System.nanoTime() + r, listOf(Offset(sx, sy + r * ch), Offset(sx + cols * cw, sy + r * ch)), Color(0xFF0F172A), 3f))
+                    }
+                    for (c in 0..cols) {
+                        actions.drawStroke(BoardStroke(System.nanoTime() + 20 + c, listOf(Offset(sx + c * cw, sy), Offset(sx + c * cw, sy + rows * ch)), Color(0xFF0F172A), 3f))
+                    }
+                    executed.add("create_table(${rows}x$cols)")
+                }
+                "create_graph", "generate_graph" -> {
                     val fnType = args.optString("function_type", "sin").lowercase()
-                    val cx = 640f
-                    val cy = 340f
+                    val cx = 640f; val cy = 340f
                     actions.drawStroke(BoardStroke(System.nanoTime(), listOf(Offset(cx - 260f, cy), Offset(cx + 260f, cy)), Color(0xFF64748B), 3f))
                     actions.drawStroke(BoardStroke(System.nanoTime() + 1, listOf(Offset(cx, cy - 180f), Offset(cx, cy + 180f)), Color(0xFF64748B), 3f))
                     val pts = (-100..100).map { k ->
@@ -218,7 +234,7 @@ object AiToolRouter {
                         Offset(cx + xNorm * 55f, cy - yNorm)
                     }
                     actions.drawStroke(BoardStroke(System.nanoTime() + 2, pts, Color(0xFF7C3AED), 5f))
-                    executed.add("generate_graph($fnType)")
+                    executed.add("create_graph($fnType)")
                 }
                 "create_presentation" -> {
                     val fName = actions.exportPresentation()
@@ -231,7 +247,7 @@ object AiToolRouter {
             executed.isNotEmpty() && textContent.isNotBlank() -> "$textContent\nExecuted: ${executed.joinToString(", ")}"
             executed.isNotEmpty() -> "Executed via $modelId: ${executed.joinToString(", ")}"
             textContent.isNotBlank() -> textContent
-            else -> "Completed with no output."
+            else -> "No tool calls or text returned by $modelId."
         }
         return AgentMessage(
             id = System.nanoTime(),
