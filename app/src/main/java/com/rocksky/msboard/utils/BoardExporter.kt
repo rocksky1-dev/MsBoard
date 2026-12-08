@@ -113,9 +113,9 @@ object BoardExporter {
 
     private fun drawPageToCanvas(canvas: Canvas, page: BoardPage, w: Int, h: Int) {
         val bgColor = when (page.background) {
-            BoardBackground.WHITE, BoardBackground.LIGHT_GRID, BoardBackground.GRAPH_PAPER, BoardBackground.RULED -> 0xFFFFFFFF.toInt()
             BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
             BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
+            else -> 0xFFFFFFFF.toInt()
         }
         canvas.drawColor(bgColor)
 

@@ -73,6 +73,7 @@ import com.rocksky.msboard.model.DockTool
 import com.rocksky.msboard.model.EraserMode
 import com.rocksky.msboard.model.Model3DCategory
 import com.rocksky.msboard.model.Model3DKind
+import com.rocksky.msboard.model.PenInputMode
 import com.rocksky.msboard.model.PenStyle
 import com.rocksky.msboard.model.ShapeKind
 import com.rocksky.msboard.ui.components.BoardCanvas
@@ -134,6 +135,9 @@ fun MsBoardScreen() {
 
     var activeTool by remember { mutableStateOf(DockTool.SELECT) }
     var penStyle by remember { mutableStateOf(PenStyle.NORMAL) }
+    var penInputMode by remember { mutableStateOf(PenInputMode.NORMAL) }
+    var autoTextLang by remember { mutableStateOf("English") }
+    var pendingShapeCandidate by remember { mutableStateOf<Pair<BoardStroke, List<Offset>>?>(null) }
     var activeColor by remember { mutableStateOf(Color(0xFF0F172A)) }
     val recentColors = remember { mutableStateListOf<Color>() }
     var strokeWidth by remember { mutableFloatStateOf(5f) }
@@ -419,9 +423,10 @@ fun MsBoardScreen() {
                     }
                 )
             },
+            onShapeDetectedCandidate = { orig, recognizedPts -> pendingShapeCandidate = orig to recognizedPts },
             onAddStroke = { stroke ->
                 pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes + stroke, redoStack = emptyList())
-                if (handwritingEnabled && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
+                if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
                     showHandwritingConvertBar = true
                 }
             },
@@ -494,7 +499,32 @@ fun MsBoardScreen() {
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
-        if (handwritingEnabled && showHandwritingConvertBar) {
+        pendingShapeCandidate?.let { (origStroke, recognizedPts) ->
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+                    .shadow(10.dp, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xF5FFFFFF))
+                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Shape detected. Convert?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
+                PopupChip("Accept Shape", selected = true) {
+                    pages[currentPageIdx] = currentPage.copy(
+                        strokes = currentPage.strokes.map { if (it.id == origStroke.id) it.copy(points = recognizedPts) else it }
+                    )
+                    pendingShapeCandidate = null
+                }
+                PopupChip("Keep Sketch") {
+                    pendingShapeCandidate = null
+                }
+            }
+        }
+        if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && showHandwritingConvertBar) {
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

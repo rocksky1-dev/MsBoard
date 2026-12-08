@@ -82,6 +82,7 @@ enum class Model3DKind(val label: String, val category: Model3DCategory, val sum
 enum class BoardBackground(val label: String) {
     WHITE("Pure White"),
     LIGHT_GRID("Grid Paper"),
+    MATH_GRID("Math Grid"),
     GRAPH_PAPER("Graph Paper"),
     DOTTED("Dotted Paper"),
     RULED("Notebook"),
