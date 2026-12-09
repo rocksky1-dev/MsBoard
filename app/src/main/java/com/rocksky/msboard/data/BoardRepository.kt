@@ -94,11 +94,17 @@ object BoardRepository {
                 so.put("opacity", s.opacity.toDouble())
                 so.put("penStyle", s.penStyle.name)
                 so.put("isLocked", s.isLocked)
+                so.put("dashed", s.dashed)
                 val pts = JSONArray()
                 for (pt in s.points) {
                     pts.put(JSONArray().put(pt.x.toDouble()).put(pt.y.toDouble()))
                 }
                 so.put("points", pts)
+                if (s.pointWidths.isNotEmpty()) {
+                    val wArr = JSONArray()
+                    for (pw in s.pointWidths) wArr.put(pw.toDouble())
+                    so.put("pointWidths", wArr)
+                }
                 sArr.put(so)
             }
             obj.put("strokes", sArr)
@@ -157,6 +163,13 @@ object BoardRepository {
                     val pair = ptsArr.getJSONArray(k)
                     pts.add(Offset(pair.getDouble(0).toFloat(), pair.getDouble(1).toFloat()))
                 }
+                val pwList = mutableListOf<Float>()
+                val wArr = so.optJSONArray("pointWidths")
+                if (wArr != null) {
+                    for (k in 0 until wArr.length()) {
+                        pwList.add(wArr.getDouble(k).toFloat())
+                    }
+                }
                 strokes.add(
                     BoardStroke(
                         id = so.getLong("id"),
@@ -165,7 +178,9 @@ object BoardRepository {
                         width = so.getDouble("width").toFloat(),
                         opacity = so.optDouble("opacity", 1.0).toFloat(),
                         penStyle = runCatching { PenStyle.valueOf(so.getString("penStyle")) }.getOrDefault(PenStyle.NORMAL),
-                        isLocked = so.optBoolean("isLocked", false)
+                        dashed = so.optBoolean("dashed", false),
+                        isLocked = so.optBoolean("isLocked", false),
+                        pointWidths = pwList
                     )
                 )
             }

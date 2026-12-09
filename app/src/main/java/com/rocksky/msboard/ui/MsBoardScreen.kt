@@ -34,7 +34,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import android.provider.OpenableColumns
+import com.rocksky.msboard.utils.PptxImporter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,10 +69,13 @@ import com.rocksky.msboard.ai.MsBoardAgent
 import com.rocksky.msboard.data.BoardRepository
 import com.rocksky.msboard.data.ClassroomRepository
 import com.rocksky.msboard.data.RestCloudSyncBackend
+import com.rocksky.msboard.data.SketchfabModelResult
+import com.rocksky.msboard.data.SketchfabRepository
 import com.rocksky.msboard.model.Board3DObject
 import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardImageItem
 import com.rocksky.msboard.model.BoardPage
+import com.rocksky.msboard.model.BoardSketchfabModel
 import com.rocksky.msboard.model.BoardStroke
 import com.rocksky.msboard.model.BoardTextItem
 import com.rocksky.msboard.model.DockTool
@@ -83,8 +92,11 @@ import com.rocksky.msboard.ui.components.DraggableRulerOverlay
 import com.rocksky.msboard.ui.components.DraggableSetSquareOverlay
 import com.rocksky.msboard.ui.components.PenPopover
 import com.rocksky.msboard.ui.components.ScreenCurtainOverlay
+import com.rocksky.msboard.ui.components.ClassroomPickerWidget
 import com.rocksky.msboard.ui.components.FloatingCalculatorWidget
 import com.rocksky.msboard.ui.components.FloatingTimerWidget
+import com.rocksky.msboard.ui.components.FunctionPlotterWidget
+import com.rocksky.msboard.ui.components.TeamScoreboardWidget
 import com.rocksky.msboard.ui.components.HamburgerMenuPopup
 import com.rocksky.msboard.ui.components.SettingsPopup
 import com.rocksky.msboard.ui.components.InteractiveCompassOverlay
@@ -107,11 +119,38 @@ import com.rocksky.msboard.ui.icons.ShapePreviewIcon
 import com.rocksky.msboard.ui.icons.SplitVectorIcon
 import com.rocksky.msboard.ui.icons.SpotlightVectorIcon
 import com.rocksky.msboard.ui.icons.TrashVectorIcon
+import com.rocksky.msboard.ui.icons.CalcIcon
+import com.rocksky.msboard.ui.icons.CloseXIcon
+import com.rocksky.msboard.ui.icons.CompassToolIcon
+import com.rocksky.msboard.ui.icons.CopyIcon
+import com.rocksky.msboard.ui.icons.CurtainIcon
+import com.rocksky.msboard.ui.icons.DuplicateIcon
+import com.rocksky.msboard.ui.icons.FormulaIcon
+import com.rocksky.msboard.ui.icons.FunctionGraphIcon
+import com.rocksky.msboard.ui.icons.GridPaperIcon
+import com.rocksky.msboard.ui.icons.ImageFrameIcon
+import com.rocksky.msboard.ui.icons.LaserPointerIcon
+import com.rocksky.msboard.ui.icons.LockStateIcon
+import com.rocksky.msboard.ui.icons.MindMapIcon
+import com.rocksky.msboard.ui.icons.PasteIcon
+import com.rocksky.msboard.ui.icons.PdfDocIcon
+import com.rocksky.msboard.ui.icons.PickerWheelIcon
+import com.rocksky.msboard.ui.icons.PresentPlayIcon
+import com.rocksky.msboard.ui.icons.ProtractorIcon
+import com.rocksky.msboard.ui.icons.RecolorPaletteIcon
+import com.rocksky.msboard.ui.icons.ScoreboardIcon
+import com.rocksky.msboard.ui.icons.SetSquareIcon
+import com.rocksky.msboard.ui.icons.SizeMinusIcon
+import com.rocksky.msboard.ui.icons.SizePlusIcon
+import com.rocksky.msboard.ui.icons.TimerClockIcon
 import com.rocksky.msboard.ui.icons.UndoIcon
 import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.utils.BoardExporter
 import com.rocksky.msboard.utils.PptxExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 
 private enum class ActivePopup {
@@ -125,11 +164,27 @@ fun MsBoardScreen() {
     val classroomRepo = remember { ClassroomRepository(context) }
     val cloudSync = remember { RestCloudSyncBackend() }
 
-    val pages = remember {
-        val loaded = BoardRepository.loadPagesLocally(context)
-        mutableStateListOf<BoardPage>().apply {
-            if (loaded != null) addAll(loaded) else add(BoardPage(id = 1))
+    val savedSessionPages = remember {
+        BoardRepository.loadPagesLocally(context)?.takeIf { list ->
+            list.size > 1 || list.any { it.strokes.isNotEmpty() || it.textItems.isNotEmpty() || it.images.isNotEmpty() || it.sketchfabModels.isNotEmpty() }
         }
+    }
+    var showRestoreSavedDialog by remember { mutableStateOf(savedSessionPages != null) }
+    val pages = remember {
+        mutableStateListOf(BoardPage(id = 1))
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                if (!showRestoreSavedDialog) {
+                    BoardRepository.savePagesLocally(context, pages.toList())
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var currentPageIdx by remember { mutableIntStateOf(0) }
 
@@ -160,7 +215,11 @@ fun MsBoardScreen() {
     var showSetSquare by remember { mutableStateOf(false) }
     var showTimer by remember { mutableStateOf(false) }
     var showCalculator by remember { mutableStateOf(false) }
+    var showPlotter by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
+    var showScoreboard by remember { mutableStateOf(false) }
     var presentationMode by remember { mutableStateOf(false) }
+    var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
     var menuStatusMsg by remember { mutableStateOf<String?>(null) }
     var palmEraserEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_palm_eraser") != "false") }
     var laserPointerEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_laser_pointer") == "true") }
@@ -173,13 +232,26 @@ fun MsBoardScreen() {
     var handwritingDraftText by remember { mutableStateOf("") }
     var confirmClearPage by remember { mutableStateOf(false) }
 
-    // 3D Library filters
-    var modelSearch by remember { mutableStateOf("") }
-    var modelCategory by remember { mutableStateOf(Model3DCategory.ALL) }
+    // Sketchfab 3D Library state
+    var modelSearch by remember { mutableStateOf("human heart anatomy") }
+    var sketchfabResults by remember { mutableStateOf<List<SketchfabModelResult>>(emptyList()) }
+    var sketchfabLoading by remember { mutableStateOf(false) }
+    var sketchfabError by remember { mutableStateOf<String?>(null) }
 
     // Settings inputs
     var cloudUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "cloud_sync_url")) }
     var geminiKeyInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "gemini_api_key")) }
+    var aiApiKey by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "ai_api_key").ifBlank { BoardRepository.loadConfig(context, "gemini_api_key") }
+        )
+    }
+    var aiModelId by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "ai_model_id").ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
+        )
+    }
+    var aiLoading by remember { mutableStateOf(false) }
     var classroomUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url")) }
     var syncStatusMsg by remember { mutableStateOf<String?>(null) }
 
@@ -266,9 +338,15 @@ fun MsBoardScreen() {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            val mime = context.contentResolver.getType(uri) ?: ""
+            val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
+            val fileName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else ""
+                } ?: ""
+            }.getOrDefault("").lowercase()
+
             when {
-                mime.startsWith("image/") -> {
+                mime.startsWith("image/") || fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".webp") -> {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
                             val bmp = BitmapFactory.decodeStream(stream)
@@ -282,7 +360,7 @@ fun MsBoardScreen() {
                         }
                     }.onFailure { menuStatusMsg = "Image import error: ${it.message}" }
                 }
-                mime == "application/pdf" -> {
+                mime == "application/pdf" || fileName.endsWith(".pdf") -> {
                     runCatching {
                         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                             val renderer = PdfRenderer(pfd)
@@ -302,17 +380,57 @@ fun MsBoardScreen() {
                         }
                     }.onFailure { menuStatusMsg = "PDF import error: ${it.message}" }
                 }
+                mime.contains("presentation") || fileName.endsWith(".pptx") -> {
+                    runCatching {
+                        val imported = PptxImporter.importPptxFromUri(context, uri, pages.size + 1)
+                        if (imported.isNotEmpty()) {
+                            pages.addAll(imported)
+                            currentPageIdx = pages.size - imported.size
+                            activePopup = ActivePopup.NONE
+                        } else {
+                            menuStatusMsg = "No slides found in PPTX."
+                        }
+                    }.onFailure { menuStatusMsg = "PPTX import error: ${it.message}" }
+                }
+                mime.startsWith("text/") || fileName.endsWith(".txt") -> {
+                    runCatching {
+                        val textData = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()?.take(1200) ?: ""
+                        if (textData.isNotBlank()) {
+                            val cur = pages[currentPageIdx]
+                            pages[currentPageIdx] = cur.copy(
+                                textItems = cur.textItems + BoardTextItem(System.nanoTime(), textData, Offset(180f, 140f))
+                            )
+                            activePopup = ActivePopup.NONE
+                        }
+                    }.onFailure { menuStatusMsg = "Text import error: ${it.message}" }
+                }
+                mime == "application/json" || fileName.endsWith(".json") -> {
+                    runCatching {
+                        val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                        val loaded = BoardRepository.deserializePages(json)
+                        if (loaded.isNotEmpty()) {
+                            pages.clear()
+                            pages.addAll(loaded)
+                            currentPageIdx = 0
+                            activePopup = ActivePopup.NONE
+                        }
+                    }.onFailure { menuStatusMsg = "JSON import error: ${it.message}" }
+                }
                 else -> {
-                    menuStatusMsg = "Unsupported file type ($mime). Use Image or PDF."
+                    menuStatusMsg = "Unsupported format ($fileName). Supports PDF, PPTX, PNG/JPG, TXT, JSON."
                 }
             }
         }
     }
 
     val currentPage = pages[currentPageIdx.coerceIn(0, pages.lastIndex)]
-    LaunchedEffect(currentPage, pages.size, autoSaveEnabled) {
-        if (autoSaveEnabled) {
-            BoardRepository.savePagesLocally(context, pages.toList())
+    LaunchedEffect(currentPage, pages.size, autoSaveEnabled, showRestoreSavedDialog) {
+        if (autoSaveEnabled && !showRestoreSavedDialog) {
+            delay(1000L)
+            val snapshot = pages.toList()
+            withContext(Dispatchers.IO) {
+                BoardRepository.savePagesLocally(context, snapshot)
+            }
         }
     }
 
@@ -418,63 +536,107 @@ fun MsBoardScreen() {
             selectedStrokeId = selectedStrokeId,
             onSelectStroke = { selectedStrokeId = it },
             onMoveStroke = { id, delta ->
-                pages[currentPageIdx] = currentPage.copy(
-                    strokes = currentPage.strokes.map { s ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    strokes = cur.strokes.map { s ->
                         if (s.id == id && !s.isLocked) s.copy(points = s.points.map { it + delta }) else s
+                    }
+                )
+            },
+            onScaleStroke = { id, factor ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    strokes = cur.strokes.map { s ->
+                        if (s.id == id && !s.isLocked && s.points.isNotEmpty()) {
+                            val minX = s.points.minOf { it.x }
+                            val maxX = s.points.maxOf { it.x }
+                            val minY = s.points.minOf { it.y }
+                            val maxY = s.points.maxOf { it.y }
+                            val cx = (minX + maxX) / 2f
+                            val cy = (minY + maxY) / 2f
+                            s.copy(points = s.points.map { Offset(cx + (it.x - cx) * factor, cy + (it.y - cy) * factor) })
+                        } else s
                     }
                 )
             },
             onShapeDetectedCandidate = { orig, recognizedPts -> pendingShapeCandidate = orig to recognizedPts },
             onAddStroke = { stroke ->
-                pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes + stroke, redoStack = emptyList())
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(strokes = cur.strokes + stroke, redoStack = emptyList())
                 if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
                     showHandwritingConvertBar = true
                 }
             },
             onEraseAt = { pt, radius ->
-                val filtered = currentPage.strokes.filterNot { stroke ->
+                val cur = pages[currentPageIdx]
+                val filtered = cur.strokes.filterNot { stroke ->
                     !stroke.isLocked && stroke.points.any { p -> hypot(p.x - pt.x, p.y - pt.y) <= radius }
                 }
-                val filtered3D = currentPage.models3D.filterNot { m ->
+                val filtered3D = cur.models3D.filterNot { m ->
                     !m.isLocked && hypot(m.center.x - pt.x, m.center.y - pt.y) <= radius + 40f
                 }
-                if (filtered.size != currentPage.strokes.size || filtered3D.size != currentPage.models3D.size) {
-                    pages[currentPageIdx] = currentPage.copy(strokes = filtered, models3D = filtered3D)
+                if (filtered.size != cur.strokes.size || filtered3D.size != cur.models3D.size) {
+                    pages[currentPageIdx] = cur.copy(strokes = filtered, models3D = filtered3D)
                 }
             },
             onExpireLasers = { now ->
-                val activeOnly = currentPage.strokes.filter { it.penStyle != PenStyle.LASER || (now - it.createdAtMs) < 2200L }
-                if (activeOnly.size != currentPage.strokes.size) {
-                    pages[currentPageIdx] = currentPage.copy(strokes = activeOnly)
+                val cur = pages[currentPageIdx]
+                val activeOnly = cur.strokes.filter { it.penStyle != PenStyle.LASER || (now - it.createdAtMs) < 2200L }
+                if (activeOnly.size != cur.strokes.size) {
+                    pages[currentPageIdx] = cur.copy(strokes = activeOnly)
                 }
             },
-            onRotate3D = { id, dyaw, dpitch ->
-                pages[currentPageIdx] = currentPage.copy(
-                    models3D = currentPage.models3D.map { m ->
-                        if (m.id == id) m.copy(yawRad = m.yawRad + dyaw, pitchRad = m.pitchRad + dpitch) else m
+            onMoveSketchfab = { id, delta ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    sketchfabModels = cur.sketchfabModels.map { m ->
+                        if (m.id == id && !m.isLocked) m.copy(position = m.position + delta) else m
                     }
                 )
             },
-            onMove3D = { id, delta ->
-                pages[currentPageIdx] = currentPage.copy(
-                    models3D = currentPage.models3D.map { m ->
-                        if (m.id == id && !m.isLocked) m.copy(center = m.center + delta) else m
+            onResizeSketchfab = { id, deltaDp ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    sketchfabModels = cur.sketchfabModels.map { m ->
+                        if (m.id == id && !m.isLocked) {
+                            m.copy(
+                                widthDp = (m.widthDp + deltaDp).coerceIn(240f, 760f),
+                                heightDp = (m.heightDp + deltaDp * 0.66f).coerceIn(170f, 520f)
+                            )
+                        } else m
                     }
+                )
+            },
+            onToggleLockSketchfab = { id ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    sketchfabModels = cur.sketchfabModels.map { m ->
+                        if (m.id == id) m.copy(isLocked = !m.isLocked) else m
+                    }
+                )
+            },
+            onDeleteSketchfab = { id ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    sketchfabModels = cur.sketchfabModels.filterNot { it.id == id }
                 )
             },
             onMoveText = { id, delta ->
-                pages[currentPageIdx] = currentPage.copy(
-                    textItems = currentPage.textItems.map { t ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    textItems = cur.textItems.map { t ->
                         if (t.id == id && !t.isLocked) t.copy(position = t.position + delta) else t
                     }
                 )
             },
             onDeleteText = { id ->
-                pages[currentPageIdx] = currentPage.copy(textItems = currentPage.textItems.filterNot { it.id == id })
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(textItems = cur.textItems.filterNot { it.id == id })
             },
             onMoveImage = { id, delta ->
-                pages[currentPageIdx] = currentPage.copy(
-                    images = currentPage.images.map { img ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    images = cur.images.map { img ->
                         if (img.id == id && !img.isLocked) img.copy(position = img.position + delta) else img
                     }
                 )
@@ -483,8 +645,26 @@ fun MsBoardScreen() {
 
         if (showSpotlight) SpotlightOverlay()
         if (showCurtain) ScreenCurtainOverlay()
-        if (showRuler) DraggableRulerOverlay()
-        if (showProtractor) DraggableProtractorOverlay()
+        if (showRuler) {
+            DraggableRulerOverlay(onDrawLine = { p1, p2 ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth)
+                )
+            })
+        }
+        if (showProtractor) {
+            DraggableProtractorOverlay(onStampAngle = { origin, deg, len ->
+                val cur = pages[currentPageIdx]
+                val rad = Math.toRadians(deg.toDouble())
+                val pBase = Offset(origin.x - len, origin.y)
+                val pRay = Offset((origin.x - len * kotlin.math.cos(rad)).toFloat(), (origin.y - len * kotlin.math.sin(rad)).toFloat())
+                pages[currentPageIdx] = cur.copy(
+                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, origin, pRay), activeColor, strokeWidth),
+                    textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(origin.x - 40f, origin.y - 36f), activeColor, 16f, true)
+                )
+            })
+        }
         if (touchLockEnabled) {
             Text(
                 text = "Touch Locked (Tap Settings to Unlock)",
@@ -567,7 +747,14 @@ fun MsBoardScreen() {
                 Text("X", color = MsColors.DangerRed, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { showHandwritingConvertBar = false }.padding(4.dp))
             }
         }
-        if (showSetSquare) DraggableSetSquareOverlay()
+        if (showSetSquare) {
+            DraggableSetSquareOverlay(onStampTriangle = { pts ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth)
+                )
+            })
+        }
         if (showCompass) {
             InteractiveCompassOverlay(onDrawCircle = { center, rad ->
                 val pts = (0..64).map { i ->
@@ -583,12 +770,43 @@ fun MsBoardScreen() {
         if (showCalculator) {
             FloatingCalculatorWidget(
                 onPinToBoard = { text ->
-                    pages[currentPageIdx] = currentPage.copy(
-                        textItems = currentPage.textItems + BoardTextItem(System.nanoTime(), text, Offset(320f, 220f), MsColors.SelectBlue, 20f, true)
+                    val cur = pages[currentPageIdx]
+                    pages[currentPageIdx] = cur.copy(
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), text, Offset(320f, 220f), MsColors.SelectBlue, 20f, true)
                     )
                 },
                 onClose = { showCalculator = false }
             )
+        }
+        if (showPlotter) {
+            FunctionPlotterWidget(
+                onPlotToBoard = { label, pts ->
+                    val cur = pages[currentPageIdx]
+                    val axes = com.rocksky.msboard.utils.ShapeUtils.buildShapePoints(ShapeKind.COORDINATE_AXES, Offset(380f, 190f), Offset(900f, 490f))
+                    pages[currentPageIdx] = cur.copy(
+                        strokes = cur.strokes +
+                            BoardStroke(System.nanoTime(), axes, Color(0xFF64748B), 2.5f) +
+                            BoardStroke(System.nanoTime() + 1, pts, activeColor, 4.5f),
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime() + 2, label, Offset(660f, 195f), activeColor, 16f, true)
+                    )
+                },
+                onClose = { showPlotter = false }
+            )
+        }
+        if (showPicker) {
+            ClassroomPickerWidget(
+                studentNames = emptyList(),
+                onPinWinner = { winner ->
+                    val cur = pages[currentPageIdx]
+                    pages[currentPageIdx] = cur.copy(
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), winner, Offset(360f, 180f), MsColors.InkDark, 20f, true, bgColor = Color(0xFFDCFCE7))
+                    )
+                },
+                onClose = { showPicker = false }
+            )
+        }
+        if (showScoreboard) {
+            TeamScoreboardWidget(onClose = { showScoreboard = false })
         }
         if (canvasZoom != 1f || canvasPan != Offset.Zero) {
             Text(
@@ -616,50 +834,63 @@ fun MsBoardScreen() {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 14.dp)
-                        .shadow(10.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MsColors.DockSurface)
-                        .border(1.dp, MsColors.DockBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .shadow(14.dp, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE8F1F5F9))))
+                        .border(1.2.dp, Color(0xFFDCE6F7), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PopupChip("Size +") {
+                    IconBtnChip(onClick = {
                         val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        pages[currentPageIdx] = currentPage.copy(
-                            strokes = currentPage.strokes.map { s ->
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(
+                            strokes = cur.strokes.map { s ->
                                 if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 1.15f, c.y + (it.y - c.y) * 1.15f) }) else s
                             }
                         )
-                    }
-                    PopupChip("Size -") {
+                    }) { SizePlusIcon(MsColors.InkDark, 17.dp) }
+                    IconBtnChip(onClick = {
                         val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        pages[currentPageIdx] = currentPage.copy(
-                            strokes = currentPage.strokes.map { s ->
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(
+                            strokes = cur.strokes.map { s ->
                                 if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 0.85f, c.y + (it.y - c.y) * 0.85f) }) else s
                             }
                         )
-                    }
-                    PopupChip("Duplicate") {
+                    }) { SizeMinusIcon(MsColors.InkDark, 17.dp) }
+                    IconBtnChip(onClick = {
                         val copy = selStroke.copy(id = System.nanoTime(), points = selStroke.points.map { it + Offset(32f, 32f) })
-                        pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes + copy)
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(strokes = cur.strokes + copy)
                         selectedStrokeId = copy.id
-                    }
-                    PopupChip(if (selStroke.isLocked) "Unlock" else "Lock") {
-                        pages[currentPageIdx] = currentPage.copy(
-                            strokes = currentPage.strokes.map { if (it.id == selStroke.id) it.copy(isLocked = !it.isLocked) else it }
+                    }) { DuplicateIcon(MsColors.InkDark, 17.dp) }
+                    IconBtnChip(selected = selStroke.isLocked, onClick = {
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(
+                            strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(isLocked = !it.isLocked) else it }
                         )
-                    }
-                    PopupChip("Copy") { clipboardStroke = selStroke }
+                    }) { LockStateIcon(selStroke.isLocked, if (selStroke.isLocked) MsColors.SelectBlue else MsColors.InkDark, 17.dp) }
+                    IconBtnChip(onClick = {
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(
+                            strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(color = activeColor) else it }
+                        )
+                    }) { RecolorPaletteIcon(activeColor, 17.dp) }
+                    IconBtnChip(onClick = { clipboardStroke = selStroke }) { CopyIcon(MsColors.InkDark, 17.dp) }
                     if (clipboardStroke != null) {
-                        PopupChip("Paste") {
+                        IconBtnChip(onClick = {
                             val pasted = clipboardStroke!!.copy(id = System.nanoTime(), points = clipboardStroke!!.points.map { it + Offset(40f, 40f) })
-                            pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes + pasted)
-                        }
+                            val cur = pages[currentPageIdx]
+                            pages[currentPageIdx] = cur.copy(strokes = cur.strokes + pasted)
+                        }) { PasteIcon(MsColors.SelectBlue, 17.dp) }
                     }
-                    PopupChip("Delete", isDanger = true) {
-                        pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes.filterNot { it.id == selStroke.id })
+                    IconBtnChip(isDanger = true, onClick = {
+                        val cur = pages[currentPageIdx]
+                        pages[currentPageIdx] = cur.copy(strokes = cur.strokes.filterNot { it.id == selStroke.id })
                         selectedStrokeId = null
-                    }
+                    }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
                 }
             }
         }
@@ -691,7 +922,7 @@ fun MsBoardScreen() {
                 },
                 onOpenProject = { openProjectLauncher.launch(arrayOf("application/json", "*/*")) },
                 onSaveProject = { saveProjectLauncher.launch("MsBoard_Project_${System.currentTimeMillis()}.msboard.json") },
-                onImportFile = { universalImportLauncher.launch(arrayOf("image/*", "application/pdf")) },
+                onImportFile = { universalImportLauncher.launch(arrayOf("*/*")) },
                 onExportPdfHd = { BoardExporter.exportAllPagesToPdfAndShare(context, pages.toList()) },
                 onExportPdf480p = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onExportPng = { BoardExporter.exportPageToPngAndShare(context, currentPage) },
@@ -713,6 +944,8 @@ fun MsBoardScreen() {
                 handwritingRecognition = handwritingEnabled,
                 pressureSensitivity = pressureEnabled,
                 autoSave = autoSaveEnabled,
+                apiKey = aiApiKey,
+                modelId = aiModelId,
                 statusNote = settingsStatusNote,
                 onTogglePalmEraser = { v ->
                     palmEraserEnabled = v
@@ -752,6 +985,13 @@ fun MsBoardScreen() {
                     BoardRepository.saveConfig(context, "set_auto_save", v.toString())
                     if (v) BoardRepository.savePagesLocally(context, pages.toList())
                     settingsStatusNote = if (v) "Auto Save enabled." else "Auto Save paused (manual Save available)."
+                },
+                onSaveApiConfig = { newKey, newModel ->
+                    aiApiKey = newKey
+                    aiModelId = newModel.ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
+                    BoardRepository.saveConfig(context, "ai_api_key", aiApiKey)
+                    BoardRepository.saveConfig(context, "ai_model_id", aiModelId)
+                    settingsStatusNote = if (aiApiKey.isNotBlank()) "AI API Key & Model saved." else "API Key cleared."
                 },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
@@ -810,11 +1050,19 @@ fun MsBoardScreen() {
 
                     ActivePopup.ERASER -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                EraserMode.entries.forEach { m ->
-                                    PopupChip(m.label, selected = eraserMode == m) { eraserMode = m }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                EraserMode.entries.forEachIndexed { idx, m ->
+                                    val dotDp = (8 + idx * 4).dp
+                                    IconBtnChip(selected = eraserMode == m, onClick = { eraserMode = m; activePopup = ActivePopup.NONE }) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dotDp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(if (eraserMode == m) MsColors.SelectBlue else MsColors.InkDark)
+                                        )
+                                    }
                                 }
-                                IconChip("Clear Page", isDanger = true, icon = { TrashVectorIcon(MsColors.DangerRed, 15.dp) }) { confirmClearPage = true }
+                                IconBtnChip(isDanger = true, onClick = { confirmClearPage = true }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
                             }
                             if (confirmClearPage) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -831,59 +1079,112 @@ fun MsBoardScreen() {
                     }
 
                     ActivePopup.SHAPES -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ShapeKind.entries.forEachIndexed { sIdx, k ->
-                                    IconChip(k.label, selected = activeShapeKind == k, icon = { ShapePreviewIcon(sIdx, if (activeShapeKind == k) MsColors.SelectBlue else MsColors.InkDark, 15.dp) }) {
-                                        activeShapeKind = k
-                                        activePopup = ActivePopup.NONE
-                                    }
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ShapeKind.entries.forEachIndexed { sIdx, k ->
+                                IconBtnChip(selected = activeShapeKind == k, onClick = {
+                                    activeShapeKind = k
+                                    activePopup = ActivePopup.NONE
+                                }) {
+                                    ShapePreviewIcon(sIdx, if (activeShapeKind == k) MsColors.SelectBlue else MsColors.InkDark, 18.dp)
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PopupChip(if (shapeDashed) "Border: Dashed" else "Border: Solid", selected = shapeDashed) {
-                                    shapeDashed = !shapeDashed
-                                }
+                            IconBtnChip(selected = shapeDashed, onClick = { shapeDashed = !shapeDashed }) {
+                                Text(if (shapeDashed) "- -" else "—", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (shapeDashed) MsColors.SelectBlue else MsColors.InkDark)
                             }
                         }
                     }
 
                     ActivePopup.MODEL_3D -> {
-                        Column(modifier = Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = modelSearch,
-                                onValueChange = { modelSearch = it },
-                                label = { Text("Search 3D models (Heart, DNA, Atom, Solar...)", fontSize = 11.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        LaunchedEffect(Unit) {
+                            if (sketchfabResults.isEmpty() && !sketchfabLoading) {
+                                sketchfabLoading = true
+                                sketchfabError = null
+                                SketchfabRepository.searchModels(modelSearch).fold(
+                                    onSuccess = { sketchfabResults = it },
+                                    onFailure = { sketchfabError = it.message ?: "Network error" }
+                                )
+                                sketchfabLoading = false
+                            }
+                        }
+                        Column(modifier = Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Sketchfab Real 3D Models", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MsColors.InkDark)
+                                Text("WebGL Interactive", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = modelSearch,
+                                    onValueChange = { modelSearch = it },
+                                    label = { Text("Search Sketchfab (Heart, DNA, Solar System...)", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            sketchfabLoading = true
+                                            sketchfabError = null
+                                            SketchfabRepository.searchModels(modelSearch).fold(
+                                                onSuccess = { sketchfabResults = it },
+                                                onFailure = { sketchfabError = it.message ?: "Network error" }
+                                            )
+                                            sketchfabLoading = false
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
+                                ) { Text("Search", fontSize = 11.sp) }
+                            }
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Model3DCategory.entries.forEach { cat ->
-                                    PopupChip(cat.label, selected = modelCategory == cat) { modelCategory = cat }
+                                listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "geometry").forEach { topic ->
+                                    PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
+                                        modelSearch = topic
+                                        scope.launch {
+                                            sketchfabLoading = true
+                                            sketchfabError = null
+                                            SketchfabRepository.searchModels(topic).fold(
+                                                onSuccess = { sketchfabResults = it },
+                                                onFailure = { sketchfabError = it.message ?: "Network error" }
+                                            )
+                                            sketchfabLoading = false
+                                        }
+                                    }
                                 }
                             }
-                            val filteredModels = Model3DKind.entries.filter {
-                                (modelCategory == Model3DCategory.ALL || it.category == modelCategory) &&
-                                    (modelSearch.isBlank() || it.label.contains(modelSearch, ignoreCase = true))
+                            if (sketchfabLoading) {
+                                Text("Fetching real 3D models from Sketchfab...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
+                            } else if (sketchfabError != null) {
+                                Text("Error: $sketchfabError (Check internet)", fontSize = 11.sp, color = MsColors.DangerRed)
                             }
-                            LazyColumn(modifier = Modifier.heightIn(max = 170.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(filteredModels) { m ->
+                            LazyColumn(modifier = Modifier.heightIn(max = 185.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(sketchfabResults) { item ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
                                             .clickable {
-                                                pages[currentPageIdx] = currentPage.copy(
-                                                    models3D = currentPage.models3D + Board3DObject(System.nanoTime(), m, Offset(640f, 340f))
+                                                val cur = pages[currentPageIdx]
+                                                pages[currentPageIdx] = cur.copy(
+                                                    sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
+                                                        id = System.nanoTime(),
+                                                        uid = item.uid,
+                                                        title = item.name,
+                                                        embedUrl = item.embedUrl,
+                                                        position = Offset(260f, 120f)
+                                                    )
                                                 )
                                                 activePopup = ActivePopup.NONE
                                             }
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("${m.label} (${m.category.label})", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MsColors.InkDark)
-                                        Text(m.summary, fontSize = 11.sp, color = MsColors.TextMuted)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MsColors.InkDark, maxLines = 1)
+                                            Text("by ${item.author} • ${item.viewCount} views", fontSize = 10.sp, color = MsColors.TextMuted)
+                                        }
+                                        Text("Load 3D", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
                                     }
                                 }
                             }
@@ -891,22 +1192,59 @@ fun MsBoardScreen() {
                     }
 
                     ActivePopup.GEOMETRY -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconChip("Ruler", selected = showRuler, icon = { RulerVectorIcon(if (showRuler) MsColors.SelectBlue else MsColors.InkDark, 15.dp) }) { showRuler = !showRuler }
-                            PopupChip("Protractor", selected = showProtractor) { showProtractor = !showProtractor }
-                            PopupChip("Compass", selected = showCompass) { showCompass = !showCompass }
-                            PopupChip("Set Square", selected = showSetSquare) { showSetSquare = !showSetSquare }
-                            PopupChip("Graph Paper", selected = currentPage.background == BoardBackground.GRAPH_PAPER) {
-                                pages[currentPageIdx] = currentPage.copy(background = BoardBackground.GRAPH_PAPER)
-                            }
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconBtnChip(selected = showRuler, onClick = { showRuler = !showRuler; activePopup = ActivePopup.NONE }) { RulerVectorIcon(if (showRuler) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showProtractor, onClick = { showProtractor = !showProtractor; activePopup = ActivePopup.NONE }) { ProtractorIcon(if (showProtractor) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showCompass, onClick = { showCompass = !showCompass; activePopup = ActivePopup.NONE }) { CompassToolIcon(if (showCompass) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showSetSquare, onClick = { showSetSquare = !showSetSquare; activePopup = ActivePopup.NONE }) { SetSquareIcon(if (showSetSquare) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showPlotter, onClick = { showPlotter = !showPlotter; activePopup = ActivePopup.NONE }) { FunctionGraphIcon(if (showPlotter) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = currentPage.background == BoardBackground.GRAPH_PAPER, onClick = {
+                                val cur = pages[currentPageIdx]
+                                pages[currentPageIdx] = cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER)
+                                activePopup = ActivePopup.NONE
+                            }) { GridPaperIcon(if (currentPage.background == BoardBackground.GRAPH_PAPER) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                         }
                     }
 
                     ActivePopup.INSERT -> {
-                        Column(modifier = Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PopupChip("Image") { imagePickerLauncher.launch("image/*") }
-                                PopupChip("Import PDF") { pdfImportLauncher.launch(arrayOf("application/pdf")) }
+                        Column(modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconBtnChip(onClick = { imagePickerLauncher.launch("image/*") }) { ImageFrameIcon(MsColors.InkDark, 18.dp) }
+                                IconBtnChip(onClick = { pdfImportLauncher.launch(arrayOf("application/pdf")) }) { PdfDocIcon(MsColors.InkDark, 18.dp) }
+                                IconBtnChip(onClick = {
+                                    val cur = pages[currentPageIdx]
+                                    val rootC = Offset(620f, 300f)
+                                    val b1 = Offset(400f, 180f)
+                                    val b2 = Offset(840f, 180f)
+                                    val b3 = Offset(620f, 440f)
+                                    pages[currentPageIdx] = cur.copy(
+                                        strokes = cur.strokes +
+                                            BoardStroke(System.nanoTime(), listOf(rootC, b1), MsColors.SelectBlue, 3.5f) +
+                                            BoardStroke(System.nanoTime() + 1, listOf(rootC, b2), MsColors.SelectBlue, 3.5f) +
+                                            BoardStroke(System.nanoTime() + 2, listOf(rootC, b3), MsColors.SelectBlue, 3.5f),
+                                        textItems = cur.textItems +
+                                            BoardTextItem(System.nanoTime() + 3, "Main Topic", rootC, MsColors.InkDark, 16f, true, bgColor = Color(0xFFDBEAFE)) +
+                                            BoardTextItem(System.nanoTime() + 4, "Subtopic 1", b1, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFEF08A)) +
+                                            BoardTextItem(System.nanoTime() + 5, "Subtopic 2", b2, MsColors.InkDark, 14f, true, bgColor = Color(0xFFDCFCE7)) +
+                                            BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
+                                    )
+                                    activePopup = ActivePopup.NONE
+                                }) { MindMapIcon(MsColors.SelectBlue, 18.dp) }
+                                IconBtnChip(onClick = {
+                                    val cur = pages[currentPageIdx]
+                                    pages[currentPageIdx] = cur.copy(
+                                        textItems = cur.textItems + BoardTextItem(
+                                            System.nanoTime(),
+                                            "E = mc²   |   F = ma   |   a² + b² = c²",
+                                            Offset(360f, 140f),
+                                            MsColors.InkDark,
+                                            16f,
+                                            true,
+                                            bgColor = Color(0xFFE0F2FE)
+                                        )
+                                    )
+                                    activePopup = ActivePopup.NONE
+                                }) { FormulaIcon(MsColors.AiPurpleStart, 18.dp) }
                             }
                             OutlinedTextField(
                                 value = noteInput,
@@ -915,12 +1253,26 @@ fun MsBoardScreen() {
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Note Color:", fontSize = 10.sp, color = MsColors.TextMuted)
+                                listOf(Color(0xFFFEF08A), Color(0xFFDBEAFE), Color(0xFFDCFCE7), Color(0xFFFCE7F3)).forEach { c ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(c)
+                                            .border(if (stickyBgColor == c) 2.dp else 1.dp, if (stickyBgColor == c) MsColors.SelectBlue else Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
+                                            .clickable { stickyBgColor = c }
+                                    )
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = {
                                         if (noteInput.isNotBlank()) {
-                                            pages[currentPageIdx] = currentPage.copy(
-                                                textItems = currentPage.textItems + BoardTextItem(System.nanoTime(), noteInput.trim(), Offset(340f, 220f))
+                                            val cur = pages[currentPageIdx]
+                                            pages[currentPageIdx] = cur.copy(
+                                                textItems = cur.textItems + BoardTextItem(System.nanoTime(), noteInput.trim(), Offset(340f, 220f), activeColor)
                                             )
                                             noteInput = ""
                                             activePopup = ActivePopup.NONE
@@ -931,34 +1283,37 @@ fun MsBoardScreen() {
                                 Button(
                                     onClick = {
                                         if (noteInput.isNotBlank()) {
-                                            pages[currentPageIdx] = currentPage.copy(
-                                                textItems = currentPage.textItems + BoardTextItem(
-                                                    System.nanoTime(), noteInput.trim(), Offset(340f, 220f), bgColor = Color(0xFFFEF08A)
+                                            val cur = pages[currentPageIdx]
+                                            pages[currentPageIdx] = cur.copy(
+                                                textItems = cur.textItems + BoardTextItem(
+                                                    System.nanoTime(), noteInput.trim(), Offset(340f, 220f), bgColor = stickyBgColor
                                                 )
                                             )
                                             noteInput = ""
                                             activePopup = ActivePopup.NONE
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEAB308))
+                                    colors = ButtonDefaults.buttonColors(containerColor = stickyBgColor)
                                 ) { Text("Sticky Note", fontSize = 12.sp, color = MsColors.InkDark) }
                             }
                         }
                     }
 
                     ActivePopup.MORE -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconChip("Split", selected = splitMode, icon = { SplitVectorIcon(if (splitMode) MsColors.SelectBlue else MsColors.InkDark, 15.dp) }) { splitMode = !splitMode }
-                            IconChip("Spotlight", selected = showSpotlight, icon = { SpotlightVectorIcon(if (showSpotlight) MsColors.SelectBlue else MsColors.InkDark, 15.dp) }) { showSpotlight = !showSpotlight }
-                            PopupChip("Timer", selected = showTimer) { showTimer = !showTimer; activePopup = ActivePopup.NONE }
-                            PopupChip("Calc", selected = showCalculator) { showCalculator = !showCalculator; activePopup = ActivePopup.NONE }
-                            PopupChip("Present") { presentationMode = true; activePopup = ActivePopup.NONE }
-                            PopupChip("Curtain", selected = showCurtain) { showCurtain = !showCurtain }
-                            PopupChip("Laser", selected = penStyle == PenStyle.LASER) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconBtnChip(selected = splitMode, onClick = { splitMode = !splitMode; activePopup = ActivePopup.NONE }) { SplitVectorIcon(if (splitMode) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showSpotlight, onClick = { showSpotlight = !showSpotlight; activePopup = ActivePopup.NONE }) { SpotlightVectorIcon(if (showSpotlight) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showCurtain, onClick = { showCurtain = !showCurtain; activePopup = ActivePopup.NONE }) { CurtainIcon(if (showCurtain) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showTimer, onClick = { showTimer = !showTimer; activePopup = ActivePopup.NONE }) { TimerClockIcon(if (showTimer) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showCalculator, onClick = { showCalculator = !showCalculator; activePopup = ActivePopup.NONE }) { CalcIcon(if (showCalculator) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showPicker, onClick = { showPicker = !showPicker; activePopup = ActivePopup.NONE }) { PickerWheelIcon(if (showPicker) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = showScoreboard, onClick = { showScoreboard = !showScoreboard; activePopup = ActivePopup.NONE }) { ScoreboardIcon(if (showScoreboard) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                            IconBtnChip(onClick = { presentationMode = true; activePopup = ActivePopup.NONE }) { PresentPlayIcon(MsColors.InkDark, 19.dp) }
+                            IconBtnChip(selected = penStyle == PenStyle.LASER, onClick = {
                                 activeTool = DockTool.PEN
                                 penStyle = PenStyle.LASER
                                 activePopup = ActivePopup.NONE
-                            }
+                            }) { LaserPointerIcon(if (penStyle == PenStyle.LASER) MsColors.DangerRed else MsColors.InkDark, 19.dp) }
                         }
                     }
 
@@ -996,66 +1351,90 @@ fun MsBoardScreen() {
                     }
 
                     ActivePopup.AI -> {
-                        Column(modifier = Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .width(480.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xDDF8FAFF), Color(0xCCEEF2FF))))
+                                .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0x887C3AED))), RoundedCornerShape(18.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("MsBoard AI Agent", fontWeight = FontWeight.Bold, color = MsColors.AiPurpleStart, fontSize = 14.sp)
-                                PopupChip("New Chat") {
-                                    aiMessages.clear()
-                                    aiMessages.add(AgentMessage(1L, false, "New conversation started."))
-                                }
-                            }
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Newton's second law", "Pen color blue", "Create new page", "Insert 3D Atom", "Plot sin graph").forEach { cmd ->
-                                    PopupChip(cmd) {
-                                        aiMessages.add(AgentMessage(System.nanoTime(), true, cmd))
-                                        aiMessages.add(MsBoardAgent.processCommand(cmd, agentActions))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AiChipIcon(MsColors.AiPurpleStart, 20.dp)
+                                    Column {
+                                        Text("MsBoard AI", fontWeight = FontWeight.Bold, color = MsColors.InkDark, fontSize = 14.sp)
+                                        Text(
+                                            text = if (aiApiKey.isNotBlank()) aiModelId else "API Key Required",
+                                            fontSize = 10.sp,
+                                            color = if (aiApiKey.isNotBlank()) MsColors.SelectBlue else MsColors.DangerRed,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (aiApiKey.isBlank()) {
+                                        PopupChip("Settings API", selected = true) { activePopup = ActivePopup.SETTINGS }
+                                    }
+                                    IconBtnChip(onClick = {
+                                        aiMessages.clear()
+                                        aiMessages.add(AgentMessage(1L, false, if (aiApiKey.isBlank()) "Enter your API Key & Model ID in Settings to activate AI." else "Ready ($aiModelId)."))
+                                    }) { CloseXIcon(MsColors.InkDark, 13.dp) }
+                                }
                             }
-                            LazyColumn(modifier = Modifier.heightIn(max = 170.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+
+                            LazyColumn(modifier = Modifier.heightIn(max = 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(aiMessages) { msg ->
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (msg.isUser) MsColors.SelectBlueBg else Color(0xFFF5F3FF))
-                                            .padding(8.dp)
+                                            .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x180F172A))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFD8E6FF)))
+                                                else Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xEEF5F3FF)))
+                                            )
+                                            .border(1.dp, Color.White, RoundedCornerShape(14.dp))
+                                            .padding(10.dp)
                                     ) {
                                         Text(msg.text, fontSize = 12.sp, color = MsColors.InkDark)
                                         msg.toolExecuted?.let {
                                             Text("Tool: $it", fontSize = 10.sp, color = MsColors.AiPurpleStart, fontWeight = FontWeight.Bold)
                                         }
-                                        msg.pendingAction?.let { act ->
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            PopupChip(msg.pendingConfirmationPrompt ?: "Confirm", isDanger = true) {
-                                                val res = act()
-                                                aiMessages.add(AgentMessage(System.nanoTime(), false, res, toolExecuted = "confirmed_action"))
-                                            }
-                                        }
                                     }
                                 }
                             }
+
+                            if (aiLoading) {
+                                Text("Thinking via $aiModelId...", fontSize = 11.sp, color = MsColors.AiPurpleStart, fontWeight = FontWeight.SemiBold)
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = aiInput,
                                     onValueChange = { aiInput = it },
-                                    label = { Text("Command AI Agent...", fontSize = 11.sp) },
+                                    label = { Text(if (aiApiKey.isBlank()) "Add API Key in Settings first..." else "Ask AI...", fontSize = 11.sp) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
+                                    enabled = !aiLoading && aiInput.isNotBlank(),
                                     onClick = {
-                                        if (aiInput.isNotBlank()) {
-                                            val q = aiInput.trim()
-                                            aiInput = ""
-                                            aiMessages.add(AgentMessage(System.nanoTime(), true, q))
-                                            scope.launch { aiMessages.add(AiToolRouter.runAgent(
+                                        val q = aiInput.trim()
+                                        aiInput = ""
+                                        aiMessages.add(AgentMessage(System.nanoTime(), true, q))
+                                        aiLoading = true
+                                        scope.launch {
+                                            val resp = AiToolRouter.runAgent(
                                                 baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
-                                                modelId = BoardRepository.loadConfig(context, "ai_model_id").ifBlank { AiToolRouter.DEFAULT_MODEL_ID },
-                                                apiKey = BoardRepository.loadConfig(context, "ai_api_key").ifBlank { geminiKeyInput },
+                                                modelId = aiModelId,
+                                                apiKey = aiApiKey,
                                                 prompt = q,
                                                 actions = agentActions
-                                            )) }
+                                            )
+                                            aiMessages.add(resp)
+                                            aiLoading = false
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = MsColors.AiPurpleStart)
@@ -1265,6 +1644,67 @@ fun MsBoardScreen() {
             }
         }
         }
+
+        // Startup iOS 27 3D Glass Popup: Load Saved Pages? (Red NO / Green YES)
+        if (showRestoreSavedDialog && savedSessionPages != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x550F172A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(340.dp)
+                        .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x440F172A))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xE8EAF2FF))))
+                        .border(1.5.dp, Color.White, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Load Saved Pages?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MsColors.InkDark
+                    )
+                    Text(
+                        text = "${savedSessionPages.size} saved page(s) found from your last session.",
+                        fontSize = 12.sp,
+                        color = MsColors.TextMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                showRestoreSavedDialog = false
+                                BoardRepository.savePagesLocally(context, pages.toList())
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("NO", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                        Button(
+                            onClick = {
+                                pages.clear()
+                                pages.addAll(savedSessionPages)
+                                currentPageIdx = 0
+                                showRestoreSavedDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("YES", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1305,6 +1745,29 @@ private fun ScaledToolBtn(
         Spacer(modifier = Modifier.height(1.dp))
         Text(label, color = tint, fontSize = labelSp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
+}
+
+@Composable
+private fun IconBtnChip(
+    selected: Boolean = false,
+    isDanger: Boolean = false,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    val bg = when {
+        isDanger -> Color(0xFFFEE2E2)
+        selected -> MsColors.SelectBlueBg
+        else -> Color(0xFFF1F5F9)
+    }
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(1.dp, if (selected) MsColors.SelectBlue.copy(alpha = 0.55f) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { icon() }
 }
 
 @Composable

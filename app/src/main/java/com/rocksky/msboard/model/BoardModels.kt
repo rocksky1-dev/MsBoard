@@ -49,7 +49,12 @@ enum class ShapeKind(val label: String) {
     ELLIPSE("Ellipse"),
     TRIANGLE("Triangle"),
     STAR("Star"),
-    SPEECH_BUBBLE("Bubble")
+    SPEECH_BUBBLE("Bubble"),
+    COORDINATE_AXES("X-Y Axes"),
+    NUMBER_LINE("Number Line"),
+    CUBE_3D("3D Cube"),
+    CYLINDER("Cylinder"),
+    CONE("Cone")
 }
 
 enum class Model3DCategory(val label: String) {
@@ -103,7 +108,8 @@ data class BoardStroke(
     val dashed: Boolean = false,
     val isLocked: Boolean = false,
     val groupId: Long? = null,
-    val createdAtMs: Long = System.currentTimeMillis()
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val pointWidths: List<Float> = emptyList()
 )
 
 data class BoardTextItem(
@@ -128,6 +134,17 @@ data class Board3DObject(
     val isLocked: Boolean = false
 )
 
+data class BoardSketchfabModel(
+    val id: Long,
+    val uid: String,
+    val title: String,
+    val embedUrl: String,
+    val position: Offset,
+    val widthDp: Float = 420f,
+    val heightDp: Float = 280f,
+    val isLocked: Boolean = false
+)
+
 data class BoardImageItem(
     val id: Long,
     val bitmap: Bitmap,
@@ -145,5 +162,6 @@ data class BoardPage(
     val redoStack: List<BoardStroke> = emptyList(),
     val textItems: List<BoardTextItem> = emptyList(),
     val models3D: List<Board3DObject> = emptyList(),
+    val sketchfabModels: List<BoardSketchfabModel> = emptyList(),
     val images: List<BoardImageItem> = emptyList()
 )

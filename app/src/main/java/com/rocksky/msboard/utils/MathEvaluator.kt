@@ -8,6 +8,15 @@ import kotlin.math.tan
 
 object MathEvaluator {
 
+    fun evaluateRaw(expression: String): Double? {
+        val clean = expression.trim().lowercase()
+            .replace("×", "*")
+            .replace("÷", "/")
+            .replace(" ", "")
+        if (clean.isEmpty()) return null
+        return runCatching { Parser(clean).parse() }.getOrNull()
+    }
+
     fun evaluate(expression: String): String {
         val clean = expression.trim().lowercase()
             .replace("×", "*")

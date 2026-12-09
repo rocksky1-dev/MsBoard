@@ -30,16 +30,18 @@ object AiToolRouter {
             return AgentMessage(
                 id = System.nanoTime(),
                 isUser = false,
-                text = "AI API Key is required (no fake AI). Open Control -> API to configure your NVIDIA NIM (nvidia/nemotron-3.5-super-vl-120b-a12b) or Gemini API Key."
+                text = "API Key required. Open Settings -> AI API and enter your API Key & Model ID."
             )
         }
-        val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
+        val cleanKey = apiKey.trim()
         val cleanModel = modelId.ifBlank { DEFAULT_MODEL_ID }.trim()
+        val isGemini = cleanBaseOrGemini(baseUrl, cleanModel, cleanKey)
+        val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                if (cleanBase.contains("generativelanguage.googleapis.com")) {
-                    return@withContext GeminiToolAgent.runWithGeminiOrLocal(apiKey, prompt, actions)
+                if (isGemini) {
+                    return@withContext GeminiToolAgent.runWithGeminiOrLocal(cleanKey, prompt, actions)
                 }
                 val endpoint = "$cleanBase/chat/completions"
                 val body = buildOpenAiCompatiblePayload(cleanModel, prompt)
@@ -61,7 +63,7 @@ object AiToolRouter {
                     return@withContext AgentMessage(
                         id = System.nanoTime(),
                         isUser = false,
-                        text = "API returned HTTP $code from $cleanModel. Verify your API key and Base URL in Control -> API."
+                        text = "API returned HTTP $code from $cleanModel. Verify your API Key and Model ID in Settings."
                     )
                 }
 
@@ -74,6 +76,12 @@ object AiToolRouter {
                 )
             }
         }
+    }
+
+    private fun cleanBaseOrGemini(baseUrl: String, modelId: String, apiKey: String): Boolean {
+        return baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
+            modelId.startsWith("gemini", ignoreCase = true) ||
+            apiKey.startsWith("AIza")
     }
 
     private fun buildOpenAiCompatiblePayload(modelId: String, userPrompt: String): String {

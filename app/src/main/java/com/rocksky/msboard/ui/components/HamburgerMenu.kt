@@ -156,11 +156,8 @@ fun HamburgerMenuPopup(
                         }
                     }
                     MenuSubPanel.EXPORT -> {
-                        Text("Export As", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
-                        SubMenuItem("PDF (All Pages)") { onExportPdfHd(); onClose() }
-                        SubMenuItem("480p Compressed PDF") { onExportPdf480p(); onClose() }
-                        SubMenuItem("PNG (Current Page)") { onExportPng(); onClose() }
-                        SubMenuItem("PPTX Presentation") { onExportPptx(); onClose() }
+                        Text("Export PPTX", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
+                        SubMenuItem("Export All Slides (.pptx)") { onExportPptx(); onClose() }
                     }
                     MenuSubPanel.BACKGROUND -> {
                         Text("Board Background", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)

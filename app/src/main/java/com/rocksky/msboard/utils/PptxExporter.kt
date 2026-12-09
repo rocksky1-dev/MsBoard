@@ -2,8 +2,15 @@ package com.rocksky.msboard.utils
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
+import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardPage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
@@ -30,11 +37,10 @@ object PptxExporter {
 
             pages.forEachIndexed { idx, page ->
                 val slideNum = idx + 1
-                val bodyLines = page.textItems.map { it.text }.ifEmpty {
-                    listOf("Whiteboard Slide ${page.id} (${page.strokes.size} strokes, ${page.models3D.size} 3D models)")
-                }
-                writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideXml(page.title, bodyLines))
-                writeEntry(zos, "ppt/slides/_rels/slide$slideNum.xml.rels", slideRelsXml())
+                val pngBytes = renderPageToPngBytes(page)
+                writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
+                writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
+                writeEntry(zos, "ppt/slides/_rels/slide$slideNum.xml.rels", slideRelsWithMediaXml(slideNum))
             }
         }
 
@@ -45,8 +51,68 @@ object PptxExporter {
             putExtra(Intent.EXTRA_SUBJECT, deckTitle)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share MsBoard PPTX"))
+        context.startActivity(Intent.createChooser(shareIntent, "Export MsBoard PPTX"))
         return outFile
+    }
+
+    private fun renderPageToPngBytes(page: BoardPage): ByteArray {
+        val w = 1280
+        val h = 720
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val bgInt = when (page.background) {
+            BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
+            BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
+            else -> 0xFFFFFFFF.toInt()
+        }
+        canvas.drawColor(bgInt)
+
+        page.backgroundBitmap?.let { bgBmp ->
+            val scaled = Bitmap.createScaledBitmap(bgBmp, w, h, true)
+            canvas.drawBitmap(scaled, 0f, 0f, null)
+        }
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (stroke in page.strokes) {
+            if (stroke.points.isEmpty()) continue
+            paint.color = stroke.color.toArgb()
+            paint.strokeWidth = stroke.width
+            if (stroke.points.size == 1) {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(stroke.points[0].x, stroke.points[0].y, stroke.width / 2f, paint)
+                paint.style = Paint.Style.STROKE
+            } else {
+                val path = Path().apply {
+                    moveTo(stroke.points[0].x, stroke.points[0].y)
+                    for (i in 1 until stroke.points.size) {
+                        lineTo(stroke.points[i].x, stroke.points[i].y)
+                    }
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+
+        for (img in page.images) {
+            canvas.drawBitmap(img.bitmap, img.position.x, img.position.y, null)
+        }
+
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (t in page.textItems) {
+            textPaint.color = t.color.toArgb()
+            textPaint.textSize = t.fontSizeSp * 1.4f
+            textPaint.isFakeBoldText = t.isBold
+            canvas.drawText(t.text, t.position.x, t.position.y + 24f, textPaint)
+        }
+
+        val baos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 92, baos)
+        bmp.recycle()
+        return baos.toByteArray()
     }
 
     private fun writeEntry(zos: ZipOutputStream, name: String, content: String) {
@@ -55,8 +121,11 @@ object PptxExporter {
         zos.closeEntry()
     }
 
-    private fun escapeXml(s: String): String =
-        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    private fun writeBytesEntry(zos: ZipOutputStream, name: String, bytes: ByteArray) {
+        zos.putNextEntry(ZipEntry(name))
+        zos.write(bytes)
+        zos.closeEntry()
+    }
 
     private fun contentTypesXml(slideCount: Int): String {
         val slides = (1..slideCount).joinToString("\n") {
@@ -66,6 +135,7 @@ object PptxExporter {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
   <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
   <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
@@ -102,9 +172,10 @@ object PptxExporter {
 </Relationships>"""
     }
 
-    private fun slideRelsXml() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    private fun slideRelsWithMediaXml(slideNum: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/slide$slideNum.png"/>
 </Relationships>"""
 
     private fun slideMasterRelsXml() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -123,28 +194,18 @@ object PptxExporter {
   <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
 </p:sldLayout>"""
 
-    private fun slideXml(title: String, lines: List<String>): String {
-        val bodyParagraphs = lines.joinToString("\n") { line ->
-            "<a:p><a:r><a:rPr lang=\"en-US\" sz=\"2200\"/><a:t>${escapeXml(line)}</a:t></a:r></a:p>"
-        }
-        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    private fun slideWithImageXml(slideNum: Int): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:cSld>
     <p:spTree>
       <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
       <p:grpSpPr/>
-      <p:sp>
-        <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="685800" y="457200"/><a:ext cx="10820400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="3600" b="1"/><a:t>${escapeXml(title)}</a:t></a:r></a:p></p:txBody>
-      </p:sp>
-      <p:sp>
-        <p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="685800" y="1524000"/><a:ext cx="10820400" cy="4572000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/>$bodyParagraphs</p:txBody>
-      </p:sp>
+      <p:pic>
+        <p:nvPicPr><p:cNvPr id="2" name="Slide$slideNum"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
+        <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+      </p:pic>
     </p:spTree>
   </p:cSld>
 </p:sld>"""
-    }
 }

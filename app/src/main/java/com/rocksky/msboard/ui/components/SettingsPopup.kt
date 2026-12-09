@@ -16,7 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +66,8 @@ fun SettingsPopup(
     handwritingRecognition: Boolean,
     pressureSensitivity: Boolean,
     autoSave: Boolean,
+    apiKey: String,
+    modelId: String,
     statusNote: String?,
     onTogglePalmEraser: (Boolean) -> Unit,
     onToggleLaserPointer: (Boolean) -> Unit,
@@ -64,12 +75,18 @@ fun SettingsPopup(
     onToggleHandwriting: (Boolean) -> Unit,
     onTogglePressure: (Boolean) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
+    onSaveApiConfig: (String, String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var keyDraft by remember(apiKey) { mutableStateOf(apiKey) }
+    var modelDraft by remember(modelId) { mutableStateOf(modelId) }
+
     Column(
         modifier = modifier
-            .width(288.dp)
+            .width(308.dp)
+            .heightIn(max = 460.dp)
+            .verticalScroll(rememberScrollState())
             .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF))))
@@ -154,6 +171,34 @@ fun SettingsPopup(
             onCheckedChange = onToggleAutoSave,
             icon = { CloudSaveUpIcon(BlueAccent) }
         )
+
+        HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.8.dp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("AI API Configuration", color = NavyText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedTextField(
+            value = keyDraft,
+            onValueChange = { keyDraft = it },
+            label = { Text("API Key (NVIDIA NIM / Gemini)", fontSize = 10.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedTextField(
+            value = modelDraft,
+            onValueChange = { modelDraft = it },
+            label = { Text("Model ID", fontSize = 10.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Button(
+            onClick = { onSaveApiConfig(keyDraft.trim(), modelDraft.trim()) },
+            colors = ButtonDefaults.buttonColors(containerColor = SwitchBlue),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Save API Settings", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
 
         if (!statusNote.isNullOrBlank()) {
             Text(

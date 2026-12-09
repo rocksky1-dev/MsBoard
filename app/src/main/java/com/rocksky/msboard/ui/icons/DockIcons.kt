@@ -229,7 +229,7 @@ fun ShapePreviewIcon(kindIndex: Int, tint: Color, sizeDp: Dp = 18.dp) {
                 val p = Path().apply { moveTo(w * 0.5f, h * 0.16f); lineTo(w * 0.84f, h * 0.82f); lineTo(w * 0.16f, h * 0.82f); close() }
                 drawPath(p, tint, style = Stroke(sw, join = StrokeJoin.Round))
             }
-            else -> {
+            8 -> {
                 val p = Path()
                 for (i in 0..9) {
                     val r = if (i % 2 == 0) w * 0.38f else w * 0.18f
@@ -239,6 +239,32 @@ fun ShapePreviewIcon(kindIndex: Int, tint: Color, sizeDp: Dp = 18.dp) {
                     if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
                 }
                 p.close()
+                drawPath(p, tint, style = Stroke(sw, join = StrokeJoin.Round))
+            }
+            9 -> { // Speech bubble
+                drawRoundRect(tint, Offset(w * 0.16f, h * 0.18f), Size(w * 0.68f, h * 0.46f), CornerRadius(w * 0.12f), style = Stroke(sw))
+                drawLine(tint, Offset(w * 0.32f, h * 0.64f), Offset(w * 0.24f, h * 0.82f), sw, StrokeCap.Round)
+            }
+            10 -> { // X-Y Axes
+                drawLine(tint, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.86f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), sw, StrokeCap.Round)
+            }
+            11 -> { // Number Line
+                drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), sw, StrokeCap.Round)
+                for (t in listOf(0.24f, 0.50f, 0.76f)) drawLine(tint, Offset(w * t, h * 0.36f), Offset(w * t, h * 0.64f), sw, StrokeCap.Round)
+            }
+            12 -> { // 3D Cube
+                drawRect(tint, Offset(w * 0.18f, h * 0.34f), Size(w * 0.48f, h * 0.48f), style = Stroke(sw))
+                drawRect(tint, Offset(w * 0.34f, h * 0.18f), Size(w * 0.48f, h * 0.48f), style = Stroke(sw))
+            }
+            13 -> { // Cylinder
+                drawOval(tint, Offset(w * 0.24f, h * 0.16f), Size(w * 0.52f, h * 0.20f), style = Stroke(sw))
+                drawLine(tint, Offset(w * 0.24f, h * 0.26f), Offset(w * 0.24f, h * 0.74f), sw)
+                drawLine(tint, Offset(w * 0.76f, h * 0.26f), Offset(w * 0.76f, h * 0.74f), sw)
+                drawArc(tint, 0f, 180f, false, Offset(w * 0.24f, h * 0.64f), Size(w * 0.52f, h * 0.20f), style = Stroke(sw))
+            }
+            else -> { // Cone
+                val p = Path().apply { moveTo(w * 0.50f, h * 0.16f); lineTo(w * 0.22f, h * 0.76f); lineTo(w * 0.78f, h * 0.76f); close() }
                 drawPath(p, tint, style = Stroke(sw, join = StrokeJoin.Round))
             }
         }
