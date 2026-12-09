@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.model.BoardSketchfabModel
@@ -72,6 +73,8 @@ import com.rocksky.msboard.model.ShapeKind
 import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min

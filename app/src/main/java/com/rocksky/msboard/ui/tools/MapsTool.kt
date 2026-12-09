@@ -142,7 +142,7 @@ fun MapsToolWindow(
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFFDBEAFE))
                         .clickable {
-                            SoundEffects.playTap()
+                            SoundEffects.playClick()
                             showIndiaStatesGrid = false
                         }
                         .padding(horizontal = 9.dp, vertical = 4.dp)
@@ -241,7 +241,7 @@ fun MapsToolWindow(
                                 .border(1.1.dp, Color(0xFFBFDBFE), RoundedCornerShape(14.dp))
                                 .clickable {
                                     if (spec.name == "India") {
-                                        SoundEffects.playTap()
+                                        SoundEffects.playClick()
                                         showIndiaChoicePopup = true
                                     } else {
                                         SoundEffects.playScore()
@@ -367,7 +367,7 @@ fun MapsToolWindow(
                                     .background(Color(0xFFDBEAFE))
                                     .border(1.dp, Color(0xFF60A5FA), RoundedCornerShape(12.dp))
                                     .clickable {
-                                        SoundEffects.playTap()
+                                        SoundEffects.playClick()
                                         showIndiaChoicePopup = false
                                         showIndiaStatesGrid = true
                                     },

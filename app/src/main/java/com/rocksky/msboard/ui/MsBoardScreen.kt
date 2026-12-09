@@ -8,6 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.zIndex
+import androidx.compose.material3.Slider
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,7 +85,6 @@ import com.rocksky.msboard.ai.AgentActions
 import com.rocksky.msboard.ai.AgentMessage
 import com.rocksky.msboard.ai.AiBoardAnimator
 import com.rocksky.msboard.ai.AiToolRouter
-import com.rocksky.msboard.ai.MsBoardAgent
 import com.rocksky.msboard.data.BoardRepository
 import com.rocksky.msboard.data.ClassroomRepository
 import com.rocksky.msboard.data.RestCloudSyncBackend
@@ -332,7 +336,7 @@ fun MsBoardScreen() {
                             text = recognized,
                             position = Offset(minX, minY),
                             color = batch.last().color,
-                            fontSize = fontSize
+                            fontSizeSp = fontSize
                         )
                     )
                 }
@@ -1458,7 +1462,6 @@ fun MsBoardScreen() {
                 onToggleHandwriting = { v ->
                     handwritingEnabled = v
                     BoardRepository.saveConfig(context, "set_handwriting", v.toString())
-                    if (!v) showHandwritingConvertBar = false
                     settingsStatusNote = if (v) "Handwriting convert bar enabled." else "Normal handwriting mode."
                 },
                 onTogglePressure = { v ->

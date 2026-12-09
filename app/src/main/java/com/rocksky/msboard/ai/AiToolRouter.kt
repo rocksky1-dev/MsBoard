@@ -996,7 +996,7 @@ object AiToolRouter {
 
     private fun extractInlineToolCalls(content: String): JSONArray {
         val arr = JSONArray()
-        val tagRegex = Regex("<tool_call>\s*(\{.*?\})\s*</tool_call>", RegexOption.DOT_MATCHES_ALL)
+        val tagRegex = Regex("""<tool_call>\s*(\{.*?\})\s*</tool_call>""", RegexOption.DOT_MATCHES_ALL)
         val matches = tagRegex.findAll(content).toList()
         for ((idx, m) in matches.withIndex()) {
             runCatching {
