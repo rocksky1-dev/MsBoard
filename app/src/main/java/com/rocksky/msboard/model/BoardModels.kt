@@ -18,7 +18,9 @@ enum class DockTool {
 enum class PenInputMode(val label: String) {
     NORMAL("Pen"),
     AUTO_TEXT("Auto Text"),
-    SHAPE_DETECTION("Shape Pen")
+    SHAPE_DETECTION("Shape Pen"),
+    STAR_PEN("Star Pen"),
+    HIGHLIGHTER("Highlight")
 }
 
 enum class PenStyle(val label: String) {
@@ -29,6 +31,7 @@ enum class PenStyle(val label: String) {
     HIGHLIGHTER("Highlighter"),
     NEON("Neon Pen"),
     CALLIGRAPHY("Calligraphy"),
+    STAR_STAMP("Star Pen"),
     LASER("Laser")
 }
 
@@ -42,19 +45,47 @@ enum class EraserMode(val label: String, val radius: Float) {
 enum class ShapeKind(val label: String) {
     AUTO("Auto Snap"),
     LINE("Line"),
+    DASHED_LINE("Dashed"),
     ARROW("Arrow"),
+    DOUBLE_ARROW("2-Arrow"),
     RECTANGLE("Rectangle"),
+    SQUARE("Square"),
     ROUNDED_RECT("Rounded"),
     CIRCLE("Circle"),
+    SEMICIRCLE("Semicircle"),
     ELLIPSE("Ellipse"),
     TRIANGLE("Triangle"),
-    STAR("Star"),
+    RIGHT_TRIANGLE("Right Tri"),
+    ISOSCELES_TRIANGLE("Isosceles"),
+    RHOMBUS("Rhombus"),
+    DIAMOND("Diamond"),
+    PARALLELOGRAM("Parallelogram"),
+    TRAPEZOID("Trapezoid"),
+    PENTAGON("Pentagon"),
+    HEXAGON("Hexagon"),
+    HEPTAGON("Heptagon"),
+    OCTAGON("Octagon"),
+    STAR("5-Star"),
+    STAR_4("4-Star"),
+    STAR_6("6-Star"),
+    CROSS("Cross"),
+    HEART("Heart"),
+    CRESCENT("Crescent"),
     SPEECH_BUBBLE("Bubble"),
+    CLOUD("Cloud"),
+    LIGHTNING("Lightning"),
+    RING("Ring"),
+    SECTOR("Sector"),
+    ARC("Arc"),
     COORDINATE_AXES("X-Y Axes"),
     NUMBER_LINE("Number Line"),
-    CUBE_3D("3D Cube"),
+    CUBE_3D("Cube"),
+    CUBOID_3D("Cuboid"),
     CYLINDER("Cylinder"),
-    CONE("Cone")
+    CONE("Cone"),
+    PYRAMID_3D("Pyramid"),
+    SPHERE_3D("Sphere"),
+    PRISM_3D("Prism")
 }
 
 enum class Model3DCategory(val label: String) {
@@ -109,7 +140,9 @@ data class BoardStroke(
     val isLocked: Boolean = false,
     val groupId: Long? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
-    val pointWidths: List<Float> = emptyList()
+    val pointWidths: List<Float> = emptyList(),
+    val isGeometric: Boolean = false,
+    val blinkFade: Boolean = false
 )
 
 data class BoardTextItem(
@@ -153,15 +186,50 @@ data class BoardImageItem(
     val isLocked: Boolean = false
 )
 
+data class BoardPageSnapshot(
+    val background: BoardBackground,
+    val customBackgroundColor: Int?,
+    val backgroundBitmap: Bitmap?,
+    val strokes: List<BoardStroke>,
+    val textItems: List<BoardTextItem>,
+    val models3D: List<Board3DObject>,
+    val sketchfabModels: List<BoardSketchfabModel>,
+    val images: List<BoardImageItem>
+)
+
 data class BoardPage(
     val id: Int,
     val title: String = "Page $id",
     val background: BoardBackground = BoardBackground.WHITE,
+    val customBackgroundColor: Int? = null,
     val backgroundBitmap: Bitmap? = null,
     val strokes: List<BoardStroke> = emptyList(),
-    val redoStack: List<BoardStroke> = emptyList(),
     val textItems: List<BoardTextItem> = emptyList(),
     val models3D: List<Board3DObject> = emptyList(),
     val sketchfabModels: List<BoardSketchfabModel> = emptyList(),
-    val images: List<BoardImageItem> = emptyList()
-)
+    val images: List<BoardImageItem> = emptyList(),
+    val undoHistory: List<BoardPageSnapshot> = emptyList(),
+    val redoHistory: List<BoardPageSnapshot> = emptyList()
+) {
+    fun toSnapshot(): BoardPageSnapshot = BoardPageSnapshot(
+        background = background,
+        customBackgroundColor = customBackgroundColor,
+        backgroundBitmap = backgroundBitmap,
+        strokes = strokes,
+        textItems = textItems,
+        models3D = models3D,
+        sketchfabModels = sketchfabModels,
+        images = images
+    )
+
+    fun restoreSnapshot(snap: BoardPageSnapshot): BoardPage = copy(
+        background = snap.background,
+        customBackgroundColor = snap.customBackgroundColor,
+        backgroundBitmap = snap.backgroundBitmap,
+        strokes = snap.strokes,
+        textItems = snap.textItems,
+        models3D = snap.models3D,
+        sketchfabModels = snap.sketchfabModels,
+        images = snap.images
+    )
+}

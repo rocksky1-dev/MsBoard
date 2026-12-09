@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +29,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,14 +51,17 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.ui.theme.MsColors
@@ -63,87 +70,162 @@ import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
 fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
-    var posX by remember { mutableFloatStateOf(260f) }
-    var posY by remember { mutableFloatStateOf(190f) }
+    var posX by remember { mutableFloatStateOf(240f) }
+    var posY by remember { mutableFloatStateOf(200f) }
     var rotationDeg by remember { mutableFloatStateOf(0f) }
+    var rulerSize by remember { mutableStateOf(IntSize(1050, 170)) }
+    var drawStartX by remember { mutableStateOf<Float?>(null) }
+    var drawEndX by remember { mutableStateOf<Float?>(null) }
     val textMeasurer = rememberTextMeasurer()
+
+    val curOnDrawLine by rememberUpdatedState(onDrawLine)
+    val curRot by rememberUpdatedState(rotationDeg)
+
+    fun localTopEdgeToBoard(localX: Float): Offset {
+        val w = rulerSize.width.toFloat().coerceAtLeast(1f)
+        val h = rulerSize.height.toFloat().coerceAtLeast(1f)
+        val cx = posX + w / 2f
+        val cy = posY + h / 2f
+        val dx = localX - w / 2f
+        val dy = -h / 2f
+        val rad = Math.toRadians(curRot.toDouble())
+        val wx = cx + dx * cos(rad).toFloat() - dy * sin(rad).toFloat()
+        val wy = cy + dx * sin(rad).toFloat() + dy * cos(rad).toFloat()
+        return Offset(wx, wy)
+    }
 
     Column(
         modifier = Modifier
             .offset { IntOffset(posX.roundToInt(), posY.roundToInt()) }
+            .onSizeChanged { rulerSize = it }
             .graphicsLayer(rotationZ = rotationDeg)
-            .width(500.dp)
-            .shadow(12.dp, RoundedCornerShape(10.dp), ambientColor = Color(0x440F172A))
+            .width(520.dp)
+            .shadow(14.dp, RoundedCornerShape(10.dp), ambientColor = Color(0x440F172A))
             .clip(RoundedCornerShape(10.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xD8FFFFFF), Color(0xC4E0F2FE), Color(0xD0BAE6FD))
+                    listOf(Color(0xE0FFFFFF), Color(0xCBE0F2FE), Color(0xD8BAE6FD))
                 )
             )
             .border(
                 1.5.dp,
-                Brush.verticalGradient(listOf(Color.White, Color(0x9938BDF8))),
+                Brush.verticalGradient(listOf(Color.White, Color(0xAA38BDF8))),
                 RoundedCornerShape(10.dp)
             )
             .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    posX += dragAmount.x
-                    posY += dragAmount.y
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    // Top 36% of ruler (cm tick zone) draws straight line along ruler edge!
+                    val isEdgeDraw = curOnDrawLine != null && down.position.y <= size.height * 0.44f
+                    if (isEdgeDraw) {
+                        val sx = down.position.x.coerceIn(0f, size.width.toFloat())
+                        drawStartX = sx
+                        drawEndX = sx
+                    }
+                    var lastPos = down.position
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val ch = event.changes.firstOrNull { it.pressed } ?: break
+                        ch.consume()
+                        if (isEdgeDraw) {
+                            drawEndX = ch.position.x.coerceIn(0f, size.width.toFloat())
+                        } else {
+                            val delta = ch.position - lastPos
+                            val rad = Math.toRadians(curRot.toDouble())
+                            val wx = delta.x * cos(rad).toFloat() - delta.y * sin(rad).toFloat()
+                            val wy = delta.x * sin(rad).toFloat() + delta.y * cos(rad).toFloat()
+                            posX += wx
+                            posY += wy
+                            lastPos = ch.position - delta
+                        }
+                    }
+                    if (isEdgeDraw && drawStartX != null && drawEndX != null) {
+                        val sx = drawStartX!!
+                        val ex = drawEndX!!
+                        if (abs(ex - sx) > 8f) {
+                            curOnDrawLine?.invoke(localTopEdgeToBoard(sx), localTopEdgeToBoard(ex))
+                        }
+                    }
+                    drawStartX = null
+                    drawEndX = null
                 }
             }
             .padding(bottom = 5.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
             val w = size.width; val h = size.height
-            // 3D Acrylic top bevel shine
+            // 3D Acrylic top bevel shine + subtle active drawing edge highlight
+            drawRect(Color(0x2838BDF8), Offset.Zero, Size(w, h * 0.44f))
             drawLine(Color(0xCCFFFFFF), Offset(0f, 2f), Offset(w, 2f), 3f)
 
-            // Invisible embossed Doms/Apsara style "MsBoard" watermark
-            val wmLayout = textMeasurer.measure(
-                text = "MsBoard",
-                style = TextStyle(
-                    color = Color(0x1C0F172A),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontStyle = FontStyle.Italic,
-                    letterSpacing = 3.sp
+            // Live hand-drawn line preview along the cm edge
+            if (drawStartX != null && drawEndX != null) {
+                val sx = drawStartX!!
+                val ex = drawEndX!!
+                drawLine(MsColors.SelectBlue, Offset(sx, 3f), Offset(ex, 3f), 6f, StrokeCap.Round)
+                val cmLen = (abs(ex - sx) / w) * 15f
+                val badge = textMeasurer.measure(
+                    text = String.format("%.1f cm", cmLen),
+                    style = TextStyle(color = MsColors.SelectBlue, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 )
-            )
-            drawText(
-                wmLayout,
-                topLeft = Offset((w - wmLayout.size.width) / 2f, h * 0.44f)
-            )
+                drawText(badge, topLeft = Offset(((sx + ex) / 2f - badge.size.width / 2f).coerceIn(4f, w - badge.size.width - 4f), h * 0.48f))
+            } else {
+                // Invisible embossed Doms/Apsara style "MsBoard" watermark
+                val wmLayout = textMeasurer.measure(
+                    text = "MsBoard",
+                    style = TextStyle(
+                        color = Color(0x1E0F172A),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontStyle = FontStyle.Italic,
+                        letterSpacing = 3.sp
+                    )
+                )
+                drawText(wmLayout, topLeft = Offset((w - wmLayout.size.width) / 2f, h * 0.48f))
+            }
 
-            // 0-15 cm + mm graduated ticks
+            // 0-15 cm + mm graduated ticks with clear cm numbers
             val totalMm = 150
-            val step = w / totalMm.toFloat()
+            val padX = 14f
+            val scaleW = w - padX * 2f
+            val step = scaleW / totalMm.toFloat()
             for (i in 0..totalMm) {
-                val x = i * step
+                val x = padX + i * step
                 val tickH = when {
-                    i % 10 == 0 -> 28f
-                    i % 5 == 0 -> 20f
-                    else -> 12f
+                    i % 10 == 0 -> 26f
+                    i % 5 == 0 -> 18f
+                    else -> 11f
                 }
                 drawLine(
-                    color = Color(0xCC0F172A),
+                    color = Color(0xDD0F172A),
                     start = Offset(x, 0f),
                     end = Offset(x, tickH),
                     strokeWidth = if (i % 10 == 0) 2.2f else 1.1f
                 )
-                if (i % 10 == 0 && i in 10..140) {
+                if (i % 10 == 0) {
+                    val cmNum = i / 10
+                    val label = if (cmNum == 15) "15cm" else "$cmNum"
                     val numLayout = textMeasurer.measure(
-                        text = "${i / 10}",
-                        style = TextStyle(color = Color(0xCC0F172A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        text = label,
+                        style = TextStyle(color = Color(0xDD0F172A), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                     )
-                    drawText(numLayout, topLeft = Offset(x - numLayout.size.width / 2f, 30f))
+                    drawText(
+                        numLayout,
+                        topLeft = Offset((x - numLayout.size.width / 2f).coerceIn(2f, w - numLayout.size.width - 2f), 27f)
+                    )
                 }
             }
         }
@@ -152,7 +234,7 @@ fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("${rotationDeg.roundToInt()}°", fontSize = 10.sp, color = MsColors.InkDark, fontWeight = FontWeight.Bold)
+            Text("${rotationDeg.roundToInt()}° • Drag top cm edge to draw", fontSize = 9.5.sp, color = MsColors.InkDark, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("⟲15°", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { rotationDeg -= 15f })
                 Text("⟳15°", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { rotationDeg += 15f })
@@ -166,13 +248,7 @@ fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
                             .clip(RoundedCornerShape(6.dp))
                             .background(MsColors.SelectBlue)
                             .clickable {
-                                val rad = Math.toRadians(rotationDeg.toDouble())
-                                val cx = posX + 360f
-                                val cy = posY
-                                val halfLen = 290f
-                                val p1 = Offset((cx - halfLen * cos(rad)).toFloat(), (cy - halfLen * sin(rad)).toFloat())
-                                val p2 = Offset((cx + halfLen * cos(rad)).toFloat(), (cy + halfLen * sin(rad)).toFloat())
-                                onDrawLine(p1, p2)
+                                curOnDrawLine?.invoke(localTopEdgeToBoard(14f), localTopEdgeToBoard(rulerSize.width - 14f))
                             }
                             .padding(horizontal = 10.dp, vertical = 2.dp)
                     )
@@ -184,15 +260,15 @@ fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
 
 @Composable
 fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? = null) {
-    var posX by remember { mutableFloatStateOf(380f) }
-    var posY by remember { mutableFloatStateOf(250f) }
+    var posX by remember { mutableFloatStateOf(370f) }
+    var posY by remember { mutableFloatStateOf(230f) }
     var measuredDeg by remember { mutableFloatStateOf(45f) }
     val textMeasurer = rememberTextMeasurer()
 
     Column(
         modifier = Modifier
             .offset { IntOffset(posX.roundToInt(), posY.roundToInt()) }
-            .width(320.dp)
+            .width(340.dp)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -202,11 +278,11 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(modifier = Modifier.size(width = 320.dp, height = 170.dp)) {
+        Canvas(modifier = Modifier.size(width = 340.dp, height = 180.dp)) {
             val w = size.width; val h = size.height
             // 3D Translucent Acrylic D-Protractor Body
             drawArc(
-                brush = Brush.radialGradient(listOf(Color(0x99FFFFFF), Color(0xCCBAE6FD)), center = Offset(w / 2f, h)),
+                brush = Brush.radialGradient(listOf(Color(0xA6FFFFFF), Color(0xCCBAE6FD)), center = Offset(w / 2f, h)),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
@@ -219,8 +295,8 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
-                topLeft = Offset(w * 0.24f, h * 0.48f),
-                size = Size(w * 0.52f, h * 1.04f)
+                topLeft = Offset(w * 0.25f, h * 0.50f),
+                size = Size(w * 0.50f, h)
             )
             // Measured Angle Highlight
             drawArc(Color(0x442563EB), 180f, measuredDeg, true, Offset.Zero, Size(w, h * 2f))
@@ -233,13 +309,13 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                 text = "MsBoard",
                 style = TextStyle(
                     color = Color(0x200F172A),
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontStyle = FontStyle.Italic,
                     letterSpacing = 2.sp
                 )
             )
-            drawText(wmLayout, topLeft = Offset((w - wmLayout.size.width) / 2f, h * 0.62f))
+            drawText(wmLayout, topLeft = Offset((w - wmLayout.size.width) / 2f, h * 0.68f))
 
             val cx = w / 2f; val cy = h; val rOuter = w / 2f
             for (deg in 0..180 step 5) {
@@ -250,11 +326,28 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                     else -> 9f
                 }
                 drawLine(
-                    Color(0xCC0F172A),
+                    Color(0xDD0F172A),
                     Offset((cx - rOuter * cos(rad)).toFloat(), (cy - rOuter * sin(rad)).toFloat()),
                     Offset((cx - (rOuter - len) * cos(rad)).toFloat(), (cy - (rOuter - len) * sin(rad)).toFloat()),
                     if (deg % 10 == 0) 2f else 1f
                 )
+                // Printed degree numbers 0, 10, 20, ..., 180 along outer scale
+                if (deg % 20 == 0 || deg == 90) {
+                    val labelR = rOuter - 36f
+                    val tx = (cx - labelR * cos(rad)).toFloat()
+                    val ty = (cy - labelR * sin(rad)).toFloat()
+                    val degLayout = textMeasurer.measure(
+                        text = "$deg",
+                        style = TextStyle(color = Color(0xDD0F172A), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                    )
+                    drawText(
+                        degLayout,
+                        topLeft = Offset(
+                            (tx - degLayout.size.width / 2f).coerceIn(4f, w - degLayout.size.width - 4f),
+                            (ty - degLayout.size.height / 2f).coerceIn(4f, h - degLayout.size.height - 2f)
+                        )
+                    )
+                }
             }
             // Precision Angle Needle
             val mRad = Math.toRadians(measuredDeg.toDouble())
@@ -291,7 +384,7 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(MsColors.SelectBlue)
-                        .clickable { onStampAngle(Offset(posX + 230f, posY + 250f), measuredDeg, 190f) }
+                        .clickable { onStampAngle(Offset(posX + 240f, posY + 250f), measuredDeg, 190f) }
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
@@ -301,118 +394,246 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
 
 @Composable
 fun InteractiveCompassOverlay(
-    onDrawCircle: (Offset, Float) -> Unit
+    onDrawCircle: (Offset, Float) -> Unit,
+    onDrawArc: ((List<Offset>) -> Unit)? = null
 ) {
-    var center by remember { mutableStateOf(Offset(560f, 340f)) }
-    var radiusPx by remember { mutableFloatStateOf(130f) }
+    var needleCenter by remember { mutableStateOf(Offset(580f, 360f)) }
+    var radiusPx by remember { mutableFloatStateOf(140f) }
+    var pencilAngleDeg by remember { mutableFloatStateOf(20f) }
+    var lockRadius by remember { mutableStateOf(false) }
+
+    val liveArcPoints = remember { mutableStateListOf<Offset>() }
     val sweepAnim = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
 
-    Column(
-        modifier = Modifier
-            .offset { IntOffset((center.x - radiusPx - 20f).roundToInt(), (center.y - radiusPx - 50f).roundToInt()) }
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    center += dragAmount
-                }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        val boxDp = ((radiusPx * 2f + 40f) / 2.1f).coerceIn(140f, 300f).dp
-        Canvas(modifier = Modifier.size(boxDp)) {
-            val c = Offset(size.width / 2f, size.height * 0.56f)
-            val r = (size.minDimension * 0.42f)
-            val sweepDeg = sweepAnim.value
+    val curOnDrawCircle by rememberUpdatedState(onDrawCircle)
+    val curOnDrawArc by rememberUpdatedState(onDrawArc)
+    val curLockRadius by rememberUpdatedState(lockRadius)
 
-            // Subtle guide circle + invisible embossed "MsBoard" watermark
+    fun computeHingeAndTip(c: Offset, r: Float, angleDeg: Float): Pair<Offset, Offset> {
+        val rad = Math.toRadians(angleDeg.toDouble())
+        val tip = Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat())
+        val legH = max(145f, r * 0.95f)
+        val midX = (c.x + tip.x) / 2f
+        val midY = (c.y + tip.y) / 2f - legH
+        return Offset(midX, midY) to tip
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val (hingeTop, pencilTip) = computeHingeAndTip(needleCenter, radiusPx, pencilAngleDeg)
+                        val distHinge = hypot(down.position.x - hingeTop.x, down.position.y - hingeTop.y)
+                        val distTip = hypot(down.position.x - pencilTip.x, down.position.y - pencilTip.y)
+                        val distCenter = hypot(down.position.x - needleCenter.x, down.position.y - needleCenter.y)
+
+                        val mode = when {
+                            distTip <= 72f -> 2 // Rotate/draw & stretch radius
+                            distHinge <= 72f || distCenter <= 54f -> 1 // Move entire compass
+                            else -> 0
+                        }
+                        if (mode == 0) return@awaitEachGesture
+
+                        down.consume()
+                        liveArcPoints.clear()
+                        var lastPos = down.position
+                        if (mode == 2) {
+                            liveArcPoints.add(pencilTip)
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val ch = event.changes.firstOrNull { it.pressed } ?: break
+                            ch.consume()
+                            val pt = ch.position
+                            val delta = pt - lastPos
+                            lastPos = pt
+
+                            if (mode == 1) {
+                                // Move entire compass via top blue grip
+                                needleCenter += delta
+                            } else if (mode == 2) {
+                                val dx = pt.x - needleCenter.x
+                                val dy = pt.y - needleCenter.y
+                                val newR = hypot(dx, dy).coerceIn(50f, 340f)
+                                if (!curLockRadius) {
+                                    radiusPx = newR
+                                }
+                                val newDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                                pencilAngleDeg = newDeg
+                                val rad = Math.toRadians(newDeg.toDouble())
+                                val arcPt = Offset(
+                                    needleCenter.x + radiusPx * cos(rad).toFloat(),
+                                    needleCenter.y + radiusPx * sin(rad).toFloat()
+                                )
+                                val prev = liveArcPoints.lastOrNull()
+                                if (prev == null || hypot(arcPt.x - prev.x, arcPt.y - prev.y) > 4f) {
+                                    liveArcPoints.add(arcPt)
+                                }
+                            }
+                        }
+
+                        if (mode == 2 && liveArcPoints.size >= 4) {
+                            val pts = liveArcPoints.toList()
+                            if (curOnDrawArc != null) {
+                                curOnDrawArc?.invoke(pts)
+                            } else {
+                                curOnDrawCircle(needleCenter, radiusPx)
+                            }
+                        }
+                        liveArcPoints.clear()
+                    }
+                }
+        ) {
+            val activeDeg = if (sweepAnim.isRunning) sweepAnim.value else pencilAngleDeg
+            val (hingeTop, pencilTip) = computeHingeAndTip(needleCenter, radiusPx, activeDeg)
+
+            // Subtle guide circle around needle center
             drawCircle(
-                color = Color(0x332563EB),
-                radius = r,
-                center = c,
+                color = Color(0x302563EB),
+                radius = radiusPx,
+                center = needleCenter,
                 style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f))
             )
-            if (sweepDeg > 0f) {
+
+            // Live pencil arc while rotating compass leg
+            if (liveArcPoints.size >= 2) {
+                val p = Path().apply {
+                    moveTo(liveArcPoints.first().x, liveArcPoints.first().y)
+                    for (i in 1 until liveArcPoints.size) lineTo(liveArcPoints[i].x, liveArcPoints[i].y)
+                }
+                drawPath(p, MsColors.SelectBlue, style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+
+            if (sweepAnim.isRunning && sweepAnim.value > 0f) {
                 drawArc(
                     color = MsColors.SelectBlue,
                     startAngle = 0f,
-                    sweepAngle = sweepDeg,
+                    sweepAngle = sweepAnim.value,
                     useCenter = false,
-                    topLeft = Offset(c.x - r, c.y - r),
-                    size = Size(r * 2f, r * 2f),
-                    style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                    topLeft = Offset(needleCenter.x - radiusPx, needleCenter.y - radiusPx),
+                    size = Size(radiusPx * 2f, radiusPx * 2f),
+                    style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
             }
+
+            // Embossed MsBoard watermark
             val wmLayout = textMeasurer.measure(
                 text = "MsBoard",
-                style = TextStyle(color = Color(0x1E0F172A), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)
+                style = TextStyle(color = Color(0x180F172A), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)
             )
-            drawText(wmLayout, topLeft = Offset(c.x - wmLayout.size.width / 2f, c.y + r * 0.45f))
+            drawText(wmLayout, topLeft = Offset(needleCenter.x - wmLayout.size.width / 2f, needleCenter.y + 18f))
 
-            // 3D Physical Metal + Acrylic Compass Assembly
-            val angleRad = Math.toRadians(sweepDeg.toDouble())
-            val pencilTip = Offset((c.x + r * cos(angleRad)).toFloat(), (c.y + r * sin(angleRad)).toFloat())
-            val hingeTop = Offset((c.x + pencilTip.x) / 2f, c.y - r * 0.85f)
-
-            // Top Knurled Handle (3D metallic gradient)
+            // 1. Left Metallic Chrome Needle Leg
             drawLine(
-                brush = Brush.horizontalGradient(listOf(Color(0xFF475569), Color(0xFFE2E8F0), Color(0xFF334155))),
-                start = Offset(hingeTop.x, hingeTop.y - 26f),
-                end = hingeTop,
-                strokeWidth = 10f,
+                brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF334155))),
+                start = hingeTop,
+                end = needleCenter,
+                strokeWidth = 9f,
                 cap = StrokeCap.Round
             )
-            // Left Needle Leg (3D Steel)
+            // Steel needle tip
+            drawCircle(Color(0xFF0F172A), 5.5f, needleCenter)
+            drawCircle(Color(0xFF38BDF8), 2.5f, needleCenter)
+
+            // 2. Right Metallic Chrome Leg + Knurled Pencil Clamp (1000391095.jpg style)
+            val clampPos = Offset(
+                hingeTop.x + (pencilTip.x - hingeTop.x) * 0.68f,
+                hingeTop.y + (pencilTip.y - hingeTop.y) * 0.68f
+            )
             drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFCBD5E1), Color(0xFF475569))),
+                brush = Brush.linearGradient(listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8), Color(0xFF334155))),
                 start = hingeTop,
-                end = c,
-                strokeWidth = 7f,
+                end = clampPos,
+                strokeWidth = 9f,
                 cap = StrokeCap.Round
             )
-            // Sharp Steel Point at Center
-            drawCircle(Color(0xFF0F172A), 5f, c)
-            drawCircle(MsColors.LightBlue, 2.5f, c)
-
-            // Right Pencil-Holder Leg (3D Steel + Blue Acrylic Clamp)
+            // Silver Knurled Clamp Collar + Thumb Screw
+            drawCircle(Color(0xFF64748B), 10f, clampPos)
+            drawCircle(Color(0xFFE2E8F0), 6.5f, clampPos)
+            // Blue-Wooden Pencil inside clamp down to pencilTip
             drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF334155))),
-                start = hingeTop,
+                brush = Brush.linearGradient(listOf(Color(0xFF1D4ED8), Color(0xFF38BDF8))),
+                start = Offset(clampPos.x + (clampPos.x - pencilTip.x) * 0.35f, clampPos.y + (clampPos.y - pencilTip.y) * 0.35f),
                 end = pencilTip,
-                strokeWidth = 7f,
+                strokeWidth = 8.5f,
                 cap = StrokeCap.Round
             )
-            // Pencil tip
-            drawCircle(MsColors.SelectBlue, 6f, pencilTip)
-            // Hinge Joint Screw
-            drawCircle(Color(0xFF1E293B), 10f, hingeTop)
-            drawCircle(Color(0xFFE2E8F0), 6f, hingeTop)
+            // Pencil wood tip + graphite point
+            drawCircle(Color(0xFFFDE68A), 6.5f, pencilTip)
+            drawCircle(MsColors.SelectBlue, 3.5f, pencilTip)
+            // Drag ring around pencil tip
+            drawCircle(Color(0x552563EB), 18f, pencilTip, style = Stroke(2f))
+
+            // 3. Top Blue Ribbed Plastic Hinge ("Click to move" - 1000391095.jpg)
+            drawLine(
+                color = Color(0xFF1D4ED8),
+                start = Offset(hingeTop.x, hingeTop.y - 34f),
+                end = Offset(hingeTop.x, hingeTop.y - 8f),
+                strokeWidth = 13f,
+                cap = StrokeCap.Round
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF1E40AF))),
+                topLeft = Offset(hingeTop.x - 16f, hingeTop.y - 16f),
+                size = Size(32f, 30f),
+                cornerRadius = CornerRadius(8f, 8f)
+            )
+            // Metallic Cross-Screw on Hinge
+            drawCircle(Color(0xFFE2E8F0), 7.5f, hingeTop)
+            drawLine(Color(0xFF475569), Offset(hingeTop.x - 4f, hingeTop.y), Offset(hingeTop.x + 4f, hingeTop.y), 2f)
+            drawLine(Color(0xFF475569), Offset(hingeTop.x, hingeTop.y - 4f), Offset(hingeTop.x, hingeTop.y + 4f), 2f)
+
+            // Live Radius in cm badge
+            val rCm = radiusPx / 36f
+            val rBadge = textMeasurer.measure(
+                text = String.format("r = %.1f cm", rCm),
+                style = TextStyle(color = MsColors.SelectBlue, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            )
+            drawText(rBadge, topLeft = Offset((needleCenter.x + pencilTip.x) / 2f - rBadge.size.width / 2f, (needleCenter.y + pencilTip.y) / 2f - 22f))
         }
+
+        // Compact Floating Controls Pill anchored under compass needle
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xF2FFFFFF))
-                .border(1.dp, MsColors.DockBorder, RoundedCornerShape(12.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .offset { IntOffset((needleCenter.x - 120f).roundToInt(), (needleCenter.y + radiusPx + 18f).roundToInt().coerceAtMost(640)) }
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xF5FFFFFF))
+                .border(1.dp, MsColors.DockBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("${radiusPx.roundToInt()}px", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.InkDark)
-            Slider(value = radiusPx, onValueChange = { radiusPx = it }, valueRange = 60f..320f, modifier = Modifier.width(100.dp).height(22.dp))
+            Text(String.format("%.1fcm", radiusPx / 36f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MsColors.InkDark)
+            Text(
+                text = if (lockRadius) "Locked" else "Stretch",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (lockRadius) MsColors.SelectBlue else MsColors.TextMuted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (lockRadius) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
+                    .clickable { lockRadius = !lockRadius }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
             Text(
                 text = "◯",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MsColors.SelectBlue)
                     .clickable {
                         scope.launch {
                             sweepAnim.snapTo(0f)
                             sweepAnim.animateTo(360f, tween(520))
-                            onDrawCircle(center, radiusPx)
+                            curOnDrawCircle(needleCenter, radiusPx)
                             sweepAnim.snapTo(0f)
                         }
                     }

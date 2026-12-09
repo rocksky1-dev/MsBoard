@@ -11,6 +11,10 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +25,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rocksky.msboard.model.BoardSketchfabModel
+import com.rocksky.msboard.ui.icons.CloseXIcon
 import com.rocksky.msboard.ui.theme.MsColors
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -55,22 +65,46 @@ fun SketchfabModelOverlay(
     onToggleLock: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var isLoading by remember { mutableStateOf(true) }
+    var isLoading by remember(model.id, model.embedUrl) { mutableStateOf(true) }
+    val onMoveState by rememberUpdatedState(onMove)
+    val onResizeState by rememberUpdatedState(onResize)
+    val isLockedState by rememberUpdatedState(model.isLocked)
 
     Column(
         modifier = Modifier
             .offset { IntOffset(model.position.x.roundToInt(), model.position.y.roundToInt()) }
             .size(width = model.widthDp.dp, height = model.heightDp.dp)
-            .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x440F172A))
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xF20B1220))
+            .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x440F172A), spotColor = Color(0x382563EB))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xF50B1220))
             .border(
-                width = 1.4.dp,
-                brush = Brush.linearGradient(listOf(MsColors.LightBlue, MsColors.AiPurpleStart)),
-                shape = RoundedCornerShape(18.dp)
+                width = 1.5.dp,
+                brush = Brush.verticalGradient(listOf(Color(0xEEFFFFFF), Color(0x8838BDF8), Color(0xAA7C3AED))),
+                shape = RoundedCornerShape(22.dp)
             )
+            // 2-finger pinch-to-resize & 2-finger move without blocking 1-finger 3D orbit inside WebView
+            .pointerInput(model.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2 && !isLockedState) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (abs(zoom - 1f) > 0.008f) {
+                                onResizeState((zoom - 1f) * 320f)
+                            }
+                            if (pan != Offset.Zero) {
+                                onMoveState(pan)
+                            }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
     ) {
-        // Futuristic Draggable Header Bar
+        // Clean 3D Glass Draggable Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -81,13 +115,13 @@ fun SketchfabModelOverlay(
                         if (!model.isLocked) onMove(dragAmount)
                     }
                 }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
@@ -96,9 +130,9 @@ fun SketchfabModelOverlay(
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(MsColors.SelectBlue)
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
                 Text(
                     text = model.title,
@@ -116,31 +150,46 @@ fun SketchfabModelOverlay(
                 Text(
                     text = "−",
                     color = MsColors.LightBlue,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onResize(-45f) }.padding(horizontal = 4.dp)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x22FFFFFF))
+                        .clickable { onResize(-45f) }
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
                 )
                 Text(
                     text = "+",
                     color = MsColors.LightBlue,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onResize(45f) }.padding(horizontal = 4.dp)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x22FFFFFF))
+                        .clickable { onResize(45f) }
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
                 Text(
                     text = if (model.isLocked) "Unlock" else "Lock",
                     color = if (model.isLocked) MsColors.NeonGreen else Color(0xFFCBD5E1),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onToggleLock).padding(horizontal = 3.dp)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x18FFFFFF))
+                        .clickable(onClick = onToggleLock)
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
                 )
-                Text(
-                    text = "✕",
-                    color = MsColors.DangerRed,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 4.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x33EF4444))
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseXIcon(Color(0xFFFCA5A5), 11.dp)
+                }
             }
         }
 
@@ -173,23 +222,35 @@ fun SketchfabModelOverlay(
                 },
                 update = { webView ->
                     if (webView.url != model.embedUrl) {
+                        isLoading = true
                         webView.loadUrl(model.embedUrl)
                     }
                 }
             )
 
             if (isLoading) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xCC0F172A)),
-                    contentAlignment = Alignment.Center
+                        .background(Color(0xE60B1220)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
                 ) {
+                    CircularProgressIndicator(
+                        color = MsColors.LightBlue,
+                        strokeWidth = 2.8.dp,
+                        modifier = Modifier.size(30.dp)
+                    )
                     Text(
                         text = "Loading Sketchfab 3D...",
-                        color = MsColors.LightBlue,
-                        fontSize = 11.sp,
+                        color = Color.White,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "1 finger: Rotate  •  2 fingers: Move & Resize",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.sp
                     )
                 }
             }

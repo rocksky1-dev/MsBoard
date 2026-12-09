@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -45,7 +47,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +61,9 @@ import com.rocksky.msboard.model.BoardSketchfabModel
 import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardPage
 import com.rocksky.msboard.model.BoardStroke
+import com.rocksky.msboard.model.BoardTextItem
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
 import com.rocksky.msboard.model.DockTool
 import com.rocksky.msboard.model.EraserMode
 import com.rocksky.msboard.model.PenInputMode
@@ -78,10 +89,12 @@ fun BoardCanvas(
     activeTool: DockTool,
     penStyle: PenStyle,
     penInputMode: PenInputMode,
+    highlightBlinkEnabled: Boolean = true,
     activeColor: Color,
     strokeWidth: Float,
     penOpacity: Float,
     eraserMode: EraserMode,
+    eraserRadiusPx: Float = 38f,
     activeShapeKind: ShapeKind,
     shapeDashed: Boolean,
     splitMode: Boolean,
@@ -106,6 +119,10 @@ fun BoardCanvas(
     onMoveText: (Long, Offset) -> Unit,
     onDeleteText: (Long) -> Unit,
     onMoveImage: (Long, Offset) -> Unit,
+    onScaleImage: (Long, Float) -> Unit = { _, _ -> },
+    aiActiveStroke: BoardStroke? = null,
+    aiActiveText: BoardTextItem? = null,
+    aiPencilPosition: Offset? = null,
     modifier: Modifier = Modifier
 ) {
     val activePoints = remember { mutableStateListOf<Offset>() }
@@ -114,16 +131,20 @@ fun BoardCanvas(
     var shapeEnd by remember { mutableStateOf<Offset?>(null) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var palmEraserCenter by remember { mutableStateOf<Offset?>(null) }
+    var activeEraserCenter by remember { mutableStateOf<Offset?>(null) }
+    val eraserTextMeasurer = rememberTextMeasurer()
 
     // Always keep fresh references inside pointerInput without restarting active gestures
     val currentPageState by rememberUpdatedState(page)
     val currentToolState by rememberUpdatedState(activeTool)
     val currentPenStyleState by rememberUpdatedState(penStyle)
     val currentPenInputModeState by rememberUpdatedState(penInputMode)
+    val currentHighlightBlinkState by rememberUpdatedState(highlightBlinkEnabled)
     val currentColorState by rememberUpdatedState(activeColor)
     val currentStrokeWidthState by rememberUpdatedState(strokeWidth)
     val currentPenOpacityState by rememberUpdatedState(penOpacity)
     val currentEraserModeState by rememberUpdatedState(eraserMode)
+    val currentEraserRadiusState by rememberUpdatedState(eraserRadiusPx)
     val currentShapeKindState by rememberUpdatedState(activeShapeKind)
     val currentShapeDashedState by rememberUpdatedState(shapeDashed)
     val currentPalmEnabledState by rememberUpdatedState(palmEraserEnabled)
@@ -138,30 +159,69 @@ fun BoardCanvas(
     val onAddStrokeState by rememberUpdatedState(onAddStroke)
     val onShapeCandidateState by rememberUpdatedState(onShapeDetectedCandidate)
     val onEraseAtState by rememberUpdatedState(onEraseAt)
+    val onMoveImageState by rememberUpdatedState(onMoveImage)
+    val onScaleImageState by rememberUpdatedState(onScaleImage)
 
     LaunchedEffect(page.strokes) {
-        while (page.strokes.any { it.penStyle == PenStyle.LASER }) {
+        while (page.strokes.any { it.penStyle == PenStyle.LASER || it.blinkFade }) {
             nowMs = System.currentTimeMillis()
             onExpireLasers(nowMs)
             delay(40L)
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer(
-                scaleX = canvasZoom,
-                scaleY = canvasZoom,
-                translationX = canvasPan.x,
-                translationY = canvasPan.y
-            )
-    ) {
-        val cachedBgBitmap = remember(page.backgroundBitmap) { page.backgroundBitmap?.asImageBitmap() }
-
-        // Layer 1: Static Committed Background + Strokes (only redraws on commit/erase/select)
+    Box(modifier = modifier.fillMaxSize()) {
+        // Infinite Edge-to-Edge Theme Background (never shrinks or shows dark borders when zoomed out!)
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawBackground(page.background)
+            drawBackground(page.background, canvasZoom, canvasPan, page.customBackgroundColor)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = canvasZoom,
+                    scaleY = canvasZoom,
+                    translationX = canvasPan.x,
+                    translationY = canvasPan.y
+                )
+        ) {
+            val cachedBgBitmap = remember(page.backgroundBitmap) { page.backgroundBitmap?.asImageBitmap() }
+
+            // Inserted Images & Attached Maps (underneath ink so 1-finger writes on top!)
+            page.images.forEach { img ->
+                key(img.id) {
+                val cachedImageBitmap = remember(img.bitmap) { img.bitmap.asImageBitmap() }
+                val imgModifier = Modifier
+                    .offset { IntOffset(img.position.x.roundToInt(), img.position.y.roundToInt()) }
+                    .size(img.sizeDp.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = if (activeTool == DockTool.SELECT) 2.dp else 1.dp,
+                        color = if (activeTool == DockTool.SELECT) MsColors.SelectBlue.copy(alpha = 0.65f) else MsColors.DockBorder,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .let { base ->
+                        if (activeTool == DockTool.SELECT) {
+                            base.pointerInput(img.id) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    if (!img.isLocked) onMoveImage(img.id, dragAmount)
+                                }
+                            }
+                        } else base
+                    }
+                Image(
+                    bitmap = cachedImageBitmap,
+                    contentDescription = "Board Image",
+                    contentScale = ContentScale.Fit,
+                    modifier = imgModifier
+                )
+                }
+            }
+
+            // Layer 1: Static Committed Strokes (only redraws on commit/erase/select)
+            Canvas(modifier = Modifier.fillMaxSize()) {
             cachedBgBitmap?.let { imgBmp ->
                 drawImage(
                     image = imgBmp,
@@ -173,10 +233,23 @@ fun BoardCanvas(
                 drawLine(MsColors.SelectBlue.copy(alpha = 0.45f), Offset(midX, 0f), Offset(midX, size.height), 3f)
             }
             for (stroke in page.strokes) {
-                val alphaOverride = if (stroke.penStyle == PenStyle.LASER) {
-                    val age = (nowMs - stroke.createdAtMs).coerceAtLeast(0L)
-                    (1f - age / 2200f).coerceIn(0f, 1f)
-                } else 1f
+                val alphaOverride = when {
+                    stroke.penStyle == PenStyle.LASER -> {
+                        val age = (nowMs - stroke.createdAtMs).coerceAtLeast(0L)
+                        (1f - age / 2200f).coerceIn(0f, 1f)
+                    }
+                    stroke.blinkFade -> {
+                        val age = (nowMs - stroke.createdAtMs).coerceAtLeast(0L)
+                        if (age <= 2000L) {
+                            // 5 crisp blinks over 2000ms (400ms per blink cycle)
+                            0.22f + 0.78f * (0.5f + 0.5f * cos(age * 2f * PI.toFloat() / 400f))
+                        } else {
+                            // Gradual smooth fade out from 2000ms to 3200ms
+                            (1f - (age - 2000f) / 1200f).coerceIn(0f, 1f)
+                        }
+                    }
+                    else -> 1f
+                }
                 if (alphaOverride > 0.02f) {
                     drawBoardStroke(
                         points = stroke.points,
@@ -187,7 +260,8 @@ fun BoardCanvas(
                         style = stroke.penStyle,
                         dashed = stroke.dashed,
                         alphaMul = alphaOverride,
-                        isSelected = stroke.id == selectedStrokeId
+                        isSelected = stroke.id == selectedStrokeId,
+                        isGeometric = stroke.isGeometric
                     )
                 }
             }
@@ -232,7 +306,8 @@ fun BoardCanvas(
                                     activePointWidths.add(initW)
                                 }
                                 DockTool.ERASER -> {
-                                    onEraseAtState(down.position, currentEraserModeState.radius)
+                                    activeEraserCenter = down.position
+                                    onEraseAtState(down.position, currentEraserRadiusState)
                                 }
                                 DockTool.SHAPES -> {
                                     if (currentShapeKindState == ShapeKind.AUTO) {
@@ -289,18 +364,40 @@ fun BoardCanvas(
                             } else if (pressedCount == 2) {
                                 multiTouchMode = true
                                 palmEraserCenter = null
+                        activeEraserCenter = null
                                 activePoints.clear()
                                 activePointWidths.clear()
                                 shapeStart = null
                                 shapeEnd = null
                                 val zoom = event.calculateZoom()
                                 val pan = event.calculatePan()
-                                if (zoom != 1f || pan != Offset.Zero) {
+                                val selId = currentSelectedIdState
+                                val mid = Offset(
+                                    (pressed[0].position.x + pressed[1].position.x) / 2f,
+                                    (pressed[0].position.y + pressed[1].position.y) / 2f
+                                )
+                                val hitImg = currentPageState.images.lastOrNull { img ->
+                                    !img.isLocked &&
+                                        mid.x >= img.position.x - 40f &&
+                                        mid.x <= img.position.x + img.sizeDp * 2.6f &&
+                                        mid.y >= img.position.y - 40f &&
+                                        mid.y <= img.position.y + img.sizeDp * 2.6f
+                                }
+                                if (selId != null && (zoom != 1f || pan != Offset.Zero)) {
+                                    if (pan != Offset.Zero) onMoveStrokeState(selId, pan)
+                                    if (zoom != 1f) onScaleStrokeState(selId, zoom.coerceIn(0.85f, 1.18f))
+                                    event.changes.forEach { it.consume() }
+                                } else if (hitImg != null && (zoom != 1f || pan != Offset.Zero)) {
+                                    if (pan != Offset.Zero) onMoveImageState(hitImg.id, pan)
+                                    if (zoom != 1f) onScaleImageState(hitImg.id, zoom.coerceIn(0.85f, 1.18f))
+                                    event.changes.forEach { it.consume() }
+                                } else if (zoom != 1f || pan != Offset.Zero) {
                                     onTransformCanvasState(zoom, pan)
                                     event.changes.forEach { it.consume() }
                                 }
                             } else if (!multiTouchMode && pressedCount == 1) {
                                 palmEraserCenter = null
+                        activeEraserCenter = null
                                 val change = pressed.first()
                                 change.consume()
                                 val pt = change.position
@@ -331,7 +428,8 @@ fun BoardCanvas(
                                         }
                                     }
                                     DockTool.ERASER -> {
-                                        onEraseAtState(pt, currentEraserModeState.radius)
+                                        activeEraserCenter = pt
+                                        onEraseAtState(pt, currentEraserRadiusState)
                                     }
                                     DockTool.SHAPES -> {
                                         if (currentShapeKindState == ShapeKind.AUTO) {
@@ -366,6 +464,7 @@ fun BoardCanvas(
                         } while (event.changes.any { it.pressed })
 
                         palmEraserCenter = null
+                        activeEraserCenter = null
 
                         // Finalize stroke or shape if gesture wasn't cancelled by multi-touch
                         if (!multiTouchMode) {
@@ -380,41 +479,51 @@ fun BoardCanvas(
                                     width = avgW,
                                     opacity = currentPenOpacityState,
                                     penStyle = currentPenStyleState,
-                                    pointWidths = if (currentPressureEnabledState) widths else emptyList()
+                                    pointWidths = if (currentPressureEnabledState) widths else emptyList(),
+                                    blinkFade = (currentPenStyleState == PenStyle.HIGHLIGHTER && currentHighlightBlinkState)
                                 )
-                                onAddStrokeState(stroke)
                                 if (currentPenInputModeState == PenInputMode.SHAPE_DETECTION) {
                                     val recognized = ShapeUtils.recognizeFreehand(pts)
-                                    if (recognized !== pts && recognized.size != pts.size) {
-                                        onShapeCandidateState(stroke, recognized)
+                                    if (recognized !== pts) {
+                                        onAddStrokeState(stroke.copy(points = recognized, isGeometric = true))
+                                    } else {
+                                        onAddStrokeState(stroke)
                                     }
+                                } else {
+                                    onAddStrokeState(stroke)
                                 }
                             } else if (currentToolState == DockTool.SHAPES) {
                                 if (currentShapeKindState == ShapeKind.AUTO && activePoints.isNotEmpty()) {
+                                    val newId = System.nanoTime()
                                     onAddStrokeState(
                                         BoardStroke(
-                                            id = System.nanoTime(),
+                                            id = newId,
                                             points = ShapeUtils.recognizeFreehand(activePoints.toList()),
                                             color = currentColorState,
                                             width = currentStrokeWidthState,
                                             opacity = currentPenOpacityState,
-                                            dashed = currentShapeDashedState
+                                            dashed = currentShapeDashedState,
+                                            isGeometric = true
                                         )
                                     )
+                                    onSelectStrokeState(newId)
                                 } else if (shapeStart != null && shapeEnd != null) {
                                     val s = shapeStart!!
                                     val e = shapeEnd!!
                                     if (hypot(e.x - s.x, e.y - s.y) > 4f) {
+                                        val newId = System.nanoTime()
                                         onAddStrokeState(
                                             BoardStroke(
-                                                id = System.nanoTime(),
+                                                id = newId,
                                                 points = ShapeUtils.buildShapePoints(currentShapeKindState, s, e),
                                                 color = currentColorState,
                                                 width = currentStrokeWidthState,
                                                 opacity = currentPenOpacityState,
-                                                dashed = currentShapeDashedState
+                                                dashed = currentShapeDashedState || currentShapeKindState == ShapeKind.DASHED_LINE,
+                                                isGeometric = true
                                             )
                                         )
+                                        onSelectStrokeState(newId)
                                     }
                                 }
                             }
@@ -440,9 +549,18 @@ fun BoardCanvas(
                 )
             }
 
+            aiActiveStroke?.let { s ->
+                drawBoardStroke(s.points, s.pointWidths, s.color, s.width, s.opacity, s.penStyle, s.dashed, 1f, false, true)
+            }
+
             if (shapeStart != null && shapeEnd != null && activeShapeKind != ShapeKind.AUTO) {
                 val pts = ShapeUtils.buildShapePoints(activeShapeKind, shapeStart!!, shapeEnd!!)
-                drawBoardStroke(pts, emptyList(), activeColor, strokeWidth, penOpacity, PenStyle.NORMAL, shapeDashed, 0.85f, false)
+                drawBoardStroke(pts, emptyList(), activeColor, strokeWidth, penOpacity, PenStyle.NORMAL, shapeDashed || activeShapeKind == ShapeKind.DASHED_LINE, 0.85f, false, true)
+            }
+
+            // Top-Down Flat 3D Circular Eraser Puck with Exact Cut Border & MsBoard Watermark
+            activeEraserCenter?.let { ec ->
+                drawFlat3DEraserPuck(ec, eraserRadiusPx, eraserTextMeasurer)
             }
 
             // Sleek Frosted Light-Blue Glass Palm / 3-Finger Circular Eraser HUD
@@ -476,29 +594,7 @@ fun BoardCanvas(
             )
         }
 
-        // Inserted Images
-        page.images.forEach { img ->
-            Image(
-                bitmap = img.bitmap.asImageBitmap(),
-                contentDescription = "Board Image",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .offset { IntOffset(img.position.x.roundToInt(), img.position.y.roundToInt()) }
-                    .size(img.sizeDp.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(
-                        width = if (activeTool == DockTool.SELECT) 2.dp else 1.dp,
-                        color = if (activeTool == DockTool.SELECT) MsColors.SelectBlue.copy(alpha = 0.65f) else MsColors.DockBorder,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .pointerInput(img.id) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            if (!img.isLocked) onMoveImage(img.id, dragAmount)
-                        }
-                    }
-            )
-        }
+
 
         // Board Text Items & Sticky Notes
         page.textItems.forEach { item ->
@@ -543,6 +639,44 @@ fun BoardCanvas(
                     modifier = mod.widthIn(max = 680.dp)
                 )
             }
+        }
+
+        // Live AI Typing Text Preview
+        aiActiveText?.let { item ->
+            val mod = Modifier.offset { IntOffset(item.position.x.roundToInt(), item.position.y.roundToInt()) }
+            if (item.bgColor != null) {
+                Box(
+                    modifier = mod
+                        .shadow(6.dp, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(item.bgColor)
+                        .widthIn(min = 120.dp, max = 360.dp)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = item.text,
+                        color = item.color,
+                        fontSize = item.fontSizeSp.sp,
+                        fontWeight = if (item.isBold) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            } else {
+                Text(
+                    text = item.text,
+                    color = item.color,
+                    fontSize = item.fontSizeSp.sp,
+                    fontWeight = if (item.isBold) FontWeight.Bold else FontWeight.Normal,
+                    modifier = mod.widthIn(max = 680.dp)
+                )
+            }
+        }
+
+        // Live 3D Animated AI Pencil Cursor on Top of Board
+        aiPencilPosition?.let { tip ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawAiPencil(tip)
+            }
+        }
         }
     }
 }
@@ -607,35 +741,47 @@ private fun computeDynamicWidth(
     return prevWidth * 0.62f + target * 0.38f
 }
 
-private fun DrawScope.drawBackground(bg: BoardBackground) {
-    val color = when (bg) {
-        BoardBackground.DARK_SLATE -> Color(0xFF0F172A)
-        BoardBackground.BLACKBOARD -> Color(0xFF0F2419)
-        else -> Color.White
+private fun DrawScope.drawBackground(bg: BoardBackground, zoom: Float = 1f, pan: Offset = Offset.Zero, customColor: Int? = null) {
+    val color = if (customColor != null) {
+        Color(customColor)
+    } else {
+        when (bg) {
+            BoardBackground.DARK_SLATE -> Color(0xFF0F172A)
+            BoardBackground.BLACKBOARD -> Color(0xFF0F2419)
+            else -> Color.White
+        }
     }
+    val isDark = (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue) < 0.45f
     drawRect(color)
+
+    val safeZoom = zoom.coerceIn(0.35f, 4f)
+    fun modOffset(p: Float, step: Float): Float {
+        val m = p % step
+        return if (m < 0f) m + step else m
+    }
 
     when (bg) {
         BoardBackground.LIGHT_GRID, BoardBackground.GRAPH_PAPER, BoardBackground.MATH_GRID -> {
-            val step = if (bg == BoardBackground.GRAPH_PAPER) 26f else 48f
-            val lineColor = if (bg == BoardBackground.GRAPH_PAPER) Color(0xFFDBEAFE) else Color(0xFFE2E8F0)
-            var x = 0f
+            val step = (if (bg == BoardBackground.GRAPH_PAPER) 26f else 48f) * safeZoom
+            val lineColor = if (isDark) Color(0x28FFFFFF) else if (bg == BoardBackground.GRAPH_PAPER) Color(0xFFDBEAFE) else Color(0xFFE2E8F0)
+            var x = modOffset(pan.x, step)
             while (x < size.width) { drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
-            var y = 0f
+            var y = modOffset(pan.y, step)
             while (y < size.height) { drawLine(lineColor, Offset(0f, y), Offset(size.width, y), 1f); y += step }
         }
         BoardBackground.DOTTED -> {
-            val step = 40f
-            var x = step
+            val step = 40f * safeZoom
+            var x = modOffset(pan.x, step)
             while (x < size.width) {
-                var y = step
-                while (y < size.height) { drawCircle(Color(0xFFCBD5E1), 2.2f, Offset(x, y)); y += step }
+                var y = modOffset(pan.y, step)
+                while (y < size.height) { drawCircle(if (isDark) Color(0x40FFFFFF) else Color(0xFFCBD5E1), (2.2f * safeZoom).coerceIn(1.2f, 4f), Offset(x, y)); y += step }
                 x += step
             }
         }
         BoardBackground.RULED -> {
-            var y = 54f
-            while (y < size.height) { drawLine(Color(0xFFCBD5E1), Offset(0f, y), Offset(size.width, y), 1.5f); y += 54f }
+            val step = 54f * safeZoom
+            var y = modOffset(pan.y, step)
+            while (y < size.height) { drawLine(if (isDark) Color(0x38FFFFFF) else Color(0xFFCBD5E1), Offset(0f, y), Offset(size.width, y), 1.5f); y += step }
         }
         BoardBackground.MUSIC_SHEET -> {
             var staffY = 100f
@@ -651,8 +797,8 @@ private fun DrawScope.drawBackground(bg: BoardBackground) {
             val step = 56f
             var x = -size.height
             while (x < size.width + size.height) {
-                drawLine(Color(0xFFE2E8F0), Offset(x, 0f), Offset(x + size.height * 0.58f, size.height), 1f)
-                drawLine(Color(0xFFE2E8F0), Offset(x, 0f), Offset(x - size.height * 0.58f, size.height), 1f)
+                drawLine(if (isDark) Color(0x28FFFFFF) else Color(0xFFE2E8F0), Offset(x, 0f), Offset(x + size.height * 0.58f, size.height), 1f)
+                drawLine(if (isDark) Color(0x28FFFFFF) else Color(0xFFE2E8F0), Offset(x, 0f), Offset(x - size.height * 0.58f, size.height), 1f)
                 x += step
             }
         }
@@ -669,10 +815,61 @@ private fun DrawScope.drawBoardStroke(
     style: PenStyle,
     dashed: Boolean,
     alphaMul: Float,
-    isSelected: Boolean
+    isSelected: Boolean,
+    isGeometric: Boolean = false,
+    starStampBitmap: ImageBitmap? = null
 ) {
     if (points.isEmpty()) return
     val finalAlpha = (opacity * alphaMul).coerceIn(0f, 1f)
+
+    if (style == PenStyle.STAR_STAMP) {
+        val starPx = (width * 4.2f).coerceIn(24f, 78f).toInt()
+        val spacing = starPx * 1.05f
+        val stampPts = ArrayList<Offset>()
+        stampPts.add(points.first())
+        var lastStamped = points.first()
+        for (i in 1 until points.size) {
+            val pt = points[i]
+            if (hypot(pt.x - lastStamped.x, pt.y - lastStamped.y) >= spacing) {
+                stampPts.add(pt)
+                lastStamped = pt
+            }
+        }
+        if (starStampBitmap != null) {
+            for ((idx, pt) in stampPts.withIndex()) {
+                val scaleMod = if (idx % 2 == 0) 1.0f else 0.88f
+                val sPx = (starPx * scaleMod).toInt().coerceAtLeast(18)
+                val half = sPx / 2
+                val tiltDeg = when (idx % 4) {
+                    0 -> 0f
+                    1 -> 12f
+                    2 -> -10f
+                    else -> 7f
+                }
+                drawCircle(
+                    color = Color(0x4DFACC15).copy(alpha = 0.45f * finalAlpha),
+                    radius = sPx * 0.56f,
+                    center = pt
+                )
+                rotate(degrees = tiltDeg, pivot = pt) {
+                    drawImage(
+                        image = starStampBitmap,
+                        dstOffset = IntOffset(pt.x.toInt() - half, pt.y.toInt() - half),
+                        dstSize = IntSize(sPx, sPx),
+                        alpha = finalAlpha
+                    )
+                }
+            }
+        } else {
+            for (pt in stampPts) {
+                drawCircle(Color(0xFFF59E0B).copy(alpha = finalAlpha), starPx * 0.4f, pt)
+            }
+        }
+        if (isSelected) {
+            drawSelectionBox(points)
+        }
+        return
+    }
 
     if (points.size == 1) {
         val r = (pointWidths.firstOrNull() ?: width) / 2f
@@ -724,11 +921,15 @@ private fun DrawScope.drawBoardStroke(
 
     val path = Path().apply {
         moveTo(points.first().x, points.first().y)
-        for (i in 1 until points.size - 1) {
-            val mid = Offset((points[i].x + points[i + 1].x) / 2f, (points[i].y + points[i + 1].y) / 2f)
-            quadraticBezierTo(points[i].x, points[i].y, mid.x, mid.y)
+        if (isGeometric || points.size <= 16) {
+            for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
+        } else {
+            for (i in 1 until points.size - 1) {
+                val mid = Offset((points[i].x + points[i + 1].x) / 2f, (points[i].y + points[i + 1].y) / 2f)
+                quadraticBezierTo(points[i].x, points[i].y, mid.x, mid.y)
+            }
+            lineTo(points.last().x, points.last().y)
         }
-        lineTo(points.last().x, points.last().y)
     }
 
     if (isSelected) {
@@ -744,7 +945,9 @@ private fun DrawScope.drawBoardStroke(
             drawPath(path, base.copy(alpha = 0.95f * finalAlpha), style = Stroke(width * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         PenStyle.HIGHLIGHTER -> {
-            drawPath(path, color.copy(alpha = 0.35f * alphaMul), style = Stroke(width * 3.0f, cap = StrokeCap.Square, join = StrokeJoin.Round))
+            drawPath(path, color.copy(alpha = 0.24f * alphaMul), style = Stroke(width * 3.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, color.copy(alpha = 0.55f * alphaMul), style = Stroke(width * 2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, Color.White.copy(alpha = 0.72f * alphaMul), style = Stroke(width * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         PenStyle.MARKER -> {
             drawPath(path, color.copy(alpha = finalAlpha), style = Stroke(width * 1.45f, cap = StrokeCap.Square, join = StrokeJoin.Round, pathEffect = dashEffect))
@@ -759,8 +962,9 @@ private fun DrawScope.drawBoardStroke(
             drawPath(path, color.copy(alpha = 0.92f * finalAlpha), style = Stroke(width * 1.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(path, color.copy(alpha = 0.45f * finalAlpha), style = Stroke(width * 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+        PenStyle.STAR_STAMP -> Unit
         PenStyle.NORMAL -> {
-            drawPath(path, color.copy(alpha = finalAlpha), style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect))
+            drawPath(path, color.copy(alpha = finalAlpha), style = Stroke(width, cap = if (isGeometric) StrokeCap.Square else StrokeCap.Round, join = if (isGeometric) StrokeJoin.Miter else StrokeJoin.Round, pathEffect = dashEffect))
         }
     }
 
@@ -786,5 +990,117 @@ private fun DrawScope.drawSelectionBox(points: List<Offset>) {
     for (c in corners) {
         drawCircle(Color.White, radius = 9f, center = c)
         drawCircle(MsColors.SelectBlue, radius = 9f, center = c, style = Stroke(width = 2.5f))
+    }
+}
+
+
+private fun DrawScope.drawAiPencil(tip: Offset) {
+    // Glowing cyan ink contact halo at tip
+    drawCircle(Color(0x3338BDF8), radius = 16f, center = tip)
+    drawCircle(Color(0xAA38BDF8), radius = 5f, center = tip)
+
+    // Soft drop shadow under pencil
+    rotate(degrees = 36f, pivot = tip) {
+        drawRect(
+            color = Color(0x280F172A),
+            topLeft = Offset(tip.x + 4f, tip.y - 72f),
+            size = Size(16f, 64f)
+        )
+        // Pencil tip cone (wood + glowing blue-cyan lead)
+        val cone = Path().apply {
+            moveTo(tip.x, tip.y)
+            lineTo(tip.x - 8f, tip.y - 20f)
+            lineTo(tip.x + 8f, tip.y - 20f)
+            close()
+        }
+        drawPath(cone, Color(0xFFFDE68A))
+        val lead = Path().apply {
+            moveTo(tip.x, tip.y)
+            lineTo(tip.x - 3.5f, tip.y - 8f)
+            lineTo(tip.x + 3.5f, tip.y - 8f)
+            close()
+        }
+        drawPath(lead, Color(0xFF2563EB))
+
+        // Sleek 3D iOS-style Blue-White Stylus Body
+        drawRect(
+            brush = Brush.horizontalGradient(
+                listOf(Color(0xFF1D4ED8), Color(0xFF38BDF8), Color(0xFF2563EB)),
+                startX = tip.x - 8f,
+                endX = tip.x + 8f
+            ),
+            topLeft = Offset(tip.x - 8f, tip.y - 78f),
+            size = Size(16f, 58f)
+        )
+        // Metallic silver ferrule band
+        drawRect(
+            color = Color(0xFFE2E8F0),
+            topLeft = Offset(tip.x - 8f, tip.y - 86f),
+            size = Size(16f, 8f)
+        )
+        // Top glowing cap / eraser
+        drawRect(
+            color = Color(0xFFF43F5E),
+            topLeft = Offset(tip.x - 7.5f, tip.y - 96f),
+            size = Size(15f, 10f)
+        )
+    }
+}
+
+
+fun DrawScope.drawFlat3DEraserPuck(center: Offset, radius: Float, textMeasurer: TextMeasurer) {
+    val r = radius.coerceAtLeast(8f)
+    // Subtle outer 3D drop shadow
+    drawCircle(Color(0x220F172A), radius = r + 2.5f, center = Offset(center.x, center.y + 2f))
+    // Flat 3D top-down translucent sky-blue & pearl-white glass puck
+    drawCircle(
+        brush = Brush.verticalGradient(
+            listOf(Color(0xCCFFFFFF), Color(0xAA93C5FD), Color(0xBB38BDF8)),
+            startY = center.y - r,
+            endY = center.y + r
+        ),
+        radius = r,
+        center = center
+    )
+    // Inner 3D tactile ring
+    if (r >= 16f) {
+        drawCircle(
+            color = Color(0x55FFFFFF),
+            radius = r * 0.72f,
+            center = center,
+            style = Stroke(width = 1.4f)
+        )
+    }
+    // Exact erase-boundary outer border (shows exact area that will be erased)
+    drawCircle(Color(0xEE2563EB), radius = r, center = center, style = Stroke(width = 2.5f))
+    drawCircle(Color(0xDDFFFFFF), radius = (r - 2.2f).coerceAtLeast(2f), center = center, style = Stroke(width = 1.4f))
+
+    // Small invisible embossed "MsBoard" watermark near bottom inside puck
+    if (r >= 22f) {
+        val fontSp = (r * 0.23f).coerceIn(6.5f, 13f).sp
+        val wm = textMeasurer.measure(
+            text = "MsBoard",
+            style = TextStyle(
+                color = Color(0x240F172A),
+                fontSize = fontSp,
+                fontWeight = FontWeight.ExtraBold,
+                fontStyle = FontStyle.Italic
+            )
+        )
+        drawText(
+            wm,
+            topLeft = Offset(
+                center.x - wm.size.width / 2f,
+                center.y + r * 0.36f - wm.size.height / 2f
+            )
+        )
+    }
+}
+
+@Composable
+fun Flat3DEraserPuckView(sizeDp: Dp) {
+    val tm = rememberTextMeasurer()
+    Canvas(modifier = Modifier.size(sizeDp)) {
+        drawFlat3DEraserPuck(Offset(size.width / 2f, size.height / 2f), size.minDimension / 2f - 3f, tm)
     }
 }

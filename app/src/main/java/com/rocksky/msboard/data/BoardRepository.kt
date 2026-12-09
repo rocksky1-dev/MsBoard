@@ -84,6 +84,7 @@ object BoardRepository {
             obj.put("id", p.id)
             obj.put("title", p.title)
             obj.put("background", p.background.name)
+            if (p.customBackgroundColor != null) obj.put("customBgColor", p.customBackgroundColor)
 
             val sArr = JSONArray()
             for (s in p.strokes) {
@@ -225,6 +226,7 @@ object BoardRepository {
                     id = id,
                     title = title,
                     background = bg,
+                    customBackgroundColor = if (o.has("customBgColor")) o.getInt("customBgColor") else null,
                     strokes = strokes,
                     textItems = textItems,
                     models3D = models3D

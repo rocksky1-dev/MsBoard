@@ -4,19 +4,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,11 +38,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.ui.theme.MsColors
+import com.rocksky.msboard.ui.theme.liquidGlass3D
 
 private val NavyInk = Color(0xFF1E293B)
 
@@ -45,10 +53,35 @@ private enum class MenuSubPanel {
     NONE, CONFIRM_NEW, EXPORT, BACKGROUND, TEMPLATES
 }
 
+private val PRESET_BG_COLORS = listOf(
+    0xFFFFFFFF.toInt(), // Pure White
+    0xFFFEFCE8.toInt(), // Warm Cream
+    0xFFEFF6FF.toInt(), // Sky Ice
+    0xFFECFDF5.toInt(), // Soft Mint
+    0xFFFDF2F8.toInt(), // Soft Rose
+    0xFF0F172A.toInt(), // Dark Slate
+    0xFF0F2419.toInt()  // Classic Blackboard
+)
+
+private val BG_TYPES = listOf(
+    BoardBackground.WHITE to "Blank",
+    BoardBackground.LIGHT_GRID to "Grid",
+    BoardBackground.DOTTED to "Dotted",
+    BoardBackground.RULED to "Notebook",
+    BoardBackground.GRAPH_PAPER to "Graph",
+    BoardBackground.ISOMETRIC to "Isometric"
+)
+
+private fun hsvToColorInt(hue: Float, sat: Float, value: Float): Int {
+    return android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f)))
+}
+
 @Composable
 fun HamburgerMenuPopup(
     hasExistingWork: Boolean,
     statusMessage: String?,
+    currentBackground: BoardBackground = BoardBackground.WHITE,
+    currentCustomBgColor: Int? = null,
     onNewBoardConfirmed: () -> Unit,
     onOpenProject: () -> Unit,
     onSaveProject: () -> Unit,
@@ -58,28 +91,44 @@ fun HamburgerMenuPopup(
     onExportPng: () -> Unit,
     onExportPptx: () -> Unit,
     onApplyBackground: (BoardBackground) -> Unit,
+    onSaveBackgroundWithColor: (BoardBackground, Int?) -> Unit = { bg, _ -> onApplyBackground(bg) },
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var subPanel by remember { mutableStateOf(MenuSubPanel.NONE) }
+
+    val initialBgColor = currentCustomBgColor ?: when (currentBackground) {
+        BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
+        BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
+        else -> 0xFFFFFFFF.toInt()
+    }
+    var selectedBgColor by remember(currentCustomBgColor, currentBackground) { mutableStateOf(initialBgColor) }
+    var selectedBgType by remember(currentBackground) {
+        mutableStateOf(
+            if (currentBackground == BoardBackground.DARK_SLATE || currentBackground == BoardBackground.BLACKBOARD) {
+                BoardBackground.WHITE // Blank pattern
+            } else {
+                currentBackground
+            }
+        )
+    }
+    var hueValue by remember { mutableFloatStateOf(210f) }
+    var toneValue by remember { mutableFloatStateOf(0.92f) }
+    var satValue by remember { mutableFloatStateOf(0.65f) }
 
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        // Main Vertical Hamburger Menu Panel (matches reference screenshot)
+        // Main Vertical Hamburger Menu Panel
         Column(
             modifier = Modifier
                 .width(226.dp)
-                .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF))))
-                .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
+                .liquidGlass3D(cornerRadius = 20.dp, elevation = 20.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Top-right Close (X) button
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -130,17 +179,18 @@ fun HamburgerMenuPopup(
             }
         }
 
-        // Compact Submenu Panel (only when needed)
+        // Submenu Panel
         if (subPanel != MenuSubPanel.NONE) {
+            val panelWidth = if (subPanel == MenuSubPanel.BACKGROUND) 316.dp else 196.dp
             Column(
                 modifier = Modifier
-                    .width(196.dp)
-                    .shadow(16.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x280F172A))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF))))
-                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(16.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .width(panelWidth)
+                    .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x302563EB))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEEF0F6FF))))
+                    .border(1.2.dp, Color(0xFFBFDBFE), RoundedCornerShape(18.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (subPanel) {
                     MenuSubPanel.CONFIRM_NEW -> {
@@ -155,34 +205,262 @@ fun HamburgerMenuPopup(
                             SubMenuItem("Cancel") { subPanel = MenuSubPanel.NONE }
                         }
                     }
+
                     MenuSubPanel.EXPORT -> {
                         Text("Export PPTX", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
                         SubMenuItem("Export All Slides (.pptx)") { onExportPptx(); onClose() }
                     }
+
                     MenuSubPanel.BACKGROUND -> {
-                        Text("Board Background", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
-                        SubMenuItem("Plain White") { onApplyBackground(BoardBackground.WHITE); onClose() }
-                        SubMenuItem("Light Grid") { onApplyBackground(BoardBackground.LIGHT_GRID); onClose() }
-                        SubMenuItem("Dotted") { onApplyBackground(BoardBackground.DOTTED); onClose() }
-                        SubMenuItem("Notebook") { onApplyBackground(BoardBackground.RULED); onClose() }
-                        SubMenuItem("Graph") { onApplyBackground(BoardBackground.GRAPH_PAPER); onClose() }
-                        SubMenuItem("Dark Board") { onApplyBackground(BoardBackground.DARK_SLATE); onClose() }
+                        // Header
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ImageBgIcon(Color(0xFF1D4ED8))
+                                Text("Board Background", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyInk)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(selectedBgColor))
+                                    .border(1.5.dp, Color(0xFF93C5FD), CircleShape)
+                            )
+                        }
+
+                        // Preset 7 Colors
+                        Text("Color Presets", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MsColors.TextMuted)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            PRESET_BG_COLORS.forEach { argb ->
+                                val isSel = selectedBgColor == argb
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(argb))
+                                        .border(
+                                            width = if (isSel) 2.5.dp else 1.dp,
+                                            color = if (isSel) Color(0xFF2563EB) else Color(0xFFCBD5E1),
+                                            shape = CircleShape
+                                        )
+                                        .clickable { selectedBgColor = argb },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSel) {
+                                        val isDarkSwatch = (0.299f * Color(argb).red + 0.587f * Color(argb).green + 0.114f * Color(argb).blue) < 0.45f
+                                        CheckTickIcon(if (isDarkSwatch) Color.White else Color(0xFF2563EB))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Hue Color Picker Slider + Tone/Brightness Slider
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Custom Hue Picker", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MsColors.TextMuted)
+                            Text(
+                                text = String.format("#%06X", 0xFFFFFF and selectedBgColor),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1D4ED8)
+                            )
+                        }
+
+                        // Rainbow Hue Bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(11.dp))
+                                .pointerInput(Unit) {
+                                    detectTapGestures { pos ->
+                                        hueValue = ((pos.x / size.width).coerceIn(0f, 1f)) * 360f
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, _ ->
+                                        change.consume()
+                                        hueValue = ((change.position.x / size.width).coerceIn(0f, 1f)) * 360f
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                        ) {
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val rainbow = listOf(
+                                    Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                                )
+                                drawRect(Brush.horizontalGradient(rainbow))
+                                val thumbX = (hueValue / 360f) * size.width
+                                drawCircle(Color.White, 9f, Offset(thumbX, size.height / 2f))
+                                drawCircle(Color(0xFF1E293B), 9f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
+                            }
+                        }
+
+                        // Lightness / Brightness Bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
+                                .pointerInput(Unit) {
+                                    detectTapGestures { pos ->
+                                        toneValue = 0.10f + ((pos.x / size.width).coerceIn(0f, 1f)) * 0.90f
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, _ ->
+                                        change.consume()
+                                        toneValue = 0.10f + ((change.position.x / size.width).coerceIn(0f, 1f)) * 0.90f
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                        ) {
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val pureHue = Color(hsvToColorInt(hueValue, satValue, 1f))
+                                drawRect(Brush.horizontalGradient(listOf(Color(0xFF0F172A), pureHue, Color.White)))
+                                val thumbX = ((toneValue - 0.10f) / 0.90f).coerceIn(0f, 1f) * size.width
+                                drawCircle(Color.White, 7.5f, Offset(thumbX, size.height / 2f))
+                                drawCircle(Color(0xFF1E293B), 7.5f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
+                            }
+                        }
+
+                        // Background Type Grid (Blank default + 5 pattern types with icons)
+                        Text("Type", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MsColors.TextMuted)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BG_TYPES.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { (bgKind, label) ->
+                                        val isSel = selectedBgType == bgKind
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isSel) Color(0xFFDBEAFE) else Color.White)
+                                                .border(
+                                                    width = if (isSel) 1.5.dp else 1.dp,
+                                                    color = if (isSel) Color(0xFF2563EB) else Color(0xFFE2E8F0),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable { selectedBgType = bgKind }
+                                                .padding(vertical = 7.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            BgTypeVectorIcon(bgKind, if (isSel) Color(0xFF1D4ED8) else NavyInk)
+                                            Text(
+                                                text = label,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSel) Color(0xFF1D4ED8) else NavyInk
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Save Button
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))))
+                                .clickable {
+                                    onSaveBackgroundWithColor(selectedBgType, selectedBgColor)
+                                    subPanel = MenuSubPanel.NONE
+                                    onClose()
+                                },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SaveFloppyIcon(Color.White)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Save Background", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
+
                     MenuSubPanel.TEMPLATES -> {
                         Text("Templates", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
-                        SubMenuItem("Blank") { onApplyBackground(BoardBackground.WHITE); onClose() }
-                        SubMenuItem("Ruled Notebook") { onApplyBackground(BoardBackground.RULED); onClose() }
-                        SubMenuItem("Grid") { onApplyBackground(BoardBackground.LIGHT_GRID); onClose() }
-                        SubMenuItem("Graph Paper") { onApplyBackground(BoardBackground.GRAPH_PAPER); onClose() }
-                        SubMenuItem("Dotted Paper") { onApplyBackground(BoardBackground.DOTTED); onClose() }
-                        SubMenuItem("Isometric Grid") { onApplyBackground(BoardBackground.ISOMETRIC); onClose() }
-                        SubMenuItem("Science Notes") { onApplyBackground(BoardBackground.GRAPH_PAPER); onClose() }
-                        SubMenuItem("Mathematics") { onApplyBackground(BoardBackground.MATH_GRID); onClose() }
+                        SubMenuItem("Blank") { onSaveBackgroundWithColor(BoardBackground.WHITE, null); onClose() }
+                        SubMenuItem("Ruled Notebook") { onSaveBackgroundWithColor(BoardBackground.RULED, null); onClose() }
+                        SubMenuItem("Grid") { onSaveBackgroundWithColor(BoardBackground.LIGHT_GRID, null); onClose() }
+                        SubMenuItem("Graph Paper") { onSaveBackgroundWithColor(BoardBackground.GRAPH_PAPER, null); onClose() }
+                        SubMenuItem("Dotted Paper") { onSaveBackgroundWithColor(BoardBackground.DOTTED, null); onClose() }
+                        SubMenuItem("Isometric Grid") { onSaveBackgroundWithColor(BoardBackground.ISOMETRIC, null); onClose() }
+                        SubMenuItem("Science Notes") { onSaveBackgroundWithColor(BoardBackground.GRAPH_PAPER, null); onClose() }
+                        SubMenuItem("Mathematics") { onSaveBackgroundWithColor(BoardBackground.MATH_GRID, null); onClose() }
                     }
+
                     MenuSubPanel.NONE -> Unit
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BgTypeVectorIcon(kind: BoardBackground, tint: Color) {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.4f
+        drawRoundRect(tint, Offset(1f, 1f), Size(w - 2f, h - 2f), CornerRadius(3f), style = Stroke(sw))
+        when (kind) {
+            BoardBackground.WHITE -> Unit
+            BoardBackground.LIGHT_GRID, BoardBackground.GRAPH_PAPER -> {
+                val step = if (kind == BoardBackground.GRAPH_PAPER) w / 4f else w / 3f
+                var x = step
+                while (x < w - 2f) { drawLine(tint, Offset(x, 2f), Offset(x, h - 2f), 1f); x += step }
+                var y = step
+                while (y < h - 2f) { drawLine(tint, Offset(2f, y), Offset(w - 2f, y), 1f); y += step }
+            }
+            BoardBackground.DOTTED -> {
+                for (ix in 1..3) for (iy in 1..3) {
+                    drawCircle(tint, 1.3f, Offset(w * ix / 4f, h * iy / 4f))
+                }
+            }
+            BoardBackground.RULED -> {
+                for (iy in 1..3) {
+                    val y = h * iy / 4f
+                    drawLine(tint, Offset(2f, y), Offset(w - 2f, y), 1.2f)
+                }
+            }
+            BoardBackground.ISOMETRIC -> {
+                drawLine(tint, Offset(w * 0.2f, 2f), Offset(w * 0.8f, h - 2f), 1f)
+                drawLine(tint, Offset(w * 0.8f, 2f), Offset(w * 0.2f, h - 2f), 1f)
+            }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun CheckTickIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(14.dp)) {
+        val w = size.width; val h = size.height
+        val p = Path().apply {
+            moveTo(w * 0.2f, h * 0.52f)
+            lineTo(w * 0.42f, h * 0.74f)
+            lineTo(w * 0.82f, h * 0.28f)
+        }
+        drawPath(p, tint, style = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

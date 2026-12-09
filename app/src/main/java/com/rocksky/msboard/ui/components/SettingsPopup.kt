@@ -52,6 +52,7 @@ import com.rocksky.msboard.ui.icons.PenToolIcon
 import com.rocksky.msboard.ui.icons.SelectCursorIcon
 import com.rocksky.msboard.ui.icons.SettingsIcon
 import com.rocksky.msboard.ui.theme.MsColors
+import com.rocksky.msboard.ui.theme.liquidGlass3D
 
 private val NavyText = Color(0xFF0F172A)
 private val BlueAccent = Color(0xFF1D4ED8)
@@ -87,10 +88,7 @@ fun SettingsPopup(
             .width(308.dp)
             .heightIn(max = 460.dp)
             .verticalScroll(rememberScrollState())
-            .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF))))
-            .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
+            .liquidGlass3D(cornerRadius = 20.dp, elevation = 20.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         // Header: Gear Icon + Settings + Close (X)

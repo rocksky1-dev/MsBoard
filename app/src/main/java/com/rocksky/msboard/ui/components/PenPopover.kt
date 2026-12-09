@@ -34,7 +34,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +50,7 @@ import com.rocksky.msboard.model.PenInputMode
 import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.icons.PenToolIcon
 import com.rocksky.msboard.ui.theme.MsColors
+import com.rocksky.msboard.ui.theme.liquidGlass3D
 import kotlin.math.roundToInt
 
 private val PenNavy = Color(0xFF0F172A)
@@ -69,6 +72,8 @@ fun PenPopover(
     activeColor: Color,
     strokeWidth: Float,
     autoTextLang: String,
+    highlightBlinkEnabled: Boolean = true,
+    onHighlightBlinkChange: (Boolean) -> Unit = {},
     onModeChange: (PenInputMode) -> Unit,
     onColorChange: (Color) -> Unit,
     onWidthChange: (Float) -> Unit,
@@ -101,10 +106,7 @@ fun PenPopover(
         Column(
             modifier = Modifier
                 .width(292.dp)
-                .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF))))
-                .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
+                .liquidGlass3D(cornerRadius = 20.dp, elevation = 20.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -146,6 +148,52 @@ fun PenPopover(
                     modifier = Modifier.weight(1f),
                     onClick = { onModeChange(PenInputMode.SHAPE_DETECTION) }
                 ) { tint -> Cube3DIcon(tint, sizeDp = 18.dp) }
+            }
+
+            // Two Extra Pen Modes: Star Pen | Highlight
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PenModeCard(
+                    label = "Star Pen",
+                    selected = penInputMode == PenInputMode.STAR_PEN,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onModeChange(PenInputMode.STAR_PEN) }
+                ) { tint -> StarPenIcon(tint) }
+
+                PenModeCard(
+                    label = "Highlight",
+                    selected = penInputMode == PenInputMode.HIGHLIGHTER,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onModeChange(PenInputMode.HIGHLIGHTER) }
+                ) { tint -> HighlightPenIcon(tint) }
+            }
+
+            // Blink ON/OFF toggle when Glowing Highlight Pen is active
+            if (penInputMode == PenInputMode.HIGHLIGHTER) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Blink:", fontSize = 10.sp, color = MsColors.TextMuted, fontWeight = FontWeight.SemiBold)
+                    listOf(true to "Blink ON (5x + Fade)", false to "Blink OFF (Static)").forEach { (isOn, lbl) ->
+                        val sel = highlightBlinkEnabled == isOn
+                        Text(
+                            text = lbl,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (sel) PenBlue else PenNavy,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (sel) Color(0xFFE0EAFF) else Color(0xFFF1F5F9))
+                                .border(1.dp, if (sel) PenBlue.copy(alpha = 0.45f) else Color(0xFFE2E8F0), RoundedCornerShape(7.dp))
+                                .clickable { onHighlightBlinkChange(isOn) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
             // Language switcher when Auto Text is active
@@ -405,5 +453,49 @@ private fun AutoTextLangIcon(tint: Color) {
     Canvas(modifier = Modifier.size(18.dp)) {
         val layout = measurer.measure("文A", style = TextStyle(color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold))
         drawText(layout, topLeft = Offset((size.width - layout.size.width) / 2f, (size.height - layout.size.height) / 2f))
+    }
+}
+
+@Composable
+private fun StarPenIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        // Sleek diagonal pen
+        drawLine(tint, Offset(w * 0.14f, h * 0.86f), Offset(w * 0.56f, h * 0.44f), strokeWidth = 2.4f, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.12f, h * 0.88f), Offset(w * 0.25f, h * 0.72f), strokeWidth = 1.8f, cap = StrokeCap.Round)
+        // Golden 5-point star beside the pen
+        val cx = w * 0.70f
+        val cy = h * 0.32f
+        val outerR = w * 0.27f
+        val innerR = w * 0.12f
+        val starPath = Path()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outerR else innerR
+            val angle = (-90.0 + i * 36.0) * Math.PI / 180.0
+            val px = cx + (r * kotlin.math.cos(angle)).toFloat()
+            val py = cy + (r * kotlin.math.sin(angle)).toFloat()
+            if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
+        }
+        starPath.close()
+        drawPath(starPath, Color(0xFFF59E0B))
+        drawPath(starPath, Color(0xFFB45309), style = Stroke(width = 1.1f, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun HighlightPenIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        drawLine(Color(0x88FACC15), Offset(w * 0.12f, h * 0.86f), Offset(w * 0.88f, h * 0.86f), strokeWidth = 4.2f, cap = StrokeCap.Round)
+        val body = Path().apply {
+            moveTo(w * 0.26f, h * 0.66f)
+            lineTo(w * 0.66f, h * 0.16f)
+            lineTo(w * 0.84f, h * 0.30f)
+            lineTo(w * 0.44f, h * 0.80f)
+            close()
+        }
+        drawPath(body, tint, style = Stroke(width = 1.8f, join = StrokeJoin.Round))
     }
 }

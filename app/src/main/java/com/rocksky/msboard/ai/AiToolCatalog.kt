@@ -1,0 +1,246 @@
+package com.rocksky.msboard.ai
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class ToolSpec(
+    val name: String,
+    val description: String,
+    val props: Map<String, String> = emptyMap()
+)
+
+object AiToolCatalog {
+
+    val TOOL_SPECS: List<ToolSpec> = listOf(
+        // === 1. WRITING, TYPOGRAPHY & HINDI/ENGLISH CONTENT (12) ===
+        ToolSpec("analyze_board_image", "Visually capture and analyze the current whiteboard canvas, attached PNG/JPG images, maps, diagrams, or handwritten equations."),
+        ToolSpec("add_text", "Write text on board at (x,y)", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string", "fontSizeSp" to "number", "bold" to "boolean")),
+        ToolSpec("add_heading", "Write large bold title heading", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string")),
+        ToolSpec("add_subheading", "Write medium subheading", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string")),
+        ToolSpec("add_bullet_list", "Write bulleted list on board", mapOf("title" to "string", "items" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("add_numbered_steps", "Write numbered solution steps", mapOf("title" to "string", "steps" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("add_sticky_note", "Place colored sticky note (yellow/blue/green/pink)", mapOf("text" to "string", "x" to "number", "y" to "number", "noteColor" to "string")),
+        ToolSpec("add_callout_box", "Draw bordered highlight callout box with text", mapOf("title" to "string", "text" to "string", "x" to "number", "y" to "number", "color" to "string")),
+        ToolSpec("add_formula_card", "Write highlighted math/science formula card", mapOf("name" to "string", "formula" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("add_definition_card", "Write term and definition card", mapOf("term" to "string", "definition" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("add_hindi_text", "Write Hindi Devanagari text on board", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string", "fontSizeSp" to "number")),
+        ToolSpec("edit_text_item", "Update existing text item by id from BOARD_JSON", mapOf("id" to "number", "newText" to "string")),
+        ToolSpec("resize_text_item", "Change font size of existing text item", mapOf("id" to "number", "scale" to "number")),
+
+        // === 2. STEP-BY-STEP QUESTION SOLVING & ASSESSMENT (10) ===
+        ToolSpec("solve_math_equation", "Write step-by-step math solution on board", mapOf("question" to "string", "steps" to "string", "answer" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("solve_quadratic", "Solve ax^2+bx+c=0 with steps and plot parabola", mapOf("a" to "number", "b" to "number", "c" to "number", "x" to "number", "y" to "number")),
+        ToolSpec("solve_linear_system", "Solve 2x2 linear equations with steps", mapOf("a1" to "number", "b1" to "number", "c1" to "number", "a2" to "number", "b2" to "number", "c2" to "number")),
+        ToolSpec("solve_trigonometry", "Solve trig problem & draw labeled right triangle", mapOf("base" to "number", "height" to "number", "unit" to "string")),
+        ToolSpec("solve_geometry_mensuration", "Calculate area/perimeter/volume & draw shape", mapOf("shape" to "string", "dim1" to "number", "dim2" to "number", "unit" to "string")),
+        ToolSpec("solve_physics_numerical", "Write Given, Formula, Calculation, Answer with units", mapOf("given" to "string", "formula" to "string", "calculation" to "string", "answer" to "string")),
+        ToolSpec("solve_chemistry_equation", "Write balanced chemical equation & reaction type", mapOf("equation" to "string", "reactionType" to "string", "explanation" to "string")),
+        ToolSpec("create_quiz_mcq", "Place formatted MCQ question with A/B/C/D options", mapOf("question" to "string", "optA" to "string", "optB" to "string", "optC" to "string", "optD" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("show_answer_reveal", "Place green answer card on board", mapOf("answer" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("check_board_work", "Annotate board items with checkmarks or corrections", mapOf("id" to "number", "feedback" to "string", "isCorrect" to "boolean")),
+
+        // === 3. SCALE-ACCURATE MATH & GEOMETRY DIAGRAMS (14) ===
+        ToolSpec("draw_scaled_line", "Draw exact scaled line in cm/m with label", mapOf("lengthCm" to "number", "unit" to "string", "label" to "string", "x" to "number", "y" to "number", "angleDeg" to "number")),
+        ToolSpec("draw_triangle_sss", "Draw exact triangle from 3 side lengths (cm/m)", mapOf("aCm" to "number", "bCm" to "number", "cCm" to "number", "unit" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_right_triangle", "Draw right-angled triangle with 90 deg mark & sides", mapOf("baseCm" to "number", "heightCm" to "number", "unit" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_circle_radius", "Draw circle with exact radius (cm/m) & center O", mapOf("radiusCm" to "number", "unit" to "string", "showDiameter" to "boolean", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_angle_protractor", "Draw exact angle in degrees with arc & rays", mapOf("angleDeg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_rectangle_dims", "Draw rectangle with length, width & area labels", mapOf("lengthCm" to "number", "widthCm" to "number", "unit" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_polygon_regular", "Draw regular n-sided polygon with side label", mapOf("sides" to "number", "sideCm" to "number", "unit" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_parallel_transversal", "Draw parallel lines cut by transversal", mapOf("angleDeg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_coordinate_plane", "Draw X-Y coordinate axes grid", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_number_line_range", "Draw number line with min/max labels", mapOf("minVal" to "number", "maxVal" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_venn_diagram", "Draw 2 or 3 circle labeled Venn diagram", mapOf("labelA" to "string", "labelB" to "string", "labelC" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_bar_chart", "Draw labeled bar chart from comma-separated labels & values", mapOf("title" to "string", "labels" to "string", "values" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_pie_chart", "Draw pie chart with percentages & legend", mapOf("title" to "string", "labels" to "string", "values" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_3d_solid_labeled", "Draw 3D Cube/Cylinder/Cone with dimension labels", mapOf("solid" to "string", "dimLabel" to "string", "cx" to "number", "cy" to "number")),
+
+        // === 4. PHYSICS DIAGRAMS (14) ===
+        ToolSpec("draw_free_body_diagram", "Draw FBD of mass with N, mg, F, friction vectors", mapOf("massKg" to "number", "angleDeg" to "number", "showFriction" to "boolean", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_inclined_plane", "Draw inclined plane with angle, block & force vectors", mapOf("angleDeg" to "number", "massKg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_circuit_diagram", "Draw series or parallel circuit with Battery, R, Bulb, Ammeter", mapOf("mode" to "string", "voltageV" to "number", "resistorOhm" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_ray_diagram_lens", "Draw convex/concave lens optical ray diagram", mapOf("lensType" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_ray_diagram_mirror", "Draw concave/convex mirror ray diagram", mapOf("mirrorType" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_pendulum_diagram", "Draw simple pendulum with length L, mass m, angle", mapOf("lengthM" to "number", "massKg" to "number", "angleDeg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_projectile_motion", "Draw projectile parabola with u, theta, Hmax, Range", mapOf("velocityMs" to "number", "angleDeg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_pulley_system", "Draw pulley with hanging masses m1 and m2", mapOf("m1Kg" to "number", "m2Kg" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_wave_diagram", "Draw transverse wave with Crest, Trough, Lambda, Amplitude", mapOf("amplitude" to "number", "wavelength" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_magnetic_field", "Draw N-S bar magnet with magnetic field lines", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_prism_dispersion", "Draw glass prism dispersing white light into VIBGYOR", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_ohm_law_graph", "Draw linear V-I Ohm's law graph with slope R", mapOf("resistanceOhm" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_spring_mass", "Draw spring-mass oscillator with F=-kx", mapOf("massKg" to "number", "kNm" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_collision_diagram", "Draw 1D elastic/inelastic collision of two masses", mapOf("m1Kg" to "number", "u1Ms" to "number", "m2Kg" to "number", "u2Ms" to "number", "cx" to "number", "cy" to "number")),
+
+        // === 5. BIOLOGY & CHEMISTRY DIAGRAMS (14) ===
+        ToolSpec("draw_plant_cell", "Draw labeled Plant Cell (Cell wall, Vacuole, Nucleus, Chloroplast)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_animal_cell", "Draw labeled Animal Cell (Membrane, Nucleus, Mitochondria)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_human_heart_diagram", "Draw labeled 4-chamber Human Heart with Aorta & Vena Cava", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_neuron_diagram", "Draw labeled Neuron (Dendrites, Soma, Axon, Myelin)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_flower_parts", "Draw labeled Flower anatomy (Stigma, Anther, Petal, Ovary)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_dna_double_helix", "Draw labeled DNA Double Helix with base pairs", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_photosynthesis_cycle", "Draw Photosynthesis diagram (Sun, CO2, H2O -> Glucose+O2)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_water_cycle", "Draw Water Cycle diagram (Evaporation, Condensation, Rain)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_human_eye_diagram", "Draw labeled Human Eye (Cornea, Lens, Retina, Optic Nerve)", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_atom_bohr_model", "Draw Bohr atomic model with exact K/L/M electron shells", mapOf("symbol" to "string", "atomicNumber" to "number", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_periodic_element_card", "Draw element card with atomic number, symbol & mass", mapOf("symbol" to "string", "name" to "string", "atomicNumber" to "number", "mass" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_chemical_bond", "Draw ionic or covalent bond diagram", mapOf("formula" to "string", "bondType" to "string", "cx" to "number", "cy" to "number")),
+        ToolSpec("draw_ph_scale", "Draw 0-14 color-coded pH scale", mapOf("cx" to "number", "cy" to "number")),
+        ToolSpec("draw_food_chain", "Draw food chain with arrows from comma-separated organisms", mapOf("items" to "string", "cx" to "number", "cy" to "number")),
+
+        // === 6. GENERAL SHAPES, TABLES, MIND MAPS & ANNOTATIONS (12) ===
+        ToolSpec("add_shape", "Draw basic shape (CIRCLE, RECTANGLE, TRIANGLE, ARROW, STAR, LINE, ELLIPSE, ROUNDED_RECT, SPEECH_BUBBLE)", mapOf("shape" to "string", "startX" to "number", "startY" to "number", "endX" to "number", "endY" to "number", "color" to "string", "dashed" to "boolean")),
+        ToolSpec("draw_freehand_path", "Draw custom polyline from comma-separated x,y pairs", mapOf("points" to "string", "color" to "string", "width" to "number")),
+        ToolSpec("draw_arrow_connector", "Draw arrow connecting (x1,y1) to (x2,y2)", mapOf("x1" to "number", "y1" to "number", "x2" to "number", "y2" to "number", "color" to "string")),
+        ToolSpec("draw_highlight_box", "Draw translucent highlight rectangle around area", mapOf("x" to "number", "y" to "number", "w" to "number", "h" to "number", "color" to "string")),
+        ToolSpec("circle_around_item", "Draw red/blue highlight circle around an item from BOARD_JSON", mapOf("itemType" to "string", "id" to "number", "color" to "string")),
+        ToolSpec("underline_item", "Underline a text item from BOARD_JSON", mapOf("id" to "number", "color" to "string")),
+        ToolSpec("create_table", "Draw table grid at (x,y)", mapOf("rows" to "number", "cols" to "number", "x" to "number", "y" to "number")),
+        ToolSpec("fill_table_cell", "Write text inside a table cell (row, col)", mapOf("tableX" to "number", "tableY" to "number", "row" to "number", "col" to "number", "text" to "string")),
+        ToolSpec("create_mind_map", "Draw mind map with central topic & branches", mapOf("topic" to "string", "branches" to "string")),
+        ToolSpec("create_flowchart", "Draw top-to-bottom flowchart from comma-separated steps", mapOf("steps" to "string", "cx" to "number", "startY" to "number")),
+        ToolSpec("create_timeline", "Draw horizontal timeline from comma-separated events", mapOf("events" to "string", "cy" to "number")),
+        ToolSpec("create_comparison_tchart", "Draw 2-column T-chart comparing two concepts", mapOf("leftTitle" to "string", "rightTitle" to "string", "leftPoints" to "string", "rightPoints" to "string")),
+
+        // === 7. LIVE SEARCH, WIKIPEDIA, MATH & 3D MODELS (6) ===
+        ToolSpec("web_search", "Search live web & instant knowledge for facts, dates, GK, definitions", mapOf("query" to "string")),
+        ToolSpec("wikipedia_summary", "Fetch Wikipedia summary in English (en) or Hindi (hi)", mapOf("topic" to "string", "lang" to "string")),
+        ToolSpec("evaluate_math_expr", "Calculate exact numerical result of math expression", mapOf("expression" to "string")),
+        ToolSpec("convert_units", "Convert units (cm, m, km, mm, kg, g, C, F, K, deg, rad)", mapOf("value" to "number", "fromUnit" to "string", "toUnit" to "string")),
+        ToolSpec("plot_function", "Plot math function like sin(x), cos(x), x^2, x^3 on X-Y axes", mapOf("expression" to "string", "centerX" to "number", "centerY" to "number")),
+        ToolSpec("search_and_load_3d_model", "Search Sketchfab & place real interactive 3D model on board", mapOf("query" to "string")),
+
+        // === 8. BOARD ITEM SIZE, POSITION, COLOR & PEN CONTROL (12) ===
+        ToolSpec("move_item", "Move item (stroke, text, image, 3d) by dx, dy", mapOf("itemType" to "string", "id" to "number", "dx" to "number", "dy" to "number")),
+        ToolSpec("resize_item", "Resize/scale item (stroke, text, image, 3d) by scale factor (e.g. 1.5 or 0.7)", mapOf("itemType" to "string", "id" to "number", "scale" to "number")),
+        ToolSpec("recolor_item", "Change color of stroke or text item", mapOf("itemType" to "string", "id" to "number", "color" to "string")),
+        ToolSpec("duplicate_item", "Duplicate existing stroke or text item", mapOf("itemType" to "string", "id" to "number")),
+        ToolSpec("lock_item", "Lock or unlock an item on the board", mapOf("itemType" to "string", "id" to "number", "locked" to "boolean")),
+        ToolSpec("delete_item", "Delete item (stroke, text, image, 3d) by id", mapOf("itemType" to "string", "id" to "number")),
+        ToolSpec("clear_page", "Clear all items on the current whiteboard page", emptyMap()),
+        ToolSpec("set_pen_color", "Change active pen color", mapOf("color" to "string")),
+        ToolSpec("set_brush_size", "Change active pen stroke size (2..32)", mapOf("size" to "number")),
+        ToolSpec("set_pen_style", "Switch pen style (NORMAL, BRUSH, PENCIL, MARKER, HIGHLIGHTER, NEON, CALLIGRAPHY, LASER)", mapOf("style" to "string")),
+        ToolSpec("set_pen_opacity", "Set pen opacity (0.1 to 1.0)", mapOf("opacity" to "number")),
+        ToolSpec("change_background", "Change board background (WHITE, LIGHT_GRID, MATH_GRID, GRAPH_PAPER, DOTTED, RULED, MUSIC_SHEET, ISOMETRIC, DARK_SLATE, BLACKBOARD)", mapOf("background" to "string")),
+
+        // === 9. PAGE, VIEWPORT & EXPORT CONTROL (8) ===
+        ToolSpec("create_page", "Create and switch to a new board page", mapOf("title" to "string")),
+        ToolSpec("switch_page", "Switch to page number (1-based)", mapOf("pageNumber" to "number")),
+        ToolSpec("rename_page", "Rename current page title", mapOf("title" to "string")),
+        ToolSpec("delete_page", "Delete current page", emptyMap()),
+        ToolSpec("zoom_canvas", "Set board zoom (0.5 to 3.0)", mapOf("zoom" to "number")),
+        ToolSpec("reset_viewport", "Reset board zoom to 1.0 and pan to 0,0", emptyMap()),
+        ToolSpec("toggle_split_mode", "Enable or disable split screen board mode", mapOf("enabled" to "boolean")),
+        ToolSpec("export_pptx", "Export all board pages as PPTX presentation", emptyMap()),
+
+        // === 10. CLASSROOM UTILITIES & HUD TOOLS (6) ===
+        ToolSpec("start_timer", "Open and start classroom countdown timer in seconds", mapOf("seconds" to "number")),
+        ToolSpec("open_calculator", "Open scientific keypad calculator on board", emptyMap()),
+        ToolSpec("open_random_picker", "Open random student picker wheel", emptyMap()),
+        ToolSpec("open_scoreboard", "Open classroom team scoreboard", emptyMap()),
+        ToolSpec("toggle_spotlight", "Toggle focus spotlight overlay", emptyMap()),
+        ToolSpec("toggle_curtain", "Toggle screen shade curtain overlay", emptyMap())
+    )
+
+    fun buildOpenAiToolsJson(): JSONArray {
+        val arr = JSONArray()
+        for (spec in TOOL_SPECS) {
+            val propObj = JSONObject()
+            spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t)) }
+            arr.put(
+                JSONObject()
+                    .put("type", "function")
+                    .put(
+                        "function",
+                        JSONObject()
+                            .put("name", spec.name)
+                            .put("description", spec.description)
+                            .put(
+                                "parameters",
+                                JSONObject()
+                                    .put("type", "object")
+                                    .put("properties", propObj)
+                            )
+                    )
+            )
+        }
+        return arr
+    }
+
+    fun buildGeminiDeclarationsJson(): JSONArray {
+        val arr = JSONArray()
+        for (spec in TOOL_SPECS) {
+            val propObj = JSONObject()
+            spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t.uppercase())) }
+            arr.put(
+                JSONObject()
+                    .put("name", spec.name)
+                    .put("description", spec.description)
+                    .put(
+                        "parameters",
+                        JSONObject()
+                            .put("type", "OBJECT")
+                            .put("properties", propObj)
+                    )
+            )
+        }
+        return arr
+    }
+
+    fun webSearch(query: String): String {
+        val q = URLEncoder.encode(query.trim(), "UTF-8")
+        // Try DuckDuckGo Instant Answer API first, then fallback to Wikipedia Search
+        val ddg = runCatching {
+            val url = URL("https://api.duckduckgo.com/?q=$q&format=json&no_html=1&skip_disambig=1")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "MsBoard-Android/1.0")
+            }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val obj = JSONObject(text)
+            val abs = obj.optString("AbstractText", "").trim()
+            val ans = obj.optString("Answer", "").trim()
+            when {
+                ans.isNotBlank() -> ans
+                abs.isNotBlank() -> abs
+                else -> ""
+            }
+        }.getOrDefault("")
+        if (ddg.isNotBlank()) return ddg
+
+        return wikipediaSummary(query, "en")
+    }
+
+    fun wikipediaSummary(topic: String, lang: String = "en"): String {
+        val cleanLang = if (lang.lowercase().startsWith("hi")) "hi" else "en"
+        val enc = URLEncoder.encode(topic.trim(), "UTF-8")
+        return runCatching {
+            // Search first to get canonical title
+            val searchUrl = URL("https://$cleanLang.wikipedia.org/w/api.php?action=opensearch&search=$enc&limit=1&namespace=0&format=json")
+            val sConn = (searchUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "MsBoard-Android/1.0")
+            }
+            val sArr = JSONArray(sConn.inputStream.bufferedReader().readText())
+            sConn.disconnect()
+            val title = sArr.optJSONArray(1)?.optString(0, "")?.ifBlank { topic } ?: topic
+            val titleEnc = URLEncoder.encode(title.replace(" ", "_"), "UTF-8")
+            val sumUrl = URL("https://$cleanLang.wikipedia.org/api/rest_v1/page/summary/$titleEnc")
+            val conn = (sumUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "MsBoard-Android/1.0")
+            }
+            val body = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val obj = JSONObject(body)
+            obj.optString("extract", "No summary found.").take(700)
+        }.getOrElse { "Search unavailable (${it.message ?: "offline"})." }
+    }
+}

@@ -1,5 +1,6 @@
 package com.rocksky.msboard.utils
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,7 +9,11 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import com.rocksky.msboard.model.BoardBackground
@@ -17,8 +22,90 @@ import com.rocksky.msboard.model.PenStyle
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.ceil
+import kotlin.math.min
 
 object BoardExporter {
+
+    fun renderPageBitmap(
+        page: BoardPage,
+        widthPx: Int = 1280,
+        heightPx: Int = 720
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawPageToCanvas(canvas, page, widthPx, heightPx)
+        return bmp
+    }
+
+    fun renderFullBoardBitmap(
+        pages: List<BoardPage>,
+        pageW: Int = 960,
+        pageH: Int = 540
+    ): Bitmap {
+        if (pages.isEmpty()) return renderPageBitmap(BoardPage(1), pageW, pageH)
+        if (pages.size == 1) return renderPageBitmap(pages.first(), 1280, 720)
+        val limited = pages.take(6)
+        val cols = if (limited.size <= 2) limited.size else 2
+        val rows = ceil(limited.size / cols.toFloat()).toInt()
+        val gap = 16
+        val totalW = cols * pageW + (cols + 1) * gap
+        val totalH = rows * pageH + (rows + 1) * gap
+        val out = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(0xFFE2E8F0.toInt())
+        limited.forEachIndexed { idx, p ->
+            val col = idx % cols
+            val row = idx / cols
+            val left = gap + col * (pageW + gap)
+            val top = gap + row * (pageH + gap)
+            val pageBmp = renderPageBitmap(p, 1280, 720)
+            canvas.drawBitmap(pageBmp, null, Rect(left, top, left + pageW, top + pageH), null)
+            pageBmp.recycle()
+        }
+        return out
+    }
+
+    fun saveBitmapPng(
+        context: Context,
+        bmp: Bitmap,
+        fileName: String = "MsBoard_Capture_${System.currentTimeMillis()}.png"
+    ): Result<String> = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MsBoard")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore insert failed")
+            resolver.openOutputStream(uri)?.use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            } ?: throw IllegalStateException("Failed to open output stream")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            "Saved to Pictures/MsBoard/$fileName"
+        } else {
+            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "MsBoard").apply { mkdirs() }
+            val outFile = File(dir, fileName)
+            FileOutputStream(outFile).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+            "Saved to ${outFile.absolutePath}"
+        }
+    }
+
+    fun shareBitmapPng(
+        context: Context,
+        bmp: Bitmap,
+        title: String = "Share MsBoard Capture"
+    ) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, "MsBoard_Capture_${System.currentTimeMillis()}.png")
+        FileOutputStream(outFile).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+        shareFile(context, outFile, "image/png", title)
+    }
 
     fun exportCompressed480pPdfAndShare(
         context: Context,
@@ -37,7 +124,6 @@ object BoardExporter {
             drawPageToCanvas(canvas, page, 1280, 720)
             canvas.restore()
 
-            // Compress slide to low-KB JPEG byte stream then attach onto PDF page
             val baos = ByteArrayOutputStream()
             rawBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
             val compressedBytes = baos.toByteArray()
@@ -112,12 +198,28 @@ object BoardExporter {
     }
 
     private fun drawPageToCanvas(canvas: Canvas, page: BoardPage, w: Int, h: Int) {
-        val bgColor = when (page.background) {
+        val bgColor = page.customBackgroundColor ?: when (page.background) {
             BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
             BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
             else -> 0xFFFFFFFF.toInt()
         }
         canvas.drawColor(bgColor)
+
+        page.backgroundBitmap?.let { bgBmp ->
+            canvas.drawBitmap(bgBmp, null, Rect(0, 0, w, h), null)
+        }
+
+        // Draw inserted images preserving aspect ratio
+        for (img in page.images) {
+            val boxPx = img.sizeDp * 1.6f
+            val bw = img.bitmap.width.toFloat().coerceAtLeast(1f)
+            val bh = img.bitmap.height.toFloat().coerceAtLeast(1f)
+            val scale = min(boxPx / bw, boxPx / bh)
+            val dw = bw * scale
+            val dh = bh * scale
+            val dst = RectF(img.position.x, img.position.y, img.position.x + dw, img.position.y + dh)
+            canvas.drawBitmap(img.bitmap, null, dst, null)
+        }
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -126,6 +228,32 @@ object BoardExporter {
         }
 
         for (stroke in page.strokes) {
+            if (stroke.penStyle == PenStyle.STAR_STAMP && stroke.points.isNotEmpty()) {
+                val starR = (stroke.width * 2.1f).coerceIn(12f, 39f)
+                val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF59E0B.toInt(); style = Paint.Style.FILL }
+                var lastPt = stroke.points.first()
+                fun drawStarAt(cx: Float, cy: Float) {
+                    val sp = Path()
+                    for (k in 0 until 10) {
+                        val r = if (k % 2 == 0) starR else starR * 0.44f
+                        val ang = (-90.0 + k * 36.0) * Math.PI / 180.0
+                        val px = cx + (r * kotlin.math.cos(ang)).toFloat()
+                        val py = cy + (r * kotlin.math.sin(ang)).toFloat()
+                        if (k == 0) sp.moveTo(px, py) else sp.lineTo(px, py)
+                    }
+                    sp.close()
+                    canvas.drawPath(sp, starPaint)
+                }
+                drawStarAt(lastPt.x, lastPt.y)
+                for (i in 1 until stroke.points.size) {
+                    val pt = stroke.points[i]
+                    if (kotlin.math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= starR * 2.1f) {
+                        drawStarAt(pt.x, pt.y)
+                        lastPt = pt
+                    }
+                }
+                continue
+            }
             if (stroke.penStyle == PenStyle.LASER || stroke.points.isEmpty()) continue
             paint.color = stroke.color.toArgb()
             val baseAlpha = if (stroke.penStyle == PenStyle.HIGHLIGHTER) 0.35f else stroke.opacity

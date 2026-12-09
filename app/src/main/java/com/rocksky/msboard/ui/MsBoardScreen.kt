@@ -6,6 +6,20 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import com.rocksky.msboard.ui.theme.liquidGlass3D
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.R
 import com.rocksky.msboard.ai.AgentActions
 import com.rocksky.msboard.ai.AgentMessage
+import com.rocksky.msboard.ai.AiBoardAnimator
 import com.rocksky.msboard.ai.AiToolRouter
 import com.rocksky.msboard.ai.MsBoardAgent
 import com.rocksky.msboard.data.BoardRepository
@@ -86,6 +101,9 @@ import com.rocksky.msboard.model.PenInputMode
 import com.rocksky.msboard.model.PenStyle
 import com.rocksky.msboard.model.ShapeKind
 import com.rocksky.msboard.ui.components.BoardCanvas
+import com.rocksky.msboard.ui.components.Flat3DEraserPuckView
+import com.rocksky.msboard.ui.components.BotAnimState
+import com.rocksky.msboard.ui.components.MsBotAvatar
 import com.rocksky.msboard.ui.components.ClassroomControlPanel
 import com.rocksky.msboard.ui.components.DraggableProtractorOverlay
 import com.rocksky.msboard.ui.components.DraggableRulerOverlay
@@ -99,11 +117,30 @@ import com.rocksky.msboard.ui.components.FunctionPlotterWidget
 import com.rocksky.msboard.ui.components.TeamScoreboardWidget
 import com.rocksky.msboard.ui.components.HamburgerMenuPopup
 import com.rocksky.msboard.ui.components.SettingsPopup
+import com.rocksky.msboard.audio.SoundEffects
+import com.rocksky.msboard.ui.tools.CalculatorToolWindow
+import com.rocksky.msboard.ui.tools.CaptureScreenToolWindow
+import com.rocksky.msboard.ui.tools.DiceRollerToolWindow
+import com.rocksky.msboard.ui.tools.GamesHubToolWindow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import com.rocksky.msboard.ui.tools.BrowserPopupWindow
+import com.rocksky.msboard.ui.tools.MapsToolWindow
+import com.rocksky.msboard.ui.tools.MoreToolId
+import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
+import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
+import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
+import com.rocksky.msboard.ui.tools.StopwatchToolWindow
 import com.rocksky.msboard.ui.components.InteractiveCompassOverlay
 import com.rocksky.msboard.ui.components.SpotlightOverlay
 import com.rocksky.msboard.ui.icons.AiChipIcon
 import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.icons.EraserToolIcon
+import com.rocksky.msboard.ui.icons.ClearBoardIcon
+import com.rocksky.msboard.ui.icons.ChevronLeftIcon
+import com.rocksky.msboard.ui.icons.ChevronRightIcon
+import com.rocksky.msboard.ui.icons.PlusPageIcon
 import com.rocksky.msboard.ui.icons.GeometryToolIcon
 import com.rocksky.msboard.ui.icons.InsertPlusBoxIcon
 import com.rocksky.msboard.ui.icons.MenuIcon
@@ -188,9 +225,10 @@ fun MsBoardScreen() {
     }
     var currentPageIdx by remember { mutableIntStateOf(0) }
 
-    var activeTool by remember { mutableStateOf(DockTool.SELECT) }
+    var activeTool by remember { mutableStateOf(DockTool.PEN) }
     var penStyle by remember { mutableStateOf(PenStyle.NORMAL) }
     var penInputMode by remember { mutableStateOf(PenInputMode.NORMAL) }
+    var highlightBlinkEnabled by remember { mutableStateOf(true) }
     var autoTextLang by remember { mutableStateOf("English") }
     var pendingShapeCandidate by remember { mutableStateOf<Pair<BoardStroke, List<Offset>>?>(null) }
     var activeColor by remember { mutableStateOf(Color(0xFF0F172A)) }
@@ -198,8 +236,11 @@ fun MsBoardScreen() {
     var strokeWidth by remember { mutableFloatStateOf(5f) }
     var penOpacity by remember { mutableFloatStateOf(1f) }
     var eraserMode by remember { mutableStateOf(EraserMode.MEDIUM) }
+    var eraserRadiusPx by remember { mutableFloatStateOf(38f) }
+    var eraserSizePreviewActive by remember { mutableStateOf(false) }
     var activeShapeKind by remember { mutableStateOf(ShapeKind.RECTANGLE) }
     var shapeDashed by remember { mutableStateOf(false) }
+    var shapeSearchQuery by remember { mutableStateOf("") }
     var selectedStrokeId by remember { mutableStateOf<Long?>(null) }
     var clipboardStroke by remember { mutableStateOf<BoardStroke?>(null) }
 
@@ -218,9 +259,23 @@ fun MsBoardScreen() {
     var showPlotter by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var showScoreboard by remember { mutableStateOf(false) }
+    var showStopwatchWin by remember { mutableStateOf(false) }
+    var showMapsWin by remember { mutableStateOf(false) }
+    var showBrowserWin by remember { mutableStateOf(false) }
+    var showGamesWin by remember { mutableStateOf(false) }
+    var showDiceWin by remember { mutableStateOf(false) }
+    var showCaptureWin by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
     var menuStatusMsg by remember { mutableStateOf<String?>(null) }
+    var bgSavedToast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(bgSavedToast) {
+        if (bgSavedToast != null) {
+            kotlinx.coroutines.delay(2200L)
+            bgSavedToast = null
+        }
+    }
     var palmEraserEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_palm_eraser") != "false") }
     var laserPointerEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_laser_pointer") == "true") }
     var touchLockEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_touch_lock") == "true") }
@@ -228,8 +283,63 @@ fun MsBoardScreen() {
     var pressureEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_pressure") != "false") }
     var autoSaveEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_auto_save") != "false") }
     var settingsStatusNote by remember { mutableStateOf<String?>(null) }
-    var showHandwritingConvertBar by remember { mutableStateOf(false) }
-    var handwritingDraftText by remember { mutableStateOf("") }
+    var lastEraseUndoMs by remember { mutableStateOf(0L) }
+    fun mutatePage(
+        recordUndo: Boolean = true,
+        pageIdx: Int = currentPageIdx,
+        transform: (BoardPage) -> BoardPage
+    ) {
+        val idx = pageIdx.coerceIn(0, pages.lastIndex)
+        val cur = pages[idx]
+        val next = transform(cur)
+        if (next == cur) return
+        pages[idx] = if (recordUndo) {
+            next.copy(
+                undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
+                redoHistory = emptyList()
+            )
+        } else {
+            next
+        }
+    }
+    val pendingInkBatch = remember { mutableStateListOf<BoardStroke>() }
+    var inkBatchTrigger by remember { mutableStateOf(0) }
+    LaunchedEffect(handwritingEnabled, penInputMode) {
+        if (handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) {
+            com.rocksky.msboard.utils.HandwritingEngine.warmUp()
+        }
+    }
+    LaunchedEffect(inkBatchTrigger) {
+        if (inkBatchTrigger == 0 || pendingInkBatch.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(850L)
+        val batch = pendingInkBatch.toList()
+        val targetPageIdx = currentPageIdx
+        val recognized = com.rocksky.msboard.utils.HandwritingEngine.recognizeAuto(batch)
+        if (!recognized.isNullOrBlank() && targetPageIdx in pages.indices) {
+            val allPts = batch.flatMap { it.points }
+            if (allPts.isNotEmpty()) {
+                val minX = allPts.minOf { it.x }
+                val minY = allPts.minOf { it.y }
+                val maxY = allPts.maxOf { it.y }
+                val h = kotlin.math.max(24f, maxY - minY)
+                val fontSize = (h * 0.54f).coerceIn(18f, 64f)
+                val batchIds = batch.map { it.id }.toSet()
+                mutatePage(recordUndo = true, pageIdx = targetPageIdx) { curPage ->
+                    curPage.copy(
+                        strokes = curPage.strokes.filterNot { it.id in batchIds },
+                        textItems = curPage.textItems + BoardTextItem(
+                            id = System.nanoTime(),
+                            text = recognized,
+                            position = Offset(minX, minY),
+                            color = batch.last().color,
+                            fontSize = fontSize
+                        )
+                    )
+                }
+            }
+        }
+        pendingInkBatch.clear()
+    }
     var confirmClearPage by remember { mutableStateOf(false) }
 
     // Sketchfab 3D Library state
@@ -252,17 +362,58 @@ fun MsBoardScreen() {
         )
     }
     var aiLoading by remember { mutableStateOf(false) }
+    var botAnimState by remember { mutableStateOf(BotAnimState.IDLE) }
+    val aiAnimator = remember { AiBoardAnimator() }
+    LaunchedEffect(Unit) {
+        aiAnimator.runLoop(
+            onCommitStroke = { stroke ->
+                mutatePage(recordUndo = stroke.penStyle != PenStyle.LASER) { cur ->
+                    cur.copy(strokes = cur.strokes + stroke)
+                }
+            },
+            onCommitText = { item ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(textItems = cur.textItems + item)
+            }
+        )
+    }
     var classroomUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url")) }
     var syncStatusMsg by remember { mutableStateOf<String?>(null) }
 
     // AI Agent conversation
     var aiInput by remember { mutableStateOf("") }
+    var pendingAiImageBase64 by remember { mutableStateOf<String?>(null) }
+    var pendingAiImagePreview by remember { mutableStateOf<Bitmap?>(null) }
+    var pendingAiImageName by remember { mutableStateOf<String?>(null) }
+    val aiImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val rawBmp = BitmapFactory.decodeStream(stream)
+                    if (rawBmp != null) {
+                        val maxSide = 1024f
+                        val scale = minOf(maxSide / rawBmp.width.coerceAtLeast(1), maxSide / rawBmp.height.coerceAtLeast(1), 1f)
+                        val scaled = if (scale < 1f) {
+                            Bitmap.createScaledBitmap(rawBmp, (rawBmp.width * scale).toInt().coerceAtLeast(1), (rawBmp.height * scale).toInt().coerceAtLeast(1), true)
+                        } else rawBmp
+                        val baos = java.io.ByteArrayOutputStream()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                        pendingAiImageBase64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                        pendingAiImagePreview = scaled
+                        pendingAiImageName = "Image Attached"
+                    }
+                }
+            }
+        }
+    }
     val aiMessages = remember {
         mutableStateListOf(
             AgentMessage(
                 id = 1L,
                 isUser = false,
-                text = "MsBoard AI Agent ready. Ask me to draw diagrams, write Newton's laws, change pen color, add pages, insert 3D models, or export PPTX."
+                text = "Hello! 👋 How can I help you today?"
             )
         )
     }
@@ -424,6 +575,7 @@ fun MsBoardScreen() {
     }
 
     val currentPage = pages[currentPageIdx.coerceIn(0, pages.lastIndex)]
+
     LaunchedEffect(currentPage, pages.size, autoSaveEnabled, showRestoreSavedDialog) {
         if (autoSaveEnabled && !showRestoreSavedDialog) {
             delay(1000L)
@@ -442,10 +594,9 @@ fun MsBoardScreen() {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     val bmp = BitmapFactory.decodeStream(stream)
                     if (bmp != null) {
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(
-                            images = cur.images + BoardImageItem(System.nanoTime(), bmp, Offset(420f, 180f))
-                        )
+                        mutatePage { cur ->
+                            cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bmp, Offset(420f, 180f)))
+                        }
                     }
                 }
             }
@@ -455,27 +606,42 @@ fun MsBoardScreen() {
 
     val agentActions = remember(currentPageIdx) {
         object : AgentActions {
-            override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean) {
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    textItems = cur.textItems + BoardTextItem(System.nanoTime(), text, position, color, fontSizeSp, bold)
-                )
+            override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?) {
+                aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), text, position, color, fontSizeSp, bold, bgColor))
             }
             override fun drawStroke(stroke: BoardStroke) {
+                aiAnimator.enqueueStroke(stroke)
+            }
+            override fun editTextItem(id: Long, newText: String): Boolean {
                 val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(strokes = cur.strokes + stroke, redoStack = emptyList())
+                val found = cur.textItems.any { it.id == id }
+                if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(text = newText) else it })
+                return found
             }
             override fun changePenColor(color: Color) { activeColor = color }
             override fun changeBrushSize(size: Float) { strokeWidth = size }
+            override fun setPenStyle(style: PenStyle) { penStyle = style }
+            override fun setPenOpacity(opacity: Float) { penOpacity = opacity }
             override fun changeBackground(bg: BoardBackground) {
                 val cur = pages[currentPageIdx]
                 pages[currentPageIdx] = cur.copy(background = bg)
             }
             override fun createPage(title: String): Int {
                 val newId = pages.size + 1
-                pages.add(BoardPage(id = newId, title = "$title $newId", background = currentPage.background))
+                val cur = pages[currentPageIdx]
+                pages.add(BoardPage(id = newId, title = "$title $newId", background = cur.background))
                 currentPageIdx = pages.lastIndex
                 return newId
+            }
+            override fun switchPage(pageNumber1Based: Int): Boolean {
+                val idx = pageNumber1Based - 1
+                if (idx !in pages.indices) return false
+                currentPageIdx = idx
+                return true
+            }
+            override fun renamePage(title: String) {
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(title = title)
             }
             override fun deleteCurrentPage(): Boolean {
                 if (pages.size <= 1) return false
@@ -485,13 +651,228 @@ fun MsBoardScreen() {
             }
             override fun clearCurrentPage() {
                 val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), images = emptyList())
+                pages[currentPageIdx] = cur.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList())
             }
             override fun insert3DModel(kind: Model3DKind) {
                 val cur = pages[currentPageIdx]
                 pages[currentPageIdx] = cur.copy(
                     models3D = cur.models3D + Board3DObject(System.nanoTime(), kind, Offset(640f, 340f))
                 )
+            }
+            override fun insertSketchfabModel(uid: String, title: String, embedUrl: String) {
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(System.nanoTime(), uid, title, embedUrl, Offset(300f, 140f))
+                )
+            }
+            override fun moveItem(itemType: String, id: Long, dx: Float, dy: Float): Boolean {
+                val cur = pages[currentPageIdx]
+                val delta = Offset(dx, dy)
+                return when (itemType.lowercase()) {
+                    "text" -> {
+                        val found = cur.textItems.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        found
+                    }
+                    "image" -> {
+                        val found = cur.images.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(images = cur.images.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        found
+                    }
+                    "3d" -> {
+                        val found = cur.sketchfabModels.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        found
+                    }
+                    else -> {
+                        val found = cur.strokes.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(points = it.points.map { p -> p + delta }) else it })
+                        found
+                    }
+                }
+            }
+            override fun resizeItem(itemType: String, id: Long, scale: Float): Boolean {
+                val cur = pages[currentPageIdx]
+                val sc = scale.coerceIn(0.35f, 3.0f)
+                return when (itemType.lowercase()) {
+                    "text" -> {
+                        val found = cur.textItems.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(fontSizeSp = (it.fontSizeSp * sc).coerceIn(10f, 64f)) else it })
+                        found
+                    }
+                    "image" -> {
+                        val found = cur.images.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(images = cur.images.map { if (it.id == id) it.copy(sizeDp = (it.sizeDp * sc).coerceIn(80f, 640f)) else it })
+                        found
+                    }
+                    "3d" -> {
+                        val found = cur.sketchfabModels.any { it.id == id }
+                        if (found) pages[currentPageIdx] = cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(widthDp = (it.widthDp * sc).coerceIn(180f, 820f), heightDp = (it.heightDp * sc).coerceIn(140f, 600f)) else it })
+                        found
+                    }
+                    else -> {
+                        val found = cur.strokes.any { it.id == id }
+                        if (found) {
+                            pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { s ->
+                                if (s.id == id && s.points.isNotEmpty()) {
+                                    val cx = s.points.map { it.x }.average().toFloat()
+                                    val cy = s.points.map { it.y }.average().toFloat()
+                                    s.copy(points = s.points.map { p -> Offset(cx + (p.x - cx) * sc, cy + (p.y - cy) * sc) })
+                                } else s
+                            })
+                        }
+                        found
+                    }
+                }
+            }
+            override fun recolorItem(itemType: String, id: Long, color: Color): Boolean {
+                val cur = pages[currentPageIdx]
+                return if (itemType.lowercase() == "text") {
+                    val found = cur.textItems.any { it.id == id }
+                    if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(color = color) else it })
+                    found
+                } else {
+                    val found = cur.strokes.any { it.id == id }
+                    if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(color = color) else it })
+                    found
+                }
+            }
+            override fun duplicateItem(itemType: String, id: Long): Boolean {
+                val cur = pages[currentPageIdx]
+                return if (itemType.lowercase() == "text") {
+                    val item = cur.textItems.firstOrNull { it.id == id } ?: return false
+                    pages[currentPageIdx] = cur.copy(textItems = cur.textItems + item.copy(id = System.nanoTime(), position = item.position + Offset(28f, 28f)))
+                    true
+                } else {
+                    val s = cur.strokes.firstOrNull { it.id == id } ?: return false
+                    pages[currentPageIdx] = cur.copy(strokes = cur.strokes + s.copy(id = System.nanoTime(), points = s.points.map { it + Offset(28f, 28f) }))
+                    true
+                }
+            }
+            override fun lockItem(itemType: String, id: Long, locked: Boolean): Boolean {
+                val cur = pages[currentPageIdx]
+                return if (itemType.lowercase() == "text") {
+                    val found = cur.textItems.any { it.id == id }
+                    if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(isLocked = locked) else it })
+                    found
+                } else {
+                    val found = cur.strokes.any { it.id == id }
+                    if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(isLocked = locked) else it })
+                    found
+                }
+            }
+            override fun setZoomPan(zoom: Float, pan: Offset) {
+                canvasZoom = zoom
+                canvasPan = pan
+            }
+            override fun toggleSplitMode(enabled: Boolean) {
+                splitMode = enabled
+            }
+            override fun openUtilityTool(toolName: String, arg: String) {
+                when (toolName.lowercase()) {
+                    "timer" -> showTimer = true
+                    "calculator" -> showCalculator = true
+                    "picker" -> showPicker = true
+                    "scoreboard" -> showScoreboard = true
+                    "spotlight" -> showSpotlight = !showSpotlight
+                    "curtain" -> showCurtain = !showCurtain
+                }
+            }
+            override fun deleteItem(itemType: String, id: Long): Boolean {
+                val cur = pages[currentPageIdx]
+                return when (itemType.lowercase()) {
+                    "text" -> {
+                        val next = cur.textItems.filterNot { it.id == id }
+                        pages[currentPageIdx] = cur.copy(textItems = next)
+                        next.size != cur.textItems.size
+                    }
+                    "image" -> {
+                        val next = cur.images.filterNot { it.id == id }
+                        pages[currentPageIdx] = cur.copy(images = next)
+                        next.size != cur.images.size
+                    }
+                    "3d" -> {
+                        val next = cur.sketchfabModels.filterNot { it.id == id }
+                        pages[currentPageIdx] = cur.copy(sketchfabModels = next)
+                        next.size != cur.sketchfabModels.size
+                    }
+                    else -> {
+                        val next = cur.strokes.filterNot { it.id == id }
+                        pages[currentPageIdx] = cur.copy(strokes = next)
+                        next.size != cur.strokes.size
+                    }
+                }
+            }
+            override fun getBoardContextJson(): String {
+                val cur = pages[currentPageIdx]
+                val root = org.json.JSONObject()
+                root.put("canvas", "1280x720")
+                root.put("page", currentPageIdx + 1)
+                root.put("total_pages", pages.size)
+                root.put("background", cur.background.name)
+
+                val sArr = org.json.JSONArray()
+                cur.strokes.takeLast(25).forEach { s ->
+                    if (s.points.isNotEmpty()) {
+                        val so = org.json.JSONObject()
+                        so.put("id", s.id)
+                        so.put("minX", s.points.minOf { it.x }.toInt())
+                        so.put("minY", s.points.minOf { it.y }.toInt())
+                        so.put("maxX", s.points.maxOf { it.x }.toInt())
+                        so.put("maxY", s.points.maxOf { it.y }.toInt())
+                        so.put("width", s.width.toInt())
+                        sArr.put(so)
+                    }
+                }
+                root.put("strokes", sArr)
+
+                val tArr = org.json.JSONArray()
+                cur.textItems.forEach { t ->
+                    val to = org.json.JSONObject()
+                    to.put("id", t.id)
+                    to.put("text", t.text)
+                    to.put("x", t.position.x.toInt())
+                    to.put("y", t.position.y.toInt())
+                    to.put("fontSize", t.fontSizeSp.toInt())
+                    tArr.put(to)
+                }
+                root.put("text_items", tArr)
+
+                val mArr = org.json.JSONArray()
+                cur.sketchfabModels.forEach { m ->
+                    val mo = org.json.JSONObject()
+                    mo.put("id", m.id)
+                    mo.put("title", m.title)
+                    mo.put("x", m.position.x.toInt())
+                    mo.put("y", m.position.y.toInt())
+                    mo.put("w", m.widthDp.toInt())
+                    mo.put("h", m.heightDp.toInt())
+                    mArr.put(mo)
+                }
+                root.put("models_3d", mArr)
+
+                val imgArr = org.json.JSONArray()
+                cur.images.forEach { im ->
+                    val imo = org.json.JSONObject()
+                    imo.put("id", im.id)
+                    imo.put("x", im.position.x.toInt())
+                    imo.put("y", im.position.y.toInt())
+                    imo.put("sizeDp", im.sizeDp.toInt())
+                    imo.put("widthPx", im.bitmap.width)
+                    imo.put("heightPx", im.bitmap.height)
+                    imgArr.put(imo)
+                }
+                root.put("images", imgArr)
+                return root.toString()
+            }
+            override fun captureBoardImageBase64(): String? {
+                return runCatching {
+                    val bmp = BoardExporter.renderPageBitmap(pages[currentPageIdx], 1024, 576)
+                    val baos = java.io.ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+                    bmp.recycle()
+                    android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                }.getOrNull()
             }
             override fun exportPresentation(): String {
                 val f = PptxExporter.exportSlidesToPptxAndShare(context, pages.toList())
@@ -523,10 +904,12 @@ fun MsBoardScreen() {
             activeTool = activeTool,
             penStyle = penStyle,
             penInputMode = penInputMode,
+            highlightBlinkEnabled = highlightBlinkEnabled,
             activeColor = activeColor,
             strokeWidth = strokeWidth,
             penOpacity = penOpacity,
             eraserMode = eraserMode,
+            eraserRadiusPx = eraserRadiusPx,
             activeShapeKind = activeShapeKind,
             shapeDashed = shapeDashed,
             splitMode = splitMode,
@@ -561,29 +944,101 @@ fun MsBoardScreen() {
             },
             onShapeDetectedCandidate = { orig, recognizedPts -> pendingShapeCandidate = orig to recognizedPts },
             onAddStroke = { stroke ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(strokes = cur.strokes + stroke, redoStack = emptyList())
+                mutatePage(recordUndo = stroke.penStyle != PenStyle.LASER) { cur ->
+                    cur.copy(strokes = cur.strokes + stroke)
+                }
                 if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
-                    showHandwritingConvertBar = true
+                    pendingInkBatch.add(stroke)
+                    inkBatchTrigger++
                 }
             },
             onEraseAt = { pt, radius ->
                 val cur = pages[currentPageIdx]
-                val filtered = cur.strokes.filterNot { stroke ->
-                    !stroke.isLocked && stroke.points.any { p -> hypot(p.x - pt.x, p.y - pt.y) <= radius }
+                var changed = false
+                val nextStrokes = mutableListOf<BoardStroke>()
+                for (stroke in cur.strokes) {
+                    if (stroke.isLocked || stroke.points.isEmpty()) {
+                        nextStrokes.add(stroke)
+                        continue
+                    }
+                    // Densify long segments so straight lines & shapes split cleanly at the exact eraser boundary
+                    val densePts = mutableListOf<Offset>()
+                    val denseWidths = mutableListOf<Float>()
+                    val hasW = stroke.pointWidths.size == stroke.points.size
+                    for (i in stroke.points.indices) {
+                        val p0 = stroke.points[i]
+                        val w0 = if (hasW) stroke.pointWidths[i] else stroke.width
+                        densePts.add(p0)
+                        if (hasW) denseWidths.add(w0)
+                        if (i < stroke.points.lastIndex) {
+                            val p1 = stroke.points[i + 1]
+                            val w1 = if (hasW) stroke.pointWidths[i + 1] else stroke.width
+                            val segLen = hypot(p1.x - p0.x, p1.y - p0.y)
+                            if (segLen > 10f) {
+                                val steps = (segLen / 8f).toInt().coerceIn(2, 48)
+                                for (s in 1 until steps) {
+                                    val t = s.toFloat() / steps
+                                    densePts.add(Offset(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t))
+                                    if (hasW) denseWidths.add(w0 + (w1 - w0) * t)
+                                }
+                            }
+                        }
+                    }
+
+                    val anyHit = densePts.any { p -> hypot(p.x - pt.x, p.y - pt.y) <= radius }
+                    if (!anyHit) {
+                        nextStrokes.add(stroke)
+                        continue
+                    }
+                    changed = true
+                    var curPts = mutableListOf<Offset>()
+                    var curW = mutableListOf<Float>()
+                    for (i in densePts.indices) {
+                        val p = densePts[i]
+                        if (hypot(p.x - pt.x, p.y - pt.y) > radius) {
+                            curPts.add(p)
+                            if (hasW) curW.add(denseWidths[i])
+                        } else if (curPts.isNotEmpty()) {
+                            if (curPts.size >= 2) {
+                                nextStrokes.add(stroke.copy(
+                                    id = System.nanoTime() + nextStrokes.size,
+                                    points = curPts,
+                                    pointWidths = if (hasW) curW else emptyList(),
+                                    isGeometric = false
+                                ))
+                            }
+                            curPts = mutableListOf()
+                            curW = mutableListOf()
+                        }
+                    }
+                    if (curPts.size >= 2) {
+                        nextStrokes.add(stroke.copy(
+                            id = System.nanoTime() + nextStrokes.size,
+                            points = curPts,
+                            pointWidths = if (hasW) curW else emptyList(),
+                            isGeometric = false
+                        ))
+                    }
                 }
                 val filtered3D = cur.models3D.filterNot { m ->
                     !m.isLocked && hypot(m.center.x - pt.x, m.center.y - pt.y) <= radius + 40f
                 }
-                if (filtered.size != cur.strokes.size || filtered3D.size != cur.models3D.size) {
-                    pages[currentPageIdx] = cur.copy(strokes = filtered, models3D = filtered3D)
+                if (changed || filtered3D.size != cur.models3D.size) {
+                    val nowErase = System.currentTimeMillis()
+                    val shouldPushUndo = nowErase - lastEraseUndoMs > 450L
+                    if (shouldPushUndo) lastEraseUndoMs = nowErase
+                    mutatePage(recordUndo = shouldPushUndo) {
+                        it.copy(strokes = nextStrokes, models3D = filtered3D)
+                    }
                 }
             },
             onExpireLasers = { now ->
-                val cur = pages[currentPageIdx]
-                val activeOnly = cur.strokes.filter { it.penStyle != PenStyle.LASER || (now - it.createdAtMs) < 2200L }
-                if (activeOnly.size != cur.strokes.size) {
-                    pages[currentPageIdx] = cur.copy(strokes = activeOnly)
+                mutatePage(recordUndo = false) { cur ->
+                    val activeOnly = cur.strokes.filter {
+                        val age = now - it.createdAtMs
+                        (it.penStyle != PenStyle.LASER || age < 2200L) && (!it.blinkFade || age < 3200L)
+                    }
+                    if (activeOnly.size != cur.strokes.size) cur.copy(strokes = activeOnly) else cur
                 }
             },
             onMoveSketchfab = { id, delta ->
@@ -640,7 +1095,18 @@ fun MsBoardScreen() {
                         if (img.id == id && !img.isLocked) img.copy(position = img.position + delta) else img
                     }
                 )
-            }
+            },
+            onScaleImage = { id, scale ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    images = cur.images.map { img ->
+                        if (img.id == id && !img.isLocked) img.copy(sizeDp = (img.sizeDp * scale).coerceIn(140f, 920f)) else img
+                    }
+                )
+            },
+            aiActiveStroke = aiAnimator.activeStroke,
+            aiActiveText = aiAnimator.activeText,
+            aiPencilPosition = aiAnimator.pencilPosition
         )
 
         if (showSpotlight) SpotlightOverlay()
@@ -649,7 +1115,7 @@ fun MsBoardScreen() {
             DraggableRulerOverlay(onDrawLine = { p1, p2 ->
                 val cur = pages[currentPageIdx]
                 pages[currentPageIdx] = cur.copy(
-                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth)
+                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth, isGeometric = true)
                 )
             })
         }
@@ -664,6 +1130,26 @@ fun MsBoardScreen() {
                     textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(origin.x - 40f, origin.y - 36f), activeColor, 16f, true)
                 )
             })
+        }
+        if (eraserSizePreviewActive) {
+            val previewDiameterDp = (eraserRadiusPx * 1.45f).coerceIn(26f, 210f).dp
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Flat3DEraserPuckView(sizeDp = previewDiameterDp)
+                Text(
+                    text = "${eraserRadiusPx.toInt()} px",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xCC1E293B))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
         if (touchLockEnabled) {
             Text(
@@ -680,73 +1166,6 @@ fun MsBoardScreen() {
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
-        pendingShapeCandidate?.let { (origStroke, recognizedPts) ->
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
-                    .shadow(10.dp, RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xF5FFFFFF))
-                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Shape detected. Convert?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
-                PopupChip("Accept Shape", selected = true) {
-                    pages[currentPageIdx] = currentPage.copy(
-                        strokes = currentPage.strokes.map { if (it.id == origStroke.id) it.copy(points = recognizedPts) else it }
-                    )
-                    pendingShapeCandidate = null
-                }
-                PopupChip("Keep Sketch") {
-                    pendingShapeCandidate = null
-                }
-            }
-        }
-        if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && showHandwritingConvertBar) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
-                    .shadow(10.dp, RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xF5FFFFFF))
-                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = handwritingDraftText,
-                    onValueChange = { handwritingDraftText = it },
-                    label = { Text("Hindi/English Text", fontSize = 10.sp) },
-                    singleLine = true,
-                    modifier = Modifier.width(190.dp)
-                )
-                PopupChip("Convert (Keep Ink)") {
-                    if (handwritingDraftText.isNotBlank()) {
-                        pages[currentPageIdx] = currentPage.copy(
-                            textItems = currentPage.textItems + BoardTextItem(System.nanoTime(), handwritingDraftText.trim(), Offset(240f, 180f))
-                        )
-                        handwritingDraftText = ""
-                        showHandwritingConvertBar = false
-                    }
-                }
-                PopupChip("Replace Last") {
-                    if (handwritingDraftText.isNotBlank() && currentPage.strokes.isNotEmpty()) {
-                        pages[currentPageIdx] = currentPage.copy(
-                            strokes = currentPage.strokes.dropLast(1),
-                            textItems = currentPage.textItems + BoardTextItem(System.nanoTime(), handwritingDraftText.trim(), Offset(240f, 180f))
-                        )
-                        handwritingDraftText = ""
-                        showHandwritingConvertBar = false
-                    }
-                }
-                Text("X", color = MsColors.DangerRed, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { showHandwritingConvertBar = false }.padding(4.dp))
-            }
-        }
         if (showSetSquare) {
             DraggableSetSquareOverlay(onStampTriangle = { pts ->
                 val cur = pages[currentPageIdx]
@@ -756,19 +1175,28 @@ fun MsBoardScreen() {
             })
         }
         if (showCompass) {
-            InteractiveCompassOverlay(onDrawCircle = { center, rad ->
-                val pts = (0..64).map { i ->
-                    val a = (2.0 * Math.PI * i / 64.0).toFloat()
-                    Offset(center.x + rad * kotlin.math.cos(a), center.y + rad * kotlin.math.sin(a))
+            InteractiveCompassOverlay(
+                onDrawCircle = { center, rad ->
+                    val pts = (0..64).map { i ->
+                        val a = (2.0 * Math.PI * i / 64.0).toFloat()
+                        Offset(center.x + rad * kotlin.math.cos(a), center.y + rad * kotlin.math.sin(a))
+                    }
+                    val cur = pages[currentPageIdx]
+                    pages[currentPageIdx] = cur.copy(
+                        strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true)
+                    )
+                },
+                onDrawArc = { arcPts ->
+                    val cur = pages[currentPageIdx]
+                    pages[currentPageIdx] = cur.copy(
+                        strokes = cur.strokes + BoardStroke(System.nanoTime(), arcPts, activeColor, strokeWidth)
+                    )
                 }
-                pages[currentPageIdx] = currentPage.copy(
-                    strokes = currentPage.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth)
-                )
-            })
+            )
         }
         if (showTimer) FloatingTimerWidget(onClose = { showTimer = false })
         if (showCalculator) {
-            FloatingCalculatorWidget(
+            CalculatorToolWindow(
                 onPinToBoard = { text ->
                     val cur = pages[currentPageIdx]
                     pages[currentPageIdx] = cur.copy(
@@ -776,6 +1204,53 @@ fun MsBoardScreen() {
                     )
                 },
                 onClose = { showCalculator = false }
+            )
+        }
+        if (showStopwatchWin) {
+            StopwatchToolWindow(onClose = { showStopwatchWin = false })
+        }
+        if (showScoreboard) {
+            PointsCounterToolWindow(onClose = { showScoreboard = false })
+        }
+        if (showBrowserWin) {
+            BrowserPopupWindow(
+                onClose = { showBrowserWin = false },
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        if (showMapsWin) {
+            MapsToolWindow(
+                onAttachMapToBoard = { countryName, mapBmp ->
+                    mutatePage { cur ->
+                        cur.copy(
+                            images = cur.images + BoardImageItem(
+                                id = System.nanoTime(),
+                                bitmap = mapBmp,
+                                position = Offset(180f, 50f),
+                                sizeDp = 500f
+                            )
+                        )
+                    }
+                    showMapsWin = false
+                    bgSavedToast = "$countryName Map Attached!"
+                },
+                onClose = { showMapsWin = false }
+            )
+        }
+        if (showGamesWin) {
+            GamesHubToolWindow(onClose = { showGamesWin = false })
+        }
+        if (showDiceWin) {
+            DiceRollerToolWindow(onClose = { showDiceWin = false })
+        }
+        if (showPicker) {
+            RandomPickerToolWindow(onClose = { showPicker = false })
+        }
+        if (showCaptureWin) {
+            CaptureScreenToolWindow(
+                pages = pages.toList(),
+                currentPageIdx = currentPageIdx,
+                onClose = { showCaptureWin = false }
             )
         }
         if (showPlotter) {
@@ -792,21 +1267,6 @@ fun MsBoardScreen() {
                 },
                 onClose = { showPlotter = false }
             )
-        }
-        if (showPicker) {
-            ClassroomPickerWidget(
-                studentNames = emptyList(),
-                onPinWinner = { winner ->
-                    val cur = pages[currentPageIdx]
-                    pages[currentPageIdx] = cur.copy(
-                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), winner, Offset(360f, 180f), MsColors.InkDark, 20f, true, bgColor = Color(0xFFDCFCE7))
-                    )
-                },
-                onClose = { showPicker = false }
-            )
-        }
-        if (showScoreboard) {
-            TeamScoreboardWidget(onClose = { showScoreboard = false })
         }
         if (canvasZoom != 1f || canvasPan != Offset.Zero) {
             Text(
@@ -907,11 +1367,33 @@ fun MsBoardScreen() {
             )
         }
 
+        if (bgSavedToast != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 18.dp)
+                    .shadow(12.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF15803D))
+                    .border(1.dp, Color(0xFF86EFAC), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = "✓  " + (bgSavedToast ?: "Saved!"),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         // Exact Bottom-Left Hamburger Menu Popup
         if (activePopup == ActivePopup.MENU) {
             HamburgerMenuPopup(
                 hasExistingWork = pages.size > 1 || currentPage.strokes.isNotEmpty() || currentPage.textItems.isNotEmpty() || currentPage.models3D.isNotEmpty() || currentPage.images.isNotEmpty(),
                 statusMessage = menuStatusMsg,
+                currentBackground = currentPage.background,
+                currentCustomBgColor = currentPage.customBackgroundColor,
                 onNewBoardConfirmed = {
                     pages.clear()
                     pages.add(BoardPage(id = 1))
@@ -927,7 +1409,11 @@ fun MsBoardScreen() {
                 onExportPdf480p = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onExportPng = { BoardExporter.exportPageToPngAndShare(context, currentPage) },
                 onExportPptx = { PptxExporter.exportSlidesToPptxAndShare(context, pages.toList()) },
-                onApplyBackground = { bg -> pages[currentPageIdx] = currentPage.copy(background = bg) },
+                onApplyBackground = { bg -> mutatePage { it.copy(background = bg, customBackgroundColor = null) } },
+                onSaveBackgroundWithColor = { bg, customColor ->
+                    mutatePage { it.copy(background = bg, customBackgroundColor = customColor) }
+                    bgSavedToast = "Background Saved!"
+                },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1016,10 +1502,18 @@ fun MsBoardScreen() {
         if (activePopup == ActivePopup.PEN) {
             PenPopover(
                 penInputMode = penInputMode,
+            highlightBlinkEnabled = highlightBlinkEnabled,
                 activeColor = activeColor,
                 strokeWidth = strokeWidth,
                 autoTextLang = autoTextLang,
-                onModeChange = { penInputMode = it },
+                onModeChange = { mode ->
+                        penInputMode = mode
+                        penStyle = when (mode) {
+                            PenInputMode.STAR_PEN -> PenStyle.STAR_STAMP
+                            PenInputMode.HIGHLIGHTER -> PenStyle.HIGHLIGHTER
+                            else -> if (penStyle == PenStyle.STAR_STAMP || penStyle == PenStyle.HIGHLIGHTER) PenStyle.NORMAL else penStyle
+                        }
+                    },
                 onColorChange = { c ->
                     activeColor = c
                     if (!recentColors.contains(c)) recentColors.add(0, c)
@@ -1033,8 +1527,418 @@ fun MsBoardScreen() {
             )
         }
 
+        // Compact iOS 27 3D Glass MSBoard Ai Popup directly above AI button (1000391098.png style)
+        if (activePopup == ActivePopup.AI) {
+            val sendPrompt: (String) -> Unit = { q ->
+                val attachedImg = pendingAiImageBase64
+                val hasBoardVisuals = currentPage.images.isNotEmpty() || currentPage.backgroundBitmap != null || currentPage.strokes.isNotEmpty()
+                val lowerQ = q.lowercase()
+                val needsBoardVision = attachedImg == null && hasBoardVisuals && (
+                    currentPage.images.isNotEmpty() ||
+                    listOf("board", "image", "png", "jpg", "photo", "diagram", "solve", "explain", "check", "read", "analyze", "kya", "dekho", "likha", "batao").any { lowerQ.contains(it) }
+                )
+                val finalImgBase64 = attachedImg ?: if (needsBoardVision) agentActions.captureBoardImageBase64() else null
+                val displayMsg = if (attachedImg != null) "📎 $q" else q
+                pendingAiImageBase64 = null
+                pendingAiImagePreview = null
+                pendingAiImageName = null
+                aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
+                aiLoading = true
+                botAnimState = BotAnimState.THINKING
+                scope.launch {
+                    val resp = AiToolRouter.runAgent(
+                        baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
+                        modelId = aiModelId,
+                        apiKey = aiApiKey,
+                        prompt = q,
+                        actions = agentActions,
+                        onPhaseChange = { phase -> botAnimState = phase },
+                        imageBase64 = finalImgBase64
+                    )
+                    aiMessages.add(resp)
+                    aiLoading = false
+                    botAnimState = BotAnimState.IDLE
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
+                    .width(330.dp)
+                    .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF6FFFFFF), Color(0xEAF0F6FF))))
+                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Header: Animated M Bot Face + MSBoard Ai + Online/Thinking dot + X
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MsBotAvatar(state = if (aiAnimator.isAnimating) BotAnimState.EXECUTING else botAnimState, size = 38.dp)
+                        Column {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("MSBoard", fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark, fontSize = 14.sp)
+                                Text("Ai", fontWeight = FontWeight.ExtraBold, color = MsColors.SelectBlue, fontSize = 14.sp)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val dotColor = when {
+                                    aiApiKey.isBlank() -> MsColors.DangerRed
+                                    botAnimState == BotAnimState.THINKING -> MsColors.SelectBlue
+                                    botAnimState == BotAnimState.EXECUTING -> MsColors.LightBlue
+                                    else -> Color(0xFF22C55E)
+                                }
+                                val statusText = when {
+                                    aiApiKey.isBlank() -> "API Required"
+                                    botAnimState == BotAnimState.THINKING -> "Thinking..."
+                                    (botAnimState == BotAnimState.EXECUTING || aiAnimator.isAnimating) -> "Writing..."
+                                    else -> "Online"
+                                }
+                                Box(modifier = Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(dotColor))
+                                Text(statusText, fontSize = 10.sp, color = MsColors.TextMuted, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (aiApiKey.isBlank()) {
+                            PopupChip("API", selected = true) { activePopup = ActivePopup.SETTINGS }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFF1F5F9))
+                                .border(1.dp, Color.White, RoundedCornerShape(50))
+                                .clickable { activePopup = ActivePopup.NONE },
+                            contentAlignment = Alignment.Center
+                        ) { CloseXIcon(MsColors.InkDark, 11.dp) }
+                    }
+                }
+
+                // Chat Bubble Feed
+                LazyColumn(modifier = Modifier.heightIn(max = 140.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(aiMessages) { msg ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFDCE8FF)))
+                                    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F8FAFC)))
+                                )
+                                .border(1.dp, Color.White, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(msg.text, fontSize = 11.5.sp, color = MsColors.InkDark)
+                            msg.toolExecuted?.let {
+                                Text("✓ $it", fontSize = 9.5.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // 2x2 Quick Suggestion Pills (1000391098.png style)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Explain this", "Give me ideas").forEach { q ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xF0FFFFFF))
+                                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !aiLoading) { sendPrompt(q) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(q, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = MsColors.InkDark)
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Summarize", "Fun fact").forEach { q ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xF0FFFFFF))
+                                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !aiLoading) { sendPrompt(q) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(q, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = MsColors.InkDark)
+                            }
+                        }
+                    }
+                }
+
+                // Attached Image Preview Chip
+                if (pendingAiImagePreview != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFE0EAFF))
+                            .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.foundation.Image(
+                            bitmap = pendingAiImagePreview!!.asImageBitmap(),
+                            contentDescription = "Attached Image",
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                        Text(
+                            text = pendingAiImageName ?: "Image ready for AI analysis",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF1E3A8A),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "×",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFDC2626),
+                            modifier = Modifier
+                                .clickable {
+                                    pendingAiImageBase64 = null
+                                    pendingAiImagePreview = null
+                                    pendingAiImageName = null
+                                }
+                                .padding(horizontal = 4.dp)
+                        )
+                    }
+                }
+
+                // Rounded Glass Input Pill + Pin Image Button + Glowing Blue Send Button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xF2FFFFFF))
+                        .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
+                        .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = aiInput,
+                        onValueChange = { aiInput = it },
+                        placeholder = { Text("Type a message...", fontSize = 11.sp, color = MsColors.TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    // Paperclip / Pin Image Button
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (pendingAiImageBase64 != null) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
+                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(50))
+                            .clickable(enabled = !aiLoading) {
+                                aiImagePickerLauncher.launch("image/*")
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("📎", fontSize = 14.sp)
+                    }
+                    val canSend = !aiLoading && (aiInput.isNotBlank() || pendingAiImageBase64 != null)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (canSend) MsColors.SelectBlue else Color(0xFF93C5FD))
+                            .clickable(enabled = canSend) {
+                                val q = aiInput.trim().ifBlank { "Analyze this image and explain clearly." }
+                                aiInput = ""
+                                sendPrompt(q)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("➤", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Anchored Bottom-Right iOS 27 3D Glass Pages Drawer (1-by-1 numbered + Delete + Long-Press Drag Reorder)
+        if (activePopup == ActivePopup.PAGES) {
+            var draggingIdx by remember { mutableStateOf<Int?>(null) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = (10f * uiScale).dp, bottom = (78f * uiScale).dp)
+                    .width(275.dp)
+                    .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xEAF0F6FF))))
+                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Pages (${pages.size}) • Hold to reorder", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = MsColors.InkDark)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFF1F5F9))
+                            .border(1.dp, Color.White, RoundedCornerShape(50))
+                            .clickable { activePopup = ActivePopup.NONE },
+                        contentAlignment = Alignment.Center
+                    ) { CloseXIcon(MsColors.InkDark, 11.dp) }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(pages.indices.toList(), key = { idx -> pages[idx].id }) { idx ->
+                        val p = pages[idx]
+                        val isDragging = draggingIdx == idx
+                        val isActive = idx == currentPageIdx
+                        val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.06f else 1f, label = "page_drag_scale")
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .graphicsLayer(
+                                    scaleX = scaleAnim,
+                                    scaleY = scaleAnim,
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                )
+                                .shadow(if (isDragging) 16.dp else if (isActive) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x302563EB))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    when {
+                                        isDragging -> Color(0xFFDBEAFE)
+                                        isActive -> Color(0xFFE0EAFF)
+                                        else -> Color(0xF5FFFFFF)
+                                    }
+                                )
+                                .border(
+                                    width = if (isDragging || isActive) 1.5.dp else 1.dp,
+                                    color = if (isDragging || isActive) MsColors.SelectBlue else Color(0xFFDCE6F7),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .pointerInput(pages.size, idx) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingIdx = idx
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragOffsetY += dragAmount.y
+                                            val rowStepPx = 110f
+                                            val curDrag = draggingIdx ?: return@detectDragGesturesAfterLongPress
+                                            if (dragOffsetY > rowStepPx && curDrag < pages.lastIndex) {
+                                                val moved = pages.removeAt(curDrag)
+                                                pages.add(curDrag + 1, moved)
+                                                if (currentPageIdx == curDrag) currentPageIdx = curDrag + 1
+                                                else if (currentPageIdx == curDrag + 1) currentPageIdx = curDrag
+                                                draggingIdx = curDrag + 1
+                                                dragOffsetY -= rowStepPx
+                                            } else if (dragOffsetY < -rowStepPx && curDrag > 0) {
+                                                val moved = pages.removeAt(curDrag)
+                                                pages.add(curDrag - 1, moved)
+                                                if (currentPageIdx == curDrag) currentPageIdx = curDrag - 1
+                                                else if (currentPageIdx == curDrag - 1) currentPageIdx = curDrag
+                                                draggingIdx = curDrag - 1
+                                                dragOffsetY += rowStepPx
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            draggingIdx = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingIdx = null
+                                            dragOffsetY = 0f
+                                        }
+                                    )
+                                }
+                                .clickable {
+                                    currentPageIdx = idx
+                                    activePopup = ActivePopup.NONE
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isActive) MsColors.SelectBlue else Color(0xFFE2E8F0)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isActive) Color.White else MsColors.InkDark
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = p.title,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isActive) MsColors.SelectBlue else MsColors.InkDark,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "${p.strokes.size} strokes • ${p.textItems.size} notes",
+                                        fontSize = 9.5.sp,
+                                        color = MsColors.TextMuted
+                                    )
+                                }
+                            }
+                            if (pages.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFFFEE2E2))
+                                        .clickable {
+                                            pages.removeAt(idx)
+                                            currentPageIdx = currentPageIdx.coerceAtMost(pages.lastIndex)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    TrashVectorIcon(MsColors.DangerRed, 14.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Other Compact Floating Popovers above Dock
-        if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN) {
+        if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN && activePopup != ActivePopup.AI && activePopup != ActivePopup.PAGES && activePopup != ActivePopup.MORE) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1049,26 +1953,39 @@ fun MsBoardScreen() {
                     ActivePopup.MENU, ActivePopup.SETTINGS, ActivePopup.CONTROL, ActivePopup.PEN -> Unit
 
                     ActivePopup.ERASER -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                EraserMode.entries.forEachIndexed { idx, m ->
-                                    val dotDp = (8 + idx * 4).dp
-                                    IconBtnChip(selected = eraserMode == m, onClick = { eraserMode = m; activePopup = ActivePopup.NONE }) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(dotDp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(if (eraserMode == m) MsColors.SelectBlue else MsColors.InkDark)
-                                        )
-                                    }
-                                }
+                        Column(
+                            modifier = Modifier.width(330.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Flat3DEraserPuckView(sizeDp = 32.dp)
+                                Slider(
+                                    value = eraserRadiusPx,
+                                    onValueChange = {
+                                        eraserRadiusPx = it
+                                        eraserSizePreviewActive = true
+                                    },
+                                    onValueChangeFinished = { eraserSizePreviewActive = false },
+                                    valueRange = 14f..140f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${eraserRadiusPx.toInt()}px",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MsColors.SelectBlue
+                                )
                                 IconBtnChip(isDanger = true, onClick = { confirmClearPage = true }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
                             }
                             if (confirmClearPage) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Confirm clear entire page?", fontSize = 12.sp, color = MsColors.DangerRed, fontWeight = FontWeight.Bold)
                                     PopupChip("Yes, Clear", isDanger = true) {
-                                        pages[currentPageIdx] = currentPage.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), images = emptyList())
+                                        mutatePage { it.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList()) }
                                         confirmClearPage = false
                                         activePopup = ActivePopup.NONE
                                     }
@@ -1079,17 +1996,92 @@ fun MsBoardScreen() {
                     }
 
                     ActivePopup.SHAPES -> {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ShapeKind.entries.forEachIndexed { sIdx, k ->
-                                IconBtnChip(selected = activeShapeKind == k, onClick = {
-                                    activeShapeKind = k
-                                    activePopup = ActivePopup.NONE
-                                }) {
-                                    ShapePreviewIcon(sIdx, if (activeShapeKind == k) MsColors.SelectBlue else MsColors.InkDark, 18.dp)
-                                }
+                        val filteredShapes = ShapeKind.entries.mapIndexed { idx, kind -> idx to kind }
+                            .filter { (_, kind) ->
+                                shapeSearchQuery.isBlank() ||
+                                    kind.label.contains(shapeSearchQuery, ignoreCase = true) ||
+                                    kind.name.contains(shapeSearchQuery, ignoreCase = true)
                             }
-                            IconBtnChip(selected = shapeDashed, onClick = { shapeDashed = !shapeDashed }) {
-                                Text(if (shapeDashed) "- -" else "—", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (shapeDashed) MsColors.SelectBlue else MsColors.InkDark)
+                        Column(
+                            modifier = Modifier.width(420.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Top Row: Search Bar + Dashed Toggle + Close X
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = shapeSearchQuery,
+                                    onValueChange = { shapeSearchQuery = it },
+                                    placeholder = { Text("Search ${ShapeKind.entries.size} shapes...", fontSize = 11.sp, color = MsColors.TextMuted) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconBtnChip(selected = shapeDashed, onClick = { shapeDashed = !shapeDashed }) {
+                                    Text(if (shapeDashed) "- -" else "—", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (shapeDashed) MsColors.SelectBlue else MsColors.InkDark)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFFF1F5F9))
+                                        .border(1.dp, Color.White, RoundedCornerShape(50))
+                                        .clickable { activePopup = ActivePopup.NONE },
+                                    contentAlignment = Alignment.Center
+                                ) { CloseXIcon(MsColors.InkDark, 12.dp) }
+                            }
+                            // 5-Column Scrollable Grid matching 1000391097.png
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 240.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                val rows = filteredShapes.chunked(5)
+                                items(rows) { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        rowItems.forEach { (sIdx, k) ->
+                                            val sel = activeShapeKind == k
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .shadow(if (sel) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x180F172A))
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(
+                                                        if (sel) Color(0xFFE0EAFF) else Color(0xF5FFFFFF)
+                                                    )
+                                                    .border(
+                                                        width = if (sel) 1.5.dp else 1.dp,
+                                                        color = if (sel) MsColors.SelectBlue else Color(0xFFDCE6F7),
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    )
+                                                    .clickable {
+                                                        activeShapeKind = k
+                                                        activeTool = DockTool.SHAPES
+                                                        activePopup = ActivePopup.NONE
+                                                    }
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                ShapePreviewIcon(sIdx, if (sel) MsColors.SelectBlue else MsColors.InkDark, 22.dp)
+                                                Text(
+                                                    text = k.label,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (sel) MsColors.SelectBlue else MsColors.InkDark,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        repeat(5 - rowItems.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1106,16 +2098,28 @@ fun MsBoardScreen() {
                                 sketchfabLoading = false
                             }
                         }
-                        Column(modifier = Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Sketchfab Real 3D Models", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MsColors.InkDark)
-                                Text("WebGL Interactive", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "3D",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                    Text("Sketchfab 3D Library", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MsColors.InkDark)
+                                }
+                                Text("Preview & Interactive WebGL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = modelSearch,
                                     onValueChange = { modelSearch = it },
-                                    label = { Text("Search Sketchfab (Heart, DNA, Solar System...)", fontSize = 11.sp) },
+                                    label = { Text("Search 3D models (Heart, DNA, Solar System, Brain...)", fontSize = 11.sp) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -1135,7 +2139,7 @@ fun MsBoardScreen() {
                                 ) { Text("Search", fontSize = 11.sp) }
                             }
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "geometry").forEach { topic ->
+                                listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
                                     PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
                                         modelSearch = topic
                                         scope.launch {
@@ -1151,40 +2155,89 @@ fun MsBoardScreen() {
                                 }
                             }
                             if (sketchfabLoading) {
-                                Text("Fetching real 3D models from Sketchfab...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
+                                Text("Searching Sketchfab 3D models...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
                             } else if (sketchfabError != null) {
                                 Text("Error: $sketchfabError (Check internet)", fontSize = 11.sp, color = MsColors.DangerRed)
                             }
-                            LazyColumn(modifier = Modifier.heightIn(max = 185.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(sketchfabResults) { item ->
+                            LazyColumn(modifier = Modifier.heightIn(max = 225.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(sketchfabResults, key = { it.uid }) { item ->
+                                    var thumbBmp by remember(item.uid, item.thumbnailUrl) { mutableStateOf<Bitmap?>(null) }
+                                    LaunchedEffect(item.uid, item.thumbnailUrl) {
+                                        if (item.thumbnailUrl.isNotBlank()) {
+                                            thumbBmp = SketchfabRepository.loadThumbnail(item.thumbnailUrl)
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFFF8FAFC))
-                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5FF))))
+                                            .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
                                             .clickable {
-                                                val cur = pages[currentPageIdx]
-                                                pages[currentPageIdx] = cur.copy(
-                                                    sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
-                                                        id = System.nanoTime(),
-                                                        uid = item.uid,
-                                                        title = item.name,
-                                                        embedUrl = item.embedUrl,
-                                                        position = Offset(260f, 120f)
+                                                mutatePage { cur ->
+                                                    cur.copy(
+                                                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
+                                                            id = System.nanoTime(),
+                                                            uid = item.uid,
+                                                            title = item.name,
+                                                            embedUrl = item.embedUrl,
+                                                            position = Offset(240f, 100f)
+                                                        )
                                                     )
-                                                )
+                                                }
                                                 activePopup = ActivePopup.NONE
                                             }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MsColors.InkDark, maxLines = 1)
-                                            Text("by ${item.author} • ${item.viewCount} views", fontSize = 10.sp, color = MsColors.TextMuted)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 76.dp, height = 52.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E3A8A))))
+                                                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(10.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val bmp = thumbBmp
+                                            if (bmp != null) {
+                                                Image(
+                                                    bitmap = bmp.asImageBitmap(),
+                                                    contentDescription = item.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Text("3D", color = MsColors.LightBlue, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                            }
                                         }
-                                        Text("Load 3D", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = item.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp,
+                                                color = MsColors.InkDark,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "by ${item.author} • ${item.likeCount} likes • ${item.viewCount} views",
+                                                fontSize = 10.sp,
+                                                color = MsColors.TextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = "Open 3D",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1199,8 +2252,7 @@ fun MsBoardScreen() {
                             IconBtnChip(selected = showSetSquare, onClick = { showSetSquare = !showSetSquare; activePopup = ActivePopup.NONE }) { SetSquareIcon(if (showSetSquare) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                             IconBtnChip(selected = showPlotter, onClick = { showPlotter = !showPlotter; activePopup = ActivePopup.NONE }) { FunctionGraphIcon(if (showPlotter) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                             IconBtnChip(selected = currentPage.background == BoardBackground.GRAPH_PAPER, onClick = {
-                                val cur = pages[currentPageIdx]
-                                pages[currentPageIdx] = cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER)
+                                mutatePage { cur -> cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER) }
                                 activePopup = ActivePopup.NONE
                             }) { GridPaperIcon(if (currentPage.background == BoardBackground.GRAPH_PAPER) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                         }
@@ -1299,152 +2351,48 @@ fun MsBoardScreen() {
                         }
                     }
 
-                    ActivePopup.MORE -> {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconBtnChip(selected = splitMode, onClick = { splitMode = !splitMode; activePopup = ActivePopup.NONE }) { SplitVectorIcon(if (splitMode) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showSpotlight, onClick = { showSpotlight = !showSpotlight; activePopup = ActivePopup.NONE }) { SpotlightVectorIcon(if (showSpotlight) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showCurtain, onClick = { showCurtain = !showCurtain; activePopup = ActivePopup.NONE }) { CurtainIcon(if (showCurtain) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showTimer, onClick = { showTimer = !showTimer; activePopup = ActivePopup.NONE }) { TimerClockIcon(if (showTimer) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showCalculator, onClick = { showCalculator = !showCalculator; activePopup = ActivePopup.NONE }) { CalcIcon(if (showCalculator) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showPicker, onClick = { showPicker = !showPicker; activePopup = ActivePopup.NONE }) { PickerWheelIcon(if (showPicker) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showScoreboard, onClick = { showScoreboard = !showScoreboard; activePopup = ActivePopup.NONE }) { ScoreboardIcon(if (showScoreboard) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(onClick = { presentationMode = true; activePopup = ActivePopup.NONE }) { PresentPlayIcon(MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = penStyle == PenStyle.LASER, onClick = {
-                                activeTool = DockTool.PEN
-                                penStyle = PenStyle.LASER
-                                activePopup = ActivePopup.NONE
-                            }) { LaserPointerIcon(if (penStyle == PenStyle.LASER) MsColors.DangerRed else MsColors.InkDark, 19.dp) }
-                        }
-                    }
+                    ActivePopup.MORE -> Unit
 
-                    ActivePopup.PAGES -> {
-                        Column(modifier = Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Pages (${pages.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MsColors.InkDark)
-                            LazyColumn(modifier = Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(pages.indices.toList()) { idx ->
-                                    val p = pages[idx]
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (idx == currentPageIdx) MsColors.SelectBlueBg else Color(0xFFF8FAFC))
-                                            .clickable { currentPageIdx = idx; activePopup = ActivePopup.NONE }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("${idx + 1}. ${p.title}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Dup", fontSize = 11.sp, color = MsColors.SelectBlue, modifier = Modifier.clickable {
-                                                pages.add(p.copy(id = pages.size + 1, title = "${p.title} Copy"))
-                                            })
-                                            if (pages.size > 1) {
-                                                Text("Del", fontSize = 11.sp, color = MsColors.DangerRed, modifier = Modifier.clickable {
-                                                    pages.removeAt(idx)
-                                                    currentPageIdx = currentPageIdx.coerceAtMost(pages.lastIndex)
-                                                })
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ActivePopup.AI -> {
-                        Column(
-                            modifier = Modifier
-                                .width(480.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Brush.verticalGradient(listOf(Color(0xDDF8FAFF), Color(0xCCEEF2FF))))
-                                .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0x887C3AED))), RoundedCornerShape(18.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AiChipIcon(MsColors.AiPurpleStart, 20.dp)
-                                    Column {
-                                        Text("MsBoard AI", fontWeight = FontWeight.Bold, color = MsColors.InkDark, fontSize = 14.sp)
-                                        Text(
-                                            text = if (aiApiKey.isNotBlank()) aiModelId else "API Key Required",
-                                            fontSize = 10.sp,
-                                            color = if (aiApiKey.isNotBlank()) MsColors.SelectBlue else MsColors.DangerRed,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (aiApiKey.isBlank()) {
-                                        PopupChip("Settings API", selected = true) { activePopup = ActivePopup.SETTINGS }
-                                    }
-                                    IconBtnChip(onClick = {
-                                        aiMessages.clear()
-                                        aiMessages.add(AgentMessage(1L, false, if (aiApiKey.isBlank()) "Enter your API Key & Model ID in Settings to activate AI." else "Ready ($aiModelId)."))
-                                    }) { CloseXIcon(MsColors.InkDark, 13.dp) }
-                                }
-                            }
-
-                            LazyColumn(modifier = Modifier.heightIn(max = 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(aiMessages) { msg ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x180F172A))
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFD8E6FF)))
-                                                else Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xEEF5F3FF)))
-                                            )
-                                            .border(1.dp, Color.White, RoundedCornerShape(14.dp))
-                                            .padding(10.dp)
-                                    ) {
-                                        Text(msg.text, fontSize = 12.sp, color = MsColors.InkDark)
-                                        msg.toolExecuted?.let {
-                                            Text("Tool: $it", fontSize = 10.sp, color = MsColors.AiPurpleStart, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (aiLoading) {
-                                Text("Thinking via $aiModelId...", fontSize = 11.sp, color = MsColors.AiPurpleStart, fontWeight = FontWeight.SemiBold)
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = aiInput,
-                                    onValueChange = { aiInput = it },
-                                    label = { Text(if (aiApiKey.isBlank()) "Add API Key in Settings first..." else "Ask AI...", fontSize = 11.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    enabled = !aiLoading && aiInput.isNotBlank(),
-                                    onClick = {
-                                        val q = aiInput.trim()
-                                        aiInput = ""
-                                        aiMessages.add(AgentMessage(System.nanoTime(), true, q))
-                                        aiLoading = true
-                                        scope.launch {
-                                            val resp = AiToolRouter.runAgent(
-                                                baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
-                                                modelId = aiModelId,
-                                                apiKey = aiApiKey,
-                                                prompt = q,
-                                                actions = agentActions
-                                            )
-                                            aiMessages.add(resp)
-                                            aiLoading = false
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MsColors.AiPurpleStart)
-                                ) { Text("Send", fontSize = 12.sp) }
-                            }
-                        }
-                    }
-
+                    ActivePopup.PAGES -> Unit
+                    ActivePopup.AI -> Unit
                     ActivePopup.NONE -> Unit
                 }
+            }
+        }
+
+        if (activePopup == ActivePopup.MORE && !presentationMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 96.dp, bottom = (72f * uiScale).dp)
+            ) {
+                MoreToolsMenuPopover(
+                    onSelectTool = { toolId ->
+                        activePopup = ActivePopup.NONE
+                        when (toolId) {
+                            MoreToolId.CALCULATOR -> showCalculator = true
+                            MoreToolId.IMPORT -> universalImportLauncher.launch(
+                                arrayOf(
+                                    "image/*",
+                                    "application/pdf",
+                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                    "text/plain",
+                                    "application/json",
+                                    "*/*"
+                                )
+                            )
+                            MoreToolId.STOPWATCH -> showStopwatchWin = true
+                            MoreToolId.POINTS_COUNTER -> showScoreboard = true
+                            MoreToolId.MAPS -> showMapsWin = true
+                            MoreToolId.BROWSER -> showBrowserWin = true
+                            MoreToolId.GAME -> showGamesWin = true
+                            MoreToolId.DICE_ROLLER -> showDiceWin = true
+                            MoreToolId.RANDOM_PICKER -> showPicker = true
+                            MoreToolId.CAPTURE_SCREEN -> showCaptureWin = true
+                        }
+                    },
+                    onClose = { activePopup = ActivePopup.NONE }
+                )
             }
         }
 
@@ -1472,9 +2420,9 @@ fun MsBoardScreen() {
                     modifier = Modifier.clickable { presentationMode = false })
             }
         } else {
-        // Auto-Sized iOS 27 Liquid Glass 3D Floating Toolbar
-        val glassBrush = Brush.verticalGradient(listOf(Color(0xEBFFFFFF), Color(0xC9F1F5F9)))
-        val glassBorder = Brush.verticalGradient(listOf(Color.White, Color(0x66CBD5E1)))
+        // Auto-Sized iOS 27 3D Liquid Glass Floating Toolbar
+        val glassBrush = MsColors.LiquidGlassFill
+        val glassBorder = MsColors.LiquidGlassBorder
 
         Row(
             modifier = Modifier
@@ -1484,72 +2432,96 @@ fun MsBoardScreen() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Cluster
-            Row(horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
-                val menuBg = if (activePopup == ActivePopup.MENU) Brush.verticalGradient(listOf(Color(0xFFE0EAFF), Color(0xFFC7D7FE))) else glassBrush
-                GlassSquareBtn(sqSize, menuBg, glassBorder, { menuStatusMsg = null; activePopup = if (activePopup == ActivePopup.MENU) ActivePopup.NONE else ActivePopup.MENU }) {
+            // Left Cluster: Menu + Settings + Control
+            Row(horizontalArrangement = Arrangement.spacedBy((6f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                val menuBg = if (activePopup == ActivePopup.MENU) MsColors.LiquidGlassActiveFill else glassBrush
+                GlassSquareBtn(sqSize, menuBg, if (activePopup == ActivePopup.MENU) MsColors.LiquidGlassActiveBorder else glassBorder, { menuStatusMsg = null; activePopup = if (activePopup == ActivePopup.MENU) ActivePopup.NONE else ActivePopup.MENU }) {
                     MenuIcon(if (activePopup == ActivePopup.MENU) MsColors.SelectBlue else MsColors.InkDark, iconSz)
                 }
-                val setBg = if (activePopup == ActivePopup.SETTINGS) Brush.verticalGradient(listOf(Color(0xFFE0EAFF), Color(0xFFC7D7FE))) else glassBrush
-                GlassSquareBtn(sqSize, setBg, glassBorder, { settingsStatusNote = null; activePopup = if (activePopup == ActivePopup.SETTINGS) ActivePopup.NONE else ActivePopup.SETTINGS }) {
+                val setBg = if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveFill else glassBrush
+                GlassSquareBtn(sqSize, setBg, if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveBorder else glassBorder, { settingsStatusNote = null; activePopup = if (activePopup == ActivePopup.SETTINGS) ActivePopup.NONE else ActivePopup.SETTINGS }) {
                     SettingsIcon(if (activePopup == ActivePopup.SETTINGS) MsColors.SelectBlue else MsColors.InkDark, iconSz)
                 }
                 Row(
                     modifier = Modifier
                         .height(sqSize)
-                        .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x28000000))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
+                        .liquidGlass3D(cornerRadius = 15.dp, elevation = 14.dp, active = activePopup == ActivePopup.CONTROL)
                         .clickable { activePopup = if (activePopup == ActivePopup.CONTROL) ActivePopup.NONE else ActivePopup.CONTROL }
-                        .padding(horizontal = (8f * uiScale).dp),
+                        .padding(horizontal = (9f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.msboard_logo),
                         contentDescription = "MsBoard",
-                        modifier = Modifier.size((28f * uiScale).dp).clip(RoundedCornerShape(7.dp))
+                        modifier = Modifier.size((28f * uiScale).dp).clip(RoundedCornerShape(8.dp))
                     )
                     Text("Control", color = MsColors.InkDark, fontSize = (12f * uiScale).sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+
+            // Center Cluster: [Undo | Redo] (detached beside Tools) + 9-Tool 3D Liquid Glass Pill + Glowing AI
+            Row(horizontalArrangement = Arrangement.spacedBy((8f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                // Separate 3D Liquid Glass Undo / Redo Capsule on the left side of Tools
+                val canUndo = currentPage.undoHistory.isNotEmpty()
+                val canRedo = currentPage.redoHistory.isNotEmpty()
                 Row(
                     modifier = Modifier
                         .height(sqSize)
-                        .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x28000000))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = (2f * uiScale).dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .liquidGlass3D(cornerRadius = 15.dp, elevation = 14.dp)
+                        .padding(horizontal = (3f * uiScale).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((2f * uiScale).dp)
                 ) {
                     Box(
-                        modifier = Modifier.size((36f * uiScale).dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = currentPage.strokes.isNotEmpty()) {
-                            val last = currentPage.strokes.last()
-                            pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes.dropLast(1), redoStack = currentPage.redoStack + last)
-                        },
+                        modifier = Modifier
+                            .size((36f * uiScale).dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (canUndo) Color(0x22FFFFFF) else Color.Transparent)
+                            .clickable(enabled = canUndo) {
+                                val cur = pages[currentPageIdx]
+                                val prevSnap = cur.undoHistory.lastOrNull() ?: return@clickable
+                                pages[currentPageIdx] = cur.restoreSnapshot(prevSnap).copy(
+                                    undoHistory = cur.undoHistory.dropLast(1),
+                                    redoHistory = (cur.redoHistory + cur.toSnapshot()).takeLast(40)
+                                )
+                                selectedStrokeId = null
+                            },
                         contentAlignment = Alignment.Center
-                    ) { UndoIcon(if (currentPage.strokes.isNotEmpty()) MsColors.InkDark else Color(0xFFCBD5E1), iconSz) }
+                    ) {
+                        UndoIcon(if (canUndo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.55f), iconSz)
+                    }
                     Box(
-                        modifier = Modifier.size((36f * uiScale).dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = currentPage.redoStack.isNotEmpty()) {
-                            val restored = currentPage.redoStack.last()
-                            pages[currentPageIdx] = currentPage.copy(strokes = currentPage.strokes + restored, redoStack = currentPage.redoStack.dropLast(1))
-                        },
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height((22f * uiScale).dp)
+                            .background(Color(0x4494A3B8))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size((36f * uiScale).dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (canRedo) Color(0x22FFFFFF) else Color.Transparent)
+                            .clickable(enabled = canRedo) {
+                                val cur = pages[currentPageIdx]
+                                val nextSnap = cur.redoHistory.lastOrNull() ?: return@clickable
+                                pages[currentPageIdx] = cur.restoreSnapshot(nextSnap).copy(
+                                    undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
+                                    redoHistory = cur.redoHistory.dropLast(1)
+                                )
+                                selectedStrokeId = null
+                            },
                         contentAlignment = Alignment.Center
-                    ) { RedoIcon(if (currentPage.redoStack.isNotEmpty()) MsColors.InkDark else Color(0xFFCBD5E1), iconSz) }
+                    ) {
+                        RedoIcon(if (canRedo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.55f), iconSz)
+                    }
                 }
-            }
 
-            // Center Cluster: 8-Tool Glass Pill + Small Glowing Purple AI Icon
-            Row(horizontalArrangement = Arrangement.spacedBy((6f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
                         .height(dockH)
-                        .shadow(14.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x2E000000))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
-                        .padding(horizontal = (4f * uiScale).dp, vertical = (3f * uiScale).dp),
+                        .liquidGlass3D(cornerRadius = 18.dp, elevation = 18.dp)
+                        .padding(horizontal = (5f * uiScale).dp, vertical = (3f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((1f * uiScale).dp)
                 ) {
@@ -1562,6 +2534,19 @@ fun MsBoardScreen() {
                         activeTool = DockTool.ERASER
                         activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
                     }) { EraserToolIcon(it, iconSz) }
+                    ScaledToolBtn("Clear All", false, uiScale, labelSp, {
+                        mutatePage { cur ->
+                            cur.copy(
+                                strokes = emptyList(),
+                                textItems = emptyList(),
+                                models3D = emptyList(),
+                                sketchfabModels = emptyList(),
+                                images = emptyList()
+                            )
+                        }
+                        selectedStrokeId = null
+                        activePopup = ActivePopup.NONE
+                    }) { ClearBoardIcon(it, iconSz) }
                     ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, labelSp, {
                         activeTool = DockTool.SHAPES
                         activePopup = if (activePopup == ActivePopup.SHAPES) ActivePopup.NONE else ActivePopup.SHAPES
@@ -1599,51 +2584,69 @@ fun MsBoardScreen() {
                 }
             }
 
-            // Right Cluster: [< 1 / 1 >] [+] (Always visible on Phone & Smartboard!)
-            Row(horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+            // Right Cluster: [< 1 / 1 >] [+] (Larger tactile size + high-contrast vector arrows)
+            val pageBtnH = (56f * uiScale).dp
+            Row(horizontalArrangement = Arrangement.spacedBy((7f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
-                        .height(sqSize)
-                        .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x28000000))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(glassBrush)
-                        .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = (6f * uiScale).dp),
+                        .height(pageBtnH)
+                        .liquidGlass3D(cornerRadius = 17.dp, elevation = 15.dp)
+                        .padding(horizontal = (10f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp)
+                    horizontalArrangement = Arrangement.spacedBy((8f * uiScale).dp)
                 ) {
-                    Text(
-                        text = "<",
-                        color = if (currentPageIdx > 0) MsColors.InkDark else Color(0xFFCBD5E1),
-                        fontSize = (15f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(enabled = currentPageIdx > 0) { currentPageIdx-- }.padding(4.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size((32f * uiScale).dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = currentPageIdx > 0) { currentPageIdx-- },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ChevronLeftIcon(
+                            tint = if (currentPageIdx > 0) MsColors.InkDark else Color(0xFF64748B),
+                            sizeDp = (20f * uiScale).dp
+                        )
+                    }
                     Text(
                         text = "${currentPageIdx + 1}/${pages.size}",
                         color = MsColors.InkDark,
-                        fontSize = (12f * uiScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { activePopup = if (activePopup == ActivePopup.PAGES) ActivePopup.NONE else ActivePopup.PAGES }
-                    )
-                    Text(
-                        text = ">",
-                        color = if (currentPageIdx < pages.lastIndex) MsColors.InkDark else Color(0xFFCBD5E1),
                         fontSize = (15f * uiScale).sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(enabled = currentPageIdx < pages.lastIndex) { currentPageIdx++ }.padding(4.dp)
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { activePopup = if (activePopup == ActivePopup.PAGES) ActivePopup.NONE else ActivePopup.PAGES }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                     )
+                    Box(
+                        modifier = Modifier
+                            .size((32f * uiScale).dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = currentPageIdx < pages.lastIndex) { currentPageIdx++ },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ChevronRightIcon(
+                            tint = if (currentPageIdx < pages.lastIndex) MsColors.InkDark else Color(0xFF64748B),
+                            sizeDp = (20f * uiScale).dp
+                        )
+                    }
                 }
-                GlassSquareBtn(sqSize, glassBrush, glassBorder, {
+                GlassSquareBtn(pageBtnH, glassBrush, glassBorder, {
                     val newId = pages.size + 1
                     pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background))
                     currentPageIdx = pages.lastIndex
                 }) {
-                    Text("+", color = MsColors.InkDark, fontSize = (20f * uiScale).sp, fontWeight = FontWeight.Medium)
+                    PlusPageIcon(MsColors.InkDark, (23f * uiScale).dp)
                 }
             }
         }
         }
+
+        // Compact Top-Right Real-Time Animated Clock (White + Crisp Black Shadow)
+        LiveAnimatedClock(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 14.dp)
+        )
 
         // Startup iOS 27 3D Glass Popup: Load Saved Pages? (Red NO / Green YES)
         if (showRestoreSavedDialog && savedSessionPages != null) {
@@ -1713,10 +2716,10 @@ private fun GlassSquareBtn(sizeDp: androidx.compose.ui.unit.Dp, bg: Brush, borde
     Box(
         modifier = Modifier
             .size(sizeDp)
-            .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x28000000))
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(14.dp, RoundedCornerShape(15.dp), ambientColor = Color(0x300F172A), spotColor = Color(0x262563EB))
+            .clip(RoundedCornerShape(15.dp))
             .background(bg)
-            .border(1.dp, borderBrush, RoundedCornerShape(14.dp))
+            .border(1.25.dp, borderBrush, RoundedCornerShape(15.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
@@ -1734,8 +2737,15 @@ private fun ScaledToolBtn(
     val tint = if (selected) MsColors.SelectBlue else MsColors.InkDark
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (selected) Brush.verticalGradient(listOf(Color(0xFFEFF6FF), Color(0xFFDBEAFE))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) MsColors.LiquidGlassActiveFill
+                else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .then(
+                if (selected) Modifier.border(1.dp, MsColors.LiquidGlassActiveBorder, RoundedCornerShape(12.dp))
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = (7f * uiScale).dp, vertical = (4f * uiScale).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1822,4 +2832,82 @@ private fun PopupChip(label: String, selected: Boolean = false, isDanger: Boolea
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)
     )
+}
+
+@Composable
+private fun LiveAnimatedClock(modifier: Modifier = Modifier) {
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(500L)
+        }
+    }
+    val formatted = remember(nowMillis / 1000L) {
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(nowMillis))
+    }
+    val parts = remember(formatted) {
+        val colonIdx = formatted.indexOf(':')
+        val spaceIdx = formatted.indexOf(' ')
+        if (colonIdx > 0 && spaceIdx > colonIdx) {
+            Triple(
+                formatted.substring(0, colonIdx + 1),
+                formatted.substring(colonIdx + 1, spaceIdx),
+                formatted.substring(spaceIdx)
+            )
+        } else {
+            Triple("", formatted, "")
+        }
+    }
+    val clockStyle = remember {
+        TextStyle(
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            shadow = Shadow(
+                color = Color(0xE6000000),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 4.5f
+            )
+        )
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (parts.first.isNotEmpty()) {
+            AnimatedContent(
+                targetState = parts.first,
+                transitionSpec = {
+                    (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(260))) togetherWith
+                        (slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220)))
+                },
+                label = "clockHour"
+            ) { hourText ->
+                Text(text = hourText, style = clockStyle)
+            }
+        }
+        AnimatedContent(
+            targetState = parts.second,
+            transitionSpec = {
+                (slideInVertically(tween(360, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(280))) togetherWith
+                    (slideOutVertically(tween(360, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(240)))
+            },
+            label = "clockMinute"
+        ) { minuteText ->
+            Text(text = minuteText, style = clockStyle)
+        }
+        if (parts.third.isNotEmpty()) {
+            AnimatedContent(
+                targetState = parts.third,
+                transitionSpec = {
+                    (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(260))) togetherWith
+                        (slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220)))
+                },
+                label = "clockAmPm"
+            ) { amPmText ->
+                Text(text = amPmText, style = clockStyle)
+            }
+        }
+    }
 }
