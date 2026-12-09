@@ -404,6 +404,7 @@ fun MsBoardScreen() {
             },
             activeTool = activeTool,
             penStyle = penStyle,
+            penInputMode = penInputMode,
             activeColor = activeColor,
             strokeWidth = strokeWidth,
             penOpacity = penOpacity,
