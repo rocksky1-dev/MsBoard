@@ -1546,7 +1546,7 @@ fun MsBoardScreen() {
                 isRainbowColor = isRainbowColor,
                 pages = pages,
                 currentPageIdx = currentPageIdx,
-                mutatePage = ::mutatePage,
+                mutatePage = { transform -> mutatePage(transform = transform) },
                 onDismiss = { offlineShapePicker = null },
                 onToast = { shapePenToast = it }
             )
@@ -2027,6 +2027,7 @@ fun MsBoardScreen() {
                     pendingAiImageName = null
                 },
                 onPickAiImage = { aiImagePickerLauncher.launch("image/*") },
+                onOpenSettings = { activePopup = ActivePopup.SETTINGS },
                 onClose = { activePopup = ActivePopup.NONE }
             )
         }
@@ -2061,7 +2062,7 @@ fun MsBoardScreen() {
                 confirmClearPage = confirmClearPage,
                 onConfirmClearPageChange = { confirmClearPage = it },
                 currentPage = currentPage,
-                mutatePage = ::mutatePage,
+                mutatePage = { transform -> mutatePage(transform = transform) },
                 noteInput = noteInput,
                 onNoteInputChange = { noteInput = it },
                 stickyBgColor = stickyBgColor,
@@ -2983,6 +2984,7 @@ private fun BoxScope.AiAssistantChatPopup(
     pendingAiImageName: String?,
     onClearPendingImage: () -> Unit,
     onPickAiImage: () -> Unit,
+    onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
     val sendPrompt: (String) -> Unit = { q ->
@@ -2995,9 +2997,7 @@ private fun BoxScope.AiAssistantChatPopup(
         )
         val finalImgBase64 = attachedImg ?: if (needsBoardVision) agentActions.captureBoardImageBase64() else null
         val displayMsg = if (attachedImg != null) "📎 $q" else q
-        pendingAiImageBase64 = null
-        pendingAiImagePreview = null
-        pendingAiImageName = null
+        onClearPendingImage()
         aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
         onAiPlanTitleChange("Thinking...")
         onAiPlanDetailChange(AiToolRouter.buildInitialPlan(q))
@@ -3090,7 +3090,7 @@ private fun BoxScope.AiAssistantChatPopup(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (aiApiKey.isBlank()) {
-                    PopupChip("API", selected = true) { activePopup = ActivePopup.SETTINGS }
+                    PopupChip("API", selected = true) { onOpenSettings() }
                 }
                 Box(
                     modifier = Modifier
@@ -3283,9 +3283,7 @@ private fun BoxScope.AiAssistantChatPopup(
                     color = Color(0xFFDC2626),
                     modifier = Modifier
                         .clickable {
-                            pendingAiImageBase64 = null
-                            pendingAiImagePreview = null
-                            pendingAiImageName = null
+                            onClearPendingImage()
                         }
                         .padding(horizontal = 4.dp)
                 )
@@ -3622,7 +3620,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
                             value = eraserRadiusPx,
                             onValueChange = {
                                 onEraserRadiusChange(it)
-                                eraserSizePreviewActive = true
+                                onEraserSizePreviewActiveChange(true)
                             },
                             onValueChangeFinished = { onEraserSizePreviewActiveChange(false )},
                             valueRange = 14f..140f,
@@ -3641,8 +3639,8 @@ private fun BoxScope.SharedDockPopupsOverlay(
                             Text("Confirm clear entire page?", fontSize = 12.sp, color = MsColors.DangerRed, fontWeight = FontWeight.Bold)
                             PopupChip("Yes, Clear", isDanger = true) {
                                 mutatePage { it.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList()) }
-                                confirmClearPage = false
-                                activePopup = ActivePopup.NONE
+                                onConfirmClearPageChange(false)
+                                onActivePopupChange(ActivePopup.NONE)
                             }
                             PopupChip("Cancel") { onConfirmClearPageChange(false )}
                         }
@@ -3715,8 +3713,8 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                             )
                                             .clickable {
                                                 onActiveShapeKindChange(k)
-                                                activeTool = DockTool.SHAPES
-                                                activePopup = ActivePopup.NONE
+                                                onActiveToolChange(DockTool.SHAPES)
+                                                onActivePopupChange(ActivePopup.NONE)
                                             }
                                             .padding(vertical = 8.dp, horizontal = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3745,12 +3743,12 @@ private fun BoxScope.SharedDockPopupsOverlay(
                 LaunchedEffect(Unit) {
                     if (sketchfabResults.isEmpty() && !sketchfabLoading) {
                         onSketchfabLoadingChange(true)
-                        sketchfabError = null
+                        onSketchfabErrorChange(null)
                         SketchfabRepository.searchModels(modelSearch).fold(
                             onSuccess = { onSketchfabResultsChange(it )},
                             onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
                         )
-                        sketchfabLoading = false
+                        onSketchfabLoadingChange(false)
                     }
                 }
                 Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3782,12 +3780,12 @@ private fun BoxScope.SharedDockPopupsOverlay(
                             onClick = {
                                 scope.launch {
                                     onSketchfabLoadingChange(true)
-                                    sketchfabError = null
+                                    onSketchfabErrorChange(null)
                                     SketchfabRepository.searchModels(modelSearch).fold(
                                         onSuccess = { onSketchfabResultsChange(it )},
                                         onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
                                     )
-                                    sketchfabLoading = false
+                                    onSketchfabLoadingChange(false)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
@@ -3799,12 +3797,12 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                 onModelSearchChange(topic)
                                 scope.launch {
                                     onSketchfabLoadingChange(true)
-                                    sketchfabError = null
+                                    onSketchfabErrorChange(null)
                                     SketchfabRepository.searchModels(topic).fold(
                                         onSuccess = { onSketchfabResultsChange(it )},
                                         onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
                                     )
-                                    sketchfabLoading = false
+                                    onSketchfabLoadingChange(false)
                                 }
                             }
                         }
@@ -3840,7 +3838,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                                 )
                                             )
                                         }
-                                        activePopup = ActivePopup.NONE
+                                        onActivePopupChange(ActivePopup.NONE)
                                     }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -3908,7 +3906,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
                     IconBtnChip(selected = showPlotter, onClick = { onShowPlotterChange(!showPlotter); onActivePopupChange(ActivePopup.NONE )}) { FunctionGraphIcon(if (showPlotter) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                     IconBtnChip(selected = currentPage.background == BoardBackground.GRAPH_PAPER, onClick = {
                         mutatePage { cur -> cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER) }
-                        activePopup = ActivePopup.NONE
+                        onActivePopupChange(ActivePopup.NONE)
                     }) { GridPaperIcon(if (currentPage.background == BoardBackground.GRAPH_PAPER) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
                 }
             }
@@ -3936,7 +3934,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                         BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
                                 )
                             }
-                            activePopup = ActivePopup.NONE
+                            onActivePopupChange(ActivePopup.NONE)
                         }) { MindMapIcon(MsColors.SelectBlue, 18.dp) }
                         IconBtnChip(onClick = {
                             mutatePage { cur ->
@@ -3952,7 +3950,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                     )
                                 )
                             }
-                            activePopup = ActivePopup.NONE
+                            onActivePopupChange(ActivePopup.NONE)
                         }) { FormulaIcon(MsColors.AiPurpleStart, 18.dp) }
                     }
                     OutlinedTextField(
@@ -3983,8 +3981,8 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                     mutatePage { cur ->
                                         cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), txt, Offset(340f, 220f), activeColor))
                                     }
-                                    noteInput = ""
-                                    activePopup = ActivePopup.NONE
+                                    onNoteInputChange("")
+                                    onActivePopupChange(ActivePopup.NONE)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
@@ -4000,8 +3998,8 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                             )
                                         )
                                     }
-                                    noteInput = ""
-                                    activePopup = ActivePopup.NONE
+                                    onNoteInputChange("")
+                                    onActivePopupChange(ActivePopup.NONE)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = stickyBgColor)
