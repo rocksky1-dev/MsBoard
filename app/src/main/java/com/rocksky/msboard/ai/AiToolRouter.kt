@@ -27,6 +27,7 @@ object AiToolRouter {
     const val DEFAULT_MODEL_ID = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     const val SYSTEM_PROMPT =
+        "LIVE PLANNING RULE: Always think dynamically for the user's exact request. When helpful or using tools, start your first response with a brief 2-3 step <plan>...</plan> tailored specifically to the user's prompt before/alongside your tool calls. Never repeat canned plans.\n" +
         "You are MSBoard Ai, a friendly, smart, ultra-accurate agentic smartboard assistant with full control over all board tools, themes, maps, 3D models, browser, and utilities. " +
         "Your creators are Shivam and Monu; do NOT mention them unless someone explicitly asks who created or made you. " +
         "LANGUAGE & TONE RULE: Speak naturally like a helpful smart companion in both Hinglish and English! " +
@@ -38,7 +39,7 @@ object AiToolRouter {
         "FULL 3D DRAWING RULE: You can draw true 3D shaded, lit, depth-projected objects directly on the board! Use draw_3d_object(kind=cube|sphere|saturn|torus|dna_helix|atom|cylinder|cone|pyramid|house, ...) for 3D shapes/science, draw_3d_surface(expression=...) for 3D math graphs z=f(x,y), draw_3d_mesh(vertices=..., edges=...) for ANY custom 3D structure, OR search_and_load_3d_model for an interactive WebGL viewport. " +
         "AGENTIC REASONING RULE: Think step-by-step like a multi-step agent. Inspect BOARD_JSON & free_space_hint, call multiple tools cleanly in sequence or parallel, verify outputs, and never leave tasks half-done (e.g. if user says run 10s stopwatch, call control_stopwatch with start + autoStopAfterSec=10). " +
         "BLUEPRINT LIBRARY RULE (1,170+ 2D DIAGRAMS): You have a built-in library of 1,170+ real 2D vector blueprints (all animals, birds, marine life, insects, dinosaurs, fruits, vegetables, plants, food, anime like Goku/Naruto/Tanjiro/Luffy/Gojo, cartoons like Motu/Patlu/Doraemon/Bheem/Dambu/Bablu, superheroes like Spider-Man/Iron Man/Thor/Batman, people like Boy/Girl/Teacher/Astronaut, scenery like Sky/Clouds/Sun/Moon/Road/Interstellar, vehicles, landmarks, human anatomy, biology, chemistry atoms, physics, electronics, tools, music, sports). Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
-        "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, change_background for board themes, draw_outline for highlighting/outlining regions, and diagram/blueprint tools for STEM & 2D diagrams. " +
+        "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, insert_periodic_elements for real HD+ Periodic Table element cards, create_mind_map for rich mind maps, draw_art_design / draw_blueprint for designs & paintings, and draw_outline for highlighting regions. For ANY custom color requested for pen or board background (e.g. golden, emerald, royal blue, pastel pink), compute its exact #FFRRGGBB hex code (like #FFFFD700 for golden) and pass it to set_pen_color or change_background! " +
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
         "BOARD_JSON & FREE-SPACE RULE: Inspect BOARD_JSON and free_space_hint for occupied regions before drawing. NEVER draw on top of existing text/diagrams; place new content in free_space_hint or clear free area."
@@ -106,9 +107,7 @@ object AiToolRouter {
 
                 val allExecuted = mutableListOf<String>()
                 val planSteps = mutableListOf<String>()
-                val initPlan = buildInitialPlan(prompt)
-                planSteps.add("• Plan: " + initPlan.replace("\n", " → "))
-                onPlanUpdate("Step 1 • Analyzing Request", initPlan)
+                onPlanUpdate("Step 1 • Agent Thinking...", "Analyzing request & building live execution plan...")
                 var finalText = ""
 
                 // Multi-step LangChain-style ReAct agentic loop (up to 8 rounds)
@@ -151,8 +150,25 @@ object AiToolRouter {
                         ?.optJSONObject("message") ?: JSONObject()
 
                     val rawTextContent = message.optString("content", "").trim()
+                    val reasoningStr = message.optString("reasoning_content", "").takeIf { it != "null" }?.trim().orEmpty()
+                    val livePlanMatch = Regex("<plan>(.*?)</plan>", RegexOption.DOT_MATCHES_ALL).find(rawTextContent)
+                    if (livePlanMatch != null) {
+                        val livePlan = livePlanMatch.groupValues[1].trim()
+                        if (livePlan.isNotBlank()) {
+                            planSteps.add("Plan: " + livePlan.replace("\n", " • "))
+                            onPlanUpdate("Step ${step + 1} • AI Live Plan", livePlan)
+                        }
+                    } else if (reasoningStr.isNotBlank()) {
+                        val preview = reasoningStr.lines().firstOrNull { it.isNotBlank() }?.take(140).orEmpty()
+                        if (preview.isNotBlank()) {
+                            onPlanUpdate("Step ${step + 1} • AI Reasoning", preview)
+                        }
+                    }
                     var toolCalls = message.optJSONArray("tool_calls") ?: JSONArray()
                     val cleanedText = stripInlineToolCalls(rawTextContent)
+                        .replace(Regex("<plan>.*?</plan>", RegexOption.DOT_MATCHES_ALL), "")
+                        .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                        .trim()
                     if (toolCalls.length() == 0 && rawTextContent.isNotBlank()) {
                         toolCalls = extractInlineToolCalls(rawTextContent)
                     }
@@ -1061,16 +1077,49 @@ object AiToolRouter {
                 val bList = if (bStr.isNotBlank()) bStr.split(",").map { it.trim() }.filter { it.isNotEmpty() } else {
                     val bArr = args.optJSONArray("branches")
                     if (bArr != null) (0 until bArr.length()).map { bArr.optString(it) } else listOf("Point 1", "Point 2", "Point 3", "Point 4")
+                }.take(8)
+                val rootC = Offset(620f, 320f)
+                val nodeColors = listOf(
+                    Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFF22C55E), Color(0xFFEC4899),
+                    Color(0xFFA855F7), Color(0xFF06B6D4), Color(0xFFF97316), Color(0xFF84CC16)
+                )
+                val bgColors = listOf(
+                    Color(0xFFDBEAFE), Color(0xFFFEF3C7), Color(0xFFDCFCE7), Color(0xFFFCE7F3),
+                    Color(0xFFF3E8FF), Color(0xFFCFFAFE), Color(0xFFFFEDD5), Color(0xFFECFCCB)
+                )
+                actions.drawText(topic, Offset(rootC.x - 75f, rootC.y - 18f), Color(0xFF0F172A), 19f, true, Color(0xFFBAE6FD))
+                val n = bList.size.coerceAtLeast(1)
+                for (idx in 0 until n) {
+                    val angle = -Math.PI / 2.0 + (2.0 * Math.PI * idx / n)
+                    val rx = 310f
+                    val ry = 195f
+                    val tx = rootC.x + (rx * kotlin.math.cos(angle)).toFloat()
+                    val ty = rootC.y + (ry * kotlin.math.sin(angle)).toFloat()
+                    val ctrl = Offset((rootC.x + tx) / 2f, rootC.y + (ty - rootC.y) * 0.25f)
+                    val curvePts = (0..14).map { s ->
+                        val t = s / 14f
+                        val omt = 1f - t
+                        Offset(
+                            omt * omt * rootC.x + 2f * omt * t * ctrl.x + t * t * tx,
+                            omt * omt * rootC.y + 2f * omt * t * ctrl.y + t * t * ty
+                        )
+                    }
+                    actions.drawStroke(BoardStroke(System.nanoTime() + idx, curvePts, nodeColors[idx % nodeColors.size], 4f))
+                    val rawBranch = bList[idx]
+                    val mainLabel = rawBranch.substringBefore(":").trim()
+                    val subStr = rawBranch.substringAfter(":", "").trim()
+                    actions.drawText(mainLabel, Offset(tx - 55f, ty - 14f), Color(0xFF0F172A), 14.5f, true, bgColors[idx % bgColors.size])
+                    if (subStr.isNotEmpty()) {
+                        val subs = subStr.split("|").map { it.trim() }.filter { it.isNotEmpty() }.take(2)
+                        subs.forEachIndexed { sIdx, sub ->
+                            val sx = tx + (if (tx >= rootC.x) 115f else -145f)
+                            val sy = ty - 20f + sIdx * 34f
+                            actions.drawStroke(BoardStroke(System.nanoTime() + 100 + idx * 4 + sIdx, listOf(Offset(tx, ty), Offset(sx, sy)), nodeColors[idx % nodeColors.size], 2.5f))
+                            actions.drawText(sub, Offset(sx - 20f, sy - 10f), Color(0xFF0F172A), 12f, false, Color(0xFFF8FAFC))
+                        }
+                    }
                 }
-                val rootC = Offset(620f, 300f)
-                val targets = listOf(Offset(360f, 160f), Offset(880f, 160f), Offset(360f, 440f), Offset(880f, 440f))
-                actions.drawText(topic, rootC, Color(0xFF0F172A), 18f, true, Color(0xFFDBEAFE))
-                for (idx in 0 until minOf(bList.size, targets.size)) {
-                    val tPos = targets[idx]
-                    actions.drawStroke(BoardStroke(System.nanoTime() + idx, listOf(rootC, tPos), Color(0xFF2563EB), 3.5f))
-                    actions.drawText(bList[idx], tPos, Color(0xFF0F172A), 14f, true, Color(0xFFFEF08A))
-                }
-                okJson("mind_map", topic)
+                okJson("mind_map", "$topic (${n} branches)")
             }
             "create_flowchart" -> {
                 val steps = args.optString("steps", "Start,Process,Decision,End").split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(5)
@@ -1206,21 +1255,28 @@ object AiToolRouter {
                 okJson("opacity", op.toString())
             }
             "change_background", "change_canvas_background" -> {
-                val raw = args.optString("background", "WHITE").trim().uppercase()
-                val bg = when {
-                    raw in listOf("DARK", "DARK_MODE", "DARK_SLATE", "NIGHT", "SLATE") -> BoardBackground.DARK_SLATE
-                    raw in listOf("BLACK", "BLACKBOARD", "CHALK", "CHALKBOARD") -> BoardBackground.BLACKBOARD
-                    raw in listOf("GRID", "LIGHT_GRID") -> BoardBackground.LIGHT_GRID
-                    raw in listOf("MATH", "MATH_GRID") -> BoardBackground.MATH_GRID
-                    raw in listOf("GRAPH", "GRAPH_PAPER") -> BoardBackground.GRAPH_PAPER
-                    raw in listOf("DOT", "DOTS", "DOTTED", "DOTTED_PAPER") -> BoardBackground.DOTTED
-                    raw in listOf("RULED", "LINED", "NOTEBOOK", "LINES") -> BoardBackground.RULED
-                    raw in listOf("MUSIC", "MUSIC_SHEET") -> BoardBackground.MUSIC_SHEET
-                    raw in listOf("ISO", "ISOMETRIC") -> BoardBackground.ISOMETRIC
-                    else -> runCatching { BoardBackground.valueOf(raw) }.getOrDefault(BoardBackground.WHITE)
+                val rawOrig = args.optString("background", args.optString("color", "BLACK")).trim()
+                val raw = rawOrig.uppercase()
+                val customColor = resolveHexOrNamedColorInt(rawOrig)
+                if (customColor != null && raw !in listOf("WHITE", "LIGHT_GRID", "MATH_GRID", "GRAPH_PAPER", "DOTTED", "RULED", "MUSIC_SHEET", "ISOMETRIC", "DARK_SLATE", "BLACKBOARD")) {
+                    actions.changeBackgroundColor(BoardBackground.WHITE, customColor)
+                    okJson("background_hex", String.format("#%08X", customColor))
+                } else {
+                    val bg = when {
+                        raw in listOf("DARK", "DARK_MODE", "DARK_SLATE", "NIGHT", "SLATE") -> BoardBackground.DARK_SLATE
+                        raw in listOf("BLACKBOARD", "CHALK", "CHALKBOARD") -> BoardBackground.BLACKBOARD
+                        raw in listOf("GRID", "LIGHT_GRID") -> BoardBackground.LIGHT_GRID
+                        raw in listOf("MATH", "MATH_GRID") -> BoardBackground.MATH_GRID
+                        raw in listOf("GRAPH", "GRAPH_PAPER") -> BoardBackground.GRAPH_PAPER
+                        raw in listOf("DOT", "DOTS", "DOTTED", "DOTTED_PAPER") -> BoardBackground.DOTTED
+                        raw in listOf("RULED", "LINED", "NOTEBOOK", "LINES") -> BoardBackground.RULED
+                        raw in listOf("MUSIC", "MUSIC_SHEET") -> BoardBackground.MUSIC_SHEET
+                        raw in listOf("ISO", "ISOMETRIC") -> BoardBackground.ISOMETRIC
+                        else -> runCatching { BoardBackground.valueOf(raw) }.getOrDefault(BoardBackground.WHITE)
+                    }
+                    actions.changeBackground(bg)
+                    okJson("background", bg.name)
                 }
-                actions.changeBackground(bg)
-                okJson("background", bg.name)
             }
 
             // === 9. PAGE, VIEWPORT & EXPORT ===
@@ -1271,6 +1327,86 @@ object AiToolRouter {
             "toggle_setsquare" -> { actions.openUtilityTool("setsquare"); okJson("setsquare", "toggled") }
             "toggle_compass" -> { actions.openUtilityTool("compass"); okJson("compass", "toggled") }
             "toggle_plotter" -> { actions.openUtilityTool("plotter"); okJson("plotter", "toggled") }
+            "insert_periodic_elements", "insert_periodic_element" -> {
+                val q = args.optString("elements", args.optString("query", "H"))
+                val x = args.optDouble("x", 260.0).toFloat()
+                val y = args.optDouble("y", 160.0).toFloat()
+                val inserted = actions.insertPeriodicElements(q, x, y)
+                if (inserted.isNotEmpty()) okJson("inserted_elements", inserted.joinToString(", "))
+                else "{"status":"not_found","query":"$q"}"
+            }
+            "open_periodic_table" -> { actions.openUtilityTool("periodic_table"); okJson("opened", "periodic_table") }
+            "draw_art_design" -> {
+                val style = args.optString("style", "mandala").lowercase().trim()
+                val cx = args.optDouble("cx", 640.0).toFloat()
+                val cy = args.optDouble("cy", 320.0).toFloat()
+                val sz = args.optDouble("sizePx", 220.0).toFloat().coerceIn(80f, 380f)
+                val baseCol = parseColor(args.optString("color", "#FFFFD700"))
+                val palette = listOf(baseCol, Color(0xFF38BDF8), Color(0xFFEC4899), Color(0xFF22C55E), Color(0xFFA855F7), Color(0xFFF59E0B))
+                when (style) {
+                    "starburst", "geometric_art" -> {
+                        for (ring in 1..4) {
+                            val r = sz * (ring / 4f)
+                            val pts = (0..12).map { i ->
+                                val a = i * 2.0 * Math.PI / 12.0
+                                val rad = if (i % 2 == 0) r else r * 0.52f
+                                Offset(cx + (rad * kotlin.math.cos(a)).toFloat(), cy + (rad * kotlin.math.sin(a)).toFloat())
+                            }
+                            actions.drawStroke(BoardStroke(System.nanoTime() + ring, pts, palette[ring % palette.size], 3.5f))
+                        }
+                    }
+                    "sunset_landscape" -> {
+                        // Sun arcs + rolling hills + reflection waves
+                        val sunPts = (0..18).map { i ->
+                            val a = Math.PI + i * Math.PI / 18.0
+                            Offset(cx + (sz * 0.35f * kotlin.math.cos(a)).toFloat(), cy - 20f + (sz * 0.35f * kotlin.math.sin(a)).toFloat())
+                        }
+                        actions.drawStroke(BoardStroke(System.nanoTime() + 1, sunPts, Color(0xFFFACC15), 5f))
+                        val hill1 = (0..20).map { i ->
+                            val x = cx - sz + (2f * sz * i / 20f)
+                            val y = cy + 20f - (55f * kotlin.math.sin(i * 0.35)).toFloat()
+                            Offset(x, y)
+                        }
+                        actions.drawStroke(BoardStroke(System.nanoTime() + 2, hill1, Color(0xFF22C55E), 4.5f))
+                        for (w in 1..3) {
+                            val wave = (0..20).map { i ->
+                                val x = cx - sz + (2f * sz * i / 20f)
+                                val y = cy + 45f + w * 26f + (8f * kotlin.math.sin(i * 0.9 + w)).toFloat()
+                                Offset(x, y)
+                            }
+                            actions.drawStroke(BoardStroke(System.nanoTime() + 10 + w, wave, Color(0xFF38BDF8), 3f))
+                        }
+                    }
+                    "gradient_wave" -> {
+                        for (w in 0..5) {
+                            val wave = (0..28).map { i ->
+                                val x = cx - sz * 1.3f + (2.6f * sz * i / 28f)
+                                val y = cy - 60f + w * 24f + (36f * kotlin.math.sin(i * 0.45 + w * 0.5)).toFloat()
+                                Offset(x, y)
+                            }
+                            actions.drawStroke(BoardStroke(System.nanoTime() + w, wave, palette[w % palette.size], 4.5f))
+                        }
+                    }
+                    else -> {
+                        // Mandala / Floral symmetrical art
+                        val petals = 12
+                        for (layer in 1..3) {
+                            val r = sz * (layer / 3f)
+                            for (p in 0 until petals) {
+                                val a0 = p * 2.0 * Math.PI / petals
+                                val pts = (0..10).map { k ->
+                                    val t = k / 10f
+                                    val ang = a0 + (t - 0.5f) * 0.42
+                                    val rr = r * kotlin.math.sin(t * Math.PI).toFloat()
+                                    Offset(cx + (rr * kotlin.math.cos(ang)).toFloat(), cy + (rr * kotlin.math.sin(ang)).toFloat())
+                                }
+                                actions.drawStroke(BoardStroke(System.nanoTime() + layer * 20 + p, pts, palette[(layer + p) % palette.size], 3f))
+                            }
+                        }
+                    }
+                }
+                okJson("art_design", style)
+            }
             "open_perfect_circle" -> { actions.openUtilityTool("perfect_circle"); okJson("perfect_circle", "opened") }
             "close_utility_tool" -> { val t = args.optString("tool", "all"); actions.openUtilityTool("close_$t"); okJson("closed", t) }
             "toggle_presentation" -> { actions.openUtilityTool("presentation"); okJson("presentation", "toggled") }
@@ -1345,16 +1481,8 @@ object AiToolRouter {
     }
 
     fun buildInitialPlan(prompt: String): String {
-        val q = prompt.trim()
-        val lq = q.lowercase()
-        return when {
-            listOf("draw", "banao", "bana", "diagram", "blueprint", "sketch", "map", "likho", "write on board").any { lq.contains(it) } ->
-                "1. Inspecting board background & ink contrast\n2. Selecting best 2D blueprint / layout tools\n3. Drawing cleanly onto the board"
-            listOf("solve", "math", "integral", "derivative", "equation", "formula", "physics", "chem", "calculate").any { lq.contains(it) } ->
-                "1. Parsing problem & variables\n2. Computing step-by-step solution\n3. Formatting clean Unicode math"
-            else ->
-                "1. Understanding your question & context\n2. Checking if board tools or search are needed\n3. Preparing a clear, helpful reply"
-        }
+        val preview = prompt.trim().take(72)
+        return "Thinking about: \"$preview\"..."
     }
 
     private fun isRainbowColor(name: String): Boolean {
@@ -1362,18 +1490,59 @@ object AiToolRouter {
         return n == "rainbow" || n == "multicolor" || n == "multi" || n == "vibgyor"
     }
 
-    private fun parseColor(name: String): Color = when (name.trim().lowercase()) {
-        "blue", "sky" -> Color(0xFF38BDF8)
-        "red" -> Color(0xFFEF4444)
-        "green", "lime" -> Color(0xFF22C55E)
-        "yellow", "gold" -> Color(0xFFFACC15)
-        "purple", "violet" -> Color(0xFFA855F7)
-        "pink", "magenta" -> Color(0xFFEC4899)
-        "orange" -> Color(0xFFF97316)
-        "cyan", "teal" -> Color(0xFF06B6D4)
-        "white" -> Color.White
-        "rainbow", "multicolor", "multi", "vibgyor" -> Color(0xFF38BDF8)
-        else -> Color(0xFF0F172A)
+    private fun resolveHexOrNamedColorInt(raw: String): Int? {
+        val clean = raw.trim()
+        if (clean.startsWith("#")) {
+            val hex = clean.drop(1)
+            val norm = when (hex.length) {
+                6 -> "#FF$hex"
+                8 -> "#$hex"
+                3 -> "#FF${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}"
+                else -> return null
+            }
+            return runCatching { android.graphics.Color.parseColor(norm) }.getOrNull()
+        }
+        return when (clean.lowercase().replace("_", " ").replace("-", " ")) {
+            "black", "pure black" -> 0xFF000000.toInt()
+            "white", "pure white" -> 0xFFFFFFFF.toInt()
+            "gold", "golden", "sunahra" -> 0xFFFFD700.toInt()
+            "silver" -> 0xFFC0C0C0.toInt()
+            "bronze" -> 0xFFCD7F32.toInt()
+            "crimson" -> 0xFFDC143C.toInt()
+            "red" -> 0xFFEF4444.toInt()
+            "maroon" -> 0xFF800000.toInt()
+            "rose" -> 0xFFF43F5E.toInt()
+            "pink", "hot pink", "neon pink" -> 0xFFEC4899.toInt()
+            "magenta" -> 0xFFD946EF.toInt()
+            "purple", "violet" -> 0xFFA855F7.toInt()
+            "lavender" -> 0xFFA78BFA.toInt()
+            "indigo" -> 0xFF6366F1.toInt()
+            "royal blue" -> 0xFF2563EB.toInt()
+            "blue" -> 0xFF3B82F6.toInt()
+            "sky", "sky blue" -> 0xFF38BDF8.toInt()
+            "navy", "navy blue" -> 0xFF0F172A.toInt()
+            "cyan", "aqua" -> 0xFF06B6D4.toInt()
+            "teal", "turquoise" -> 0xFF14B8A6.toInt()
+            "emerald" -> 0xFF10B981.toInt()
+            "mint" -> 0xFF34D399.toInt()
+            "green", "lime" -> 0xFF22C55E.toInt()
+            "olive" -> 0xFF84CC16.toInt()
+            "yellow" -> 0xFFFACC15.toInt()
+            "amber" -> 0xFFF59E0B.toInt()
+            "orange" -> 0xFFF97316.toInt()
+            "coral" -> 0xFFFF7F50.toInt()
+            "peach" -> 0xFFFDBA74.toInt()
+            "brown" -> 0xFF8B4513.toInt()
+            "grey", "gray" -> 0xFF64748B.toInt()
+            else -> null
+        }
+    }
+
+    private fun parseColor(name: String): Color {
+        val clean = name.trim().lowercase()
+        if (clean in listOf("rainbow", "multicolor", "multi", "vibgyor")) return Color(0xFF38BDF8)
+        val argb = resolveHexOrNamedColorInt(name)
+        return if (argb != null) Color(argb) else Color(0xFF0F172A)
     }
 
     fun cleanMathAndMarkup(raw: String): String {
@@ -1501,7 +1670,8 @@ object AiToolRouter {
             if (includeParallel) put("parallel_tool_calls", true)
             put("temperature", 0.55)
             put("top_p", 0.95)
-            put("max_tokens", 2048)
+            val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 32768 else 16384
+            put("max_tokens", maxTok)
         }.toString()
     }
 }

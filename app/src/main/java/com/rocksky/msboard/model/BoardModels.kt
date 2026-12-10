@@ -218,7 +218,7 @@ data class BoardPage(
     val id: Int,
     val title: String = "Page $id",
     val background: BoardBackground = BoardBackground.DARK_SLATE,
-    val customBackgroundColor: Int? = null,
+    val customBackgroundColor: Int? = 0xFF000000.toInt(),
     val backgroundBitmap: Bitmap? = null,
     val strokes: List<BoardStroke> = emptyList(),
     val textItems: List<BoardTextItem> = emptyList(),

@@ -281,39 +281,9 @@ private const val MSGAME_IMMERSIVE_JS = """
 (function() {
   try {
     document.title = 'MsGame';
-    var styleId = 'msgame-clean-style';
-    if (!document.getElementById(styleId)) {
-      var st = document.createElement('style');
-      st.id = styleId;
-      st.innerHTML = 'header, footer { display: none !important; } body, html { margin: 0 !important; padding: 0 !important; background: #0B1120; }';
-      document.head.appendChild(st);
-    }
-    function fitGameFrame() {
-      var playBtns = document.querySelectorAll('button[data-testid="play-button"], button[id*="onetrust-accept"], button[id*="accept"]');
-      for (var i = 0; i < playBtns.length; i++) {
-        try { if (playBtns[i].offsetParent !== null) playBtns[i].click(); } catch(e) {}
-      }
-      var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="games.poki"]');
-      if (ifr && ifr.src && ifr.src.indexOf('http') === 0) {
-        ifr.style.position = 'fixed';
-        ifr.style.top = '0';
-        ifr.style.left = '0';
-        ifr.style.width = '100vw';
-        ifr.style.height = '100vh';
-        ifr.style.border = 'none';
-        ifr.style.zIndex = '2147483647';
-        ifr.style.display = 'block';
-        ifr.style.visibility = 'visible';
-        ifr.style.opacity = '1';
-      }
-    }
-    fitGameFrame();
-    if (!window.__msGameLoop) {
-      var tries = 0;
-      window.__msGameLoop = setInterval(function() {
-        fitGameFrame();
-        if (++tries > 20) { clearInterval(window.__msGameLoop); window.__msGameLoop = null; }
-      }, 650);
+    var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"]');
+    if (ifr && ifr.scrollIntoView) {
+      ifr.scrollIntoView({ behavior: 'instant', block: 'center' });
     }
   } catch (e) {}
 })();
@@ -369,6 +339,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
     val screenHPx = with(density) { screenHDp.dp.toPx() }
 
     var isFitScreen by remember { mutableStateOf(false) }
+    var viewMode by remember { mutableStateOf("Horizontal") }
     var customWDp by remember { mutableFloatStateOf(if (playingGame != null) 720f else 580f) }
     var customHDp by remember { mutableFloatStateOf(if (playingGame != null) 470f else 450f) }
 
@@ -464,6 +435,46 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                // 2-Mode Orientation Selector: Horizontal | Vertical
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.88f))
+                        .border(1.dp, Color(0xFFBFDBFE), RoundedCornerShape(9.dp))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Horizontal", "Vertical").forEach { mode ->
+                        val active = viewMode == mode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (active) Color(0xFF2563EB) else Color.Transparent)
+                                .clickable {
+                                    SoundEffects.playClick()
+                                    viewMode = mode
+                                    isFitScreen = false
+                                    if (mode == "Horizontal") {
+                                        customWDp = (screenWDp * 0.78f).coerceIn(580f, (screenWDp - 24f).coerceAtLeast(580f))
+                                        customHDp = (screenHDp - 100f).coerceIn(380f, 520f)
+                                    } else {
+                                        customWDp = 390f.coerceAtMost((screenWDp - 24f).coerceAtLeast(360f))
+                                        customHDp = (screenHDp - 86f).coerceIn(420f, 640f)
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = mode,
+                                color = if (active) Color.White else Color(0xFF1E3A8A),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 // Size − / + / Screen Fit controls
                 Text(
                     text = "−",
@@ -641,14 +652,14 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0B1120))
+                    .background(Color.White)
                     .border(1.dp, Color(0xFF7DD3FC))
             ) {
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
                             setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            setBackgroundColor(android.graphics.Color.WHITE)
                             isFocusable = true
                             isFocusableInTouchMode = true
                             requestFocus()

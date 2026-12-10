@@ -100,6 +100,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.provider.OpenableColumns
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.rocksky.msboard.utils.BoardExporter
 import com.rocksky.msboard.utils.PptxImporter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -169,7 +172,6 @@ import com.rocksky.msboard.ui.components.HamburgerMenuPopup
 import com.rocksky.msboard.ui.components.SettingsPopup
 import com.rocksky.msboard.audio.SoundEffects
 import com.rocksky.msboard.ui.tools.CalculatorToolWindow
-import com.rocksky.msboard.ui.tools.CubeSolverToolWindow
 import com.rocksky.msboard.ui.tools.CaptureScreenToolWindow
 import com.rocksky.msboard.ui.tools.DiceRollerToolWindow
 import com.rocksky.msboard.ui.tools.GamesHubToolWindow
@@ -182,6 +184,8 @@ import com.rocksky.msboard.ui.tools.MapsToolWindow
 import com.rocksky.msboard.ui.tools.MoreToolId
 import com.rocksky.msboard.ui.tools.PerfectCircleBoardOverlay
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
+import com.rocksky.msboard.ui.tools.PeriodicTableHelper
+import com.rocksky.msboard.ui.tools.PeriodicTableOverlay
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
 import com.rocksky.msboard.ui.tools.StopwatchToolWindow
@@ -368,6 +372,7 @@ fun MsBoardScreen() {
     var shapeDashed by remember { mutableStateOf(false) }
     var shapeSearchQuery by remember { mutableStateOf("") }
     var selectedStrokeId by remember { mutableStateOf<Long?>(null) }
+    var selectedStrokeIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var clipboardStroke by remember { mutableStateOf<BoardStroke?>(null) }
 
     var activePopup by remember { mutableStateOf(ActivePopup.NONE) }
@@ -393,7 +398,7 @@ fun MsBoardScreen() {
     var showDiceWin by remember { mutableStateOf(false) }
     var showCaptureWin by remember { mutableStateOf(false) }
     var showPerfectCircle by remember { mutableStateOf(false) }
-    var showCubeSolver by remember { mutableStateOf(false) }
+    var showPeriodicTable by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
@@ -557,7 +562,7 @@ fun MsBoardScreen() {
             }
         )
     }
-    var classroomUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url")) }
+    var classroomUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { ClassroomRepository.DEFAULT_FIREBASE_URL }) }
     var syncStatusMsg by remember { mutableStateOf<String?>(null) }
 
     // AI Agent conversation
@@ -617,7 +622,10 @@ fun MsBoardScreen() {
                     val count = renderer.pageCount.coerceAtMost(20)
                     for (i in 0 until count) {
                         val p = renderer.openPage(i)
-                        val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                        val pw = p.width.coerceAtLeast(1)
+                        val ph = p.height.coerceAtLeast(1)
+                        val sc = minOf(1920f / pw, 1440f / ph)
+                        val bmp = Bitmap.createBitmap((pw * sc).toInt().coerceAtLeast(1), (ph * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         p.close()
@@ -626,6 +634,8 @@ fun MsBoardScreen() {
                     }
                     renderer.close()
                     if (count > 0) currentPageIdx = pages.size - count
+                        canvasZoom = 1f
+                        canvasPan = Offset.Zero
                 }
             }
             activePopup = ActivePopup.NONE
@@ -653,7 +663,7 @@ fun MsBoardScreen() {
                     val imported = withContext(Dispatchers.IO) {
                         runCatching {
                             PptxImporter.importPptxFromUri(context, uri, 1) { cur, total ->
-                                transferProgress = TransferProgressState(false, cur, total, "Importing $fileName")
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($fileName)") }
                             }
                         }.getOrDefault(emptyList())
                     }
@@ -663,6 +673,8 @@ fun MsBoardScreen() {
                         pages.addAll(imported)
                         currentPageIdx = 0
                         menuStatusMsg = "Opened ${imported.size} slides from PPTX."
+                        canvasZoom = 1f
+                        canvasPan = Offset.Zero
                         activePopup = ActivePopup.NONE
                         showOpenProjectDialog = false
                     } else {
@@ -810,7 +822,10 @@ fun MsBoardScreen() {
                                     for (i in 0 until count) {
                                         transferProgress = TransferProgressState(false, i + 1, count, "Importing $origName")
                                         val p = renderer.openPage(i)
-                                        val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                                        val pw = p.width.coerceAtLeast(1)
+                                        val ph = p.height.coerceAtLeast(1)
+                                        val sc = minOf(1920f / pw, 1440f / ph)
+                                        val bmp = Bitmap.createBitmap((pw * sc).toInt().coerceAtLeast(1), (ph * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                                         bmp.eraseColor(android.graphics.Color.WHITE)
                                         p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                                         p.close()
@@ -825,6 +840,8 @@ fun MsBoardScreen() {
                         if (importedPages.isNotEmpty()) {
                             pages.addAll(importedPages)
                             currentPageIdx = pages.size - importedPages.size
+                        canvasZoom = 1f
+                        canvasPan = Offset.Zero
                             activePopup = ActivePopup.NONE
                         } else {
                             menuStatusMsg = "PDF import failed."
@@ -838,7 +855,7 @@ fun MsBoardScreen() {
                         val imported = withContext(Dispatchers.IO) {
                             runCatching {
                                 PptxImporter.importPptxFromUri(context, uri, startId) { cur, total ->
-                                    transferProgress = TransferProgressState(false, cur, total, "Importing $origName")
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post { transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($origName)") }
                                 }
                             }.getOrDefault(emptyList())
                         }
@@ -846,6 +863,8 @@ fun MsBoardScreen() {
                         if (imported.isNotEmpty()) {
                             pages.addAll(imported)
                             currentPageIdx = pages.size - imported.size
+                        canvasZoom = 1f
+                        canvasPan = Offset.Zero
                             activePopup = ActivePopup.NONE
                         } else {
                             menuStatusMsg = "No slides found in PPTX."
@@ -957,6 +976,27 @@ fun MsBoardScreen() {
             override fun setPenOpacity(opacity: Float) { penOpacity = opacity }
             override fun changeBackground(bg: BoardBackground) {
                 mutatePage { it.copy(background = bg, customBackgroundColor = null, backgroundBitmap = null) }
+            }
+            override fun changeBackgroundColor(bg: BoardBackground, customColorArgb: Int?) {
+                mutatePage { it.copy(background = bg, customBackgroundColor = customColorArgb, backgroundBitmap = null) }
+            }
+            override fun insertPeriodicElements(query: String, startX: Float, startY: Float): List<String> {
+                val cropped = PeriodicTableHelper.cropElementsByQuery(context, query)
+                if (cropped.isEmpty()) return emptyList()
+                mutatePage { cur ->
+                    val newImgs = cropped.mapIndexed { idx, (_, bmp) ->
+                        val col = idx % 4
+                        val row = idx / 4
+                        BoardImageItem(
+                            id = System.nanoTime() + idx,
+                            bitmap = bmp,
+                            position = Offset(startX + col * 195f, startY + row * 210f),
+                            sizeDp = 155f
+                        )
+                    }
+                    cur.copy(images = cur.images + newImgs)
+                }
+                return cropped.map { it.first }
             }
             override fun createPage(title: String): Int {
                 val newId = pages.size + 1
@@ -1159,6 +1199,8 @@ fun MsBoardScreen() {
                     "games" -> showGamesWin = true
                     "dice" -> showDiceWin = true
                     "perfect_circle" -> showPerfectCircle = true
+                    "periodic_table" -> showPeriodicTable = true
+                    "close_periodic_table" -> showPeriodicTable = false
                     "capture" -> showCaptureWin = true
                     "ruler" -> showRuler = !showRuler
                     "protractor" -> showProtractor = !showProtractor
@@ -1347,7 +1389,53 @@ fun MsBoardScreen() {
             touchLockEnabled = touchLockEnabled,
             pressureSensitivityEnabled = pressureEnabled,
             selectedStrokeId = selectedStrokeId,
-            onSelectStroke = { selectedStrokeId = it },
+            selectedStrokeIds = selectedStrokeIds,
+            onSelectStroke = {
+                selectedStrokeId = it
+                if (it == null) selectedStrokeIds = emptySet() else if (it !in selectedStrokeIds) selectedStrokeIds = setOf(it)
+            },
+            onSelectStrokes = { ids ->
+                selectedStrokeIds = ids
+                selectedStrokeId = ids.firstOrNull()
+            },
+            onTransformSelectedStrokes = { ids, panDelta, scaleFactor, rotDeg ->
+                val cur = pages[currentPageIdx]
+                val targets = cur.strokes.filter { it.id in ids && !it.isLocked && it.points.isNotEmpty() }
+                if (targets.isNotEmpty()) {
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    for (s in targets) {
+                        for (pt in s.points) {
+                            if (pt.x < minX) minX = pt.x
+                            if (pt.y < minY) minY = pt.y
+                            if (pt.x > maxX) maxX = pt.x
+                            if (pt.y > maxY) maxY = pt.y
+                        }
+                    }
+                    val cx = (minX + maxX) / 2f
+                    val cy = (minY + maxY) / 2f
+                    val rad = rotDeg * (kotlin.math.PI.toFloat() / 180f)
+                    val cosA = kotlin.math.cos(rad)
+                    val sinA = kotlin.math.sin(rad)
+                    pages[currentPageIdx] = cur.copy(
+                        strokes = cur.strokes.map { s ->
+                            if (s.id in ids && !s.isLocked) {
+                                s.copy(
+                                    points = s.points.map { pt ->
+                                        val dx = (pt.x - cx) * scaleFactor
+                                        val dy = (pt.y - cy) * scaleFactor
+                                        val rx = dx * cosA - dy * sinA
+                                        val ry = dx * sinA + dy * cosA
+                                        Offset(cx + rx + panDelta.x, cy + ry + panDelta.y)
+                                    }
+                                )
+                            } else s
+                        }
+                    )
+                }
+            },
             onMoveStroke = { id, delta ->
                 val cur = pages[currentPageIdx]
                 pages[currentPageIdx] = cur.copy(
@@ -1747,6 +1835,31 @@ fun MsBoardScreen() {
                 onClose = { showCaptureWin = false }
             )
         }
+        if (showPeriodicTable) {
+            PeriodicTableOverlay(
+                onInsertElements = { bitmaps ->
+                    if (bitmaps.isNotEmpty()) {
+                        updateCurrentPage { cur ->
+                            val newImgs = bitmaps.mapIndexed { idx, bmp ->
+                                val col = idx % 4
+                                val row = idx / 4
+                                BoardImageItem(
+                                    id = System.nanoTime() + idx,
+                                    bitmap = bmp,
+                                    position = Offset(280f + col * 195f, 150f + row * 210f),
+                                    sizeDp = 155f
+                                )
+                            }
+                            cur.copy(images = cur.images + newImgs)
+                        }
+                        activeTool = DockTool.SELECT
+                    }
+                    showPeriodicTable = false
+                },
+                onClose = { showPeriodicTable = false }
+            )
+        }
+
         if (showPerfectCircle) {
             val curBg = pages[currentPageIdx].background
             val darkB = curBg == BoardBackground.DARK_SLATE || curBg == BoardBackground.BLACKBOARD
@@ -1754,9 +1867,6 @@ fun MsBoardScreen() {
                 isDarkBoard = darkB,
                 onExit = { showPerfectCircle = false }
             )
-        }
-        if (showCubeSolver) {
-            CubeSolverToolWindow(onClose = { showCubeSolver = false })
         }
         if (showPlotter) {
             FunctionPlotterWidget(
@@ -1878,7 +1988,7 @@ fun MsBoardScreen() {
                 currentCustomBgColor = currentPage.customBackgroundColor,
                 onNewBoardConfirmed = {
                     pages.clear()
-                    pages.add(BoardPage(id = 1, background = BoardBackground.DARK_SLATE))
+                    pages.add(BoardPage(id = 1, background = BoardBackground.DARK_SLATE, customBackgroundColor = 0xFF000000.toInt()))
                     activeColor = Color.White
                     currentPageIdx = 0
                     selectedStrokeId = null
@@ -2149,7 +2259,7 @@ fun MsBoardScreen() {
                             MoreToolId.RANDOM_PICKER -> showPicker = true
                             MoreToolId.CAPTURE_SCREEN -> showCaptureWin = true
                             MoreToolId.PERFECT_CIRCLE -> showPerfectCircle = true
-                            MoreToolId.CUBE_SOLVER -> showCubeSolver = true
+                            MoreToolId.PERIODIC_TABLE -> showPeriodicTable = true
                         }
                     },
                     onClose = { activePopup = ActivePopup.NONE }
@@ -2221,63 +2331,10 @@ fun MsBoardScreen() {
                 }
             }
 
-            // Center Cluster: [Undo | Redo] (detached beside Tools) + 9-Tool 3D Liquid Glass Pill + Glowing AI
+            // Center Cluster: Attached [Undo | Redo | 9 Tools] 3D Liquid Glass Pill + Glowing AI
             Row(horizontalArrangement = Arrangement.spacedBy((8f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
-                // Separate 3D Liquid Glass Undo / Redo Capsule on the left side of Tools
                 val canUndo = currentPage.undoHistory.isNotEmpty()
                 val canRedo = currentPage.redoHistory.isNotEmpty()
-                Row(
-                    modifier = Modifier
-                        .height(sqSize)
-                        .liquidGlass3D(cornerRadius = 15.dp, elevation = 14.dp)
-                        .padding(horizontal = (3f * uiScale).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((2f * uiScale).dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size((36f * uiScale).dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (canUndo) Color(0x22FFFFFF) else Color.Transparent)
-                            .clickable(enabled = canUndo) {
-                                val cur = pages[currentPageIdx]
-                                val prevSnap = cur.undoHistory.lastOrNull() ?: return@clickable
-                                pages[currentPageIdx] = cur.restoreSnapshot(prevSnap).copy(
-                                    undoHistory = cur.undoHistory.dropLast(1),
-                                    redoHistory = (cur.redoHistory + cur.toSnapshot()).takeLast(40)
-                                )
-                                selectedStrokeId = null
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        UndoIcon(if (canUndo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.55f), iconSz)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height((22f * uiScale).dp)
-                            .background(Color(0x4494A3B8))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size((36f * uiScale).dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (canRedo) Color(0x22FFFFFF) else Color.Transparent)
-                            .clickable(enabled = canRedo) {
-                                val cur = pages[currentPageIdx]
-                                val nextSnap = cur.redoHistory.lastOrNull() ?: return@clickable
-                                pages[currentPageIdx] = cur.restoreSnapshot(nextSnap).copy(
-                                    undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
-                                    redoHistory = cur.redoHistory.dropLast(1)
-                                )
-                                selectedStrokeId = null
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        RedoIcon(if (canRedo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.55f), iconSz)
-                    }
-                }
-
                 Row(
                     modifier = Modifier
                         .height(dockH)
@@ -2286,6 +2343,56 @@ fun MsBoardScreen() {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((1f * uiScale).dp)
                 ) {
+                    // Attached Undo & Redo inside the main Tools dock
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = canUndo) {
+                                val cur = pages[currentPageIdx]
+                                val prevSnap = cur.undoHistory.lastOrNull() ?: return@clickable
+                                pages[currentPageIdx] = cur.restoreSnapshot(prevSnap).copy(
+                                    undoHistory = cur.undoHistory.dropLast(1),
+                                    redoHistory = (cur.redoHistory + cur.toSnapshot()).takeLast(40)
+                                )
+                                selectedStrokeId = null
+                            }
+                            .padding(horizontal = (6f * uiScale).dp, vertical = (4f * uiScale).dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val uColor = if (canUndo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.50f)
+                        UndoIcon(uColor, iconSz)
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text("Undo", color = uColor, fontSize = labelSp, fontWeight = FontWeight.Medium)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = canRedo) {
+                                val cur = pages[currentPageIdx]
+                                val nextSnap = cur.redoHistory.lastOrNull() ?: return@clickable
+                                pages[currentPageIdx] = cur.restoreSnapshot(nextSnap).copy(
+                                    undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
+                                    redoHistory = cur.redoHistory.dropLast(1)
+                                )
+                                selectedStrokeId = null
+                            }
+                            .padding(horizontal = (6f * uiScale).dp, vertical = (4f * uiScale).dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val rColor = if (canRedo) MsColors.InkDark else Color(0xFF94A3B8).copy(alpha = 0.50f)
+                        RedoIcon(rColor, iconSz)
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text("Redo", color = rColor, fontSize = labelSp, fontWeight = FontWeight.Medium)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = (3f * uiScale).dp)
+                            .width(1.dp)
+                            .height((28f * uiScale).dp)
+                            .background(Color(0x4494A3B8))
+                    )
                     ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
                     ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, labelSp, {
                         activeTool = DockTool.PEN
@@ -2330,18 +2437,22 @@ fun MsBoardScreen() {
                     }) { MoreDotsIcon(it, iconSz) }
                 }
 
-                // Small Glowing Purple AI Icon
+                // Glowing 3D Robot AI Icon
                 Box(
                     modifier = Modifier
-                        .size(sqSize)
-                        .shadow(18.dp, RoundedCornerShape(15.dp), ambientColor = MsColors.AiPurpleStart, spotColor = MsColors.AiPurpleEnd)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Brush.linearGradient(listOf(MsColors.AiPurpleStart, MsColors.AiPurpleEnd)))
-                        .border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(15.dp))
+                        .size(sqSize + 4.dp)
+                        .shadow(18.dp, CircleShape, ambientColor = Color(0xFF00D2FF), spotColor = Color(0xFF0284C7))
+                        .clip(CircleShape)
+                        .border(1.4.dp, Color(0xCC38BDF8), CircleShape)
                         .clickable { activePopup = if (activePopup == ActivePopup.AI) ActivePopup.NONE else ActivePopup.AI },
                     contentAlignment = Alignment.Center
                 ) {
-                    AiChipIcon(Color.White, (23f * uiScale).dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ms_ai_icon),
+                        contentDescription = "MsBoard AI",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
@@ -3426,8 +3537,9 @@ private fun BoxScope.MsPagesDrawerPopup(
     onSelectPage: (Int) -> Unit,
     onClose: () -> Unit
 ) {
-    var draggingIdx by remember { mutableStateOf<Int?>(null) }
+    var draggingPageId by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowStepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 136.dp.toPx() }
 
     Column(
         modifier = Modifier
@@ -3459,71 +3571,76 @@ private fun BoxScope.MsPagesDrawerPopup(
         }
 
         LazyColumn(
-            modifier = Modifier.heightIn(max = 260.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.heightIn(max = 360.dp),
+            userScrollEnabled = draggingPageId == null,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(pages.indices.toList(), key = { idx -> pages[idx].id }) { idx ->
-                val p = pages[idx]
-                val isDragging = draggingIdx == idx
+            items(pages, key = { it.id }) { p ->
+                val idx = pages.indexOfFirst { it.id == p.id }.coerceAtLeast(0)
+                val isDragging = draggingPageId == p.id
                 val isActive = idx == currentPageIdx
-                val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.06f else 1f, label = "page_drag_scale")
+                val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.04f else 1f, label = "page_drag_scale")
+                val previewBmp = remember(
+                    p.id, p.strokes.size, p.backgroundBitmap, p.background, p.customBackgroundColor, p.images.size, p.textItems.size
+                ) {
+                    val bmp = Bitmap.createBitmap(320, 180, Bitmap.Config.RGB_565)
+                    val c = android.graphics.Canvas(bmp)
+                    c.save()
+                    c.scale(320f / 1280f, 180f / 720f)
+                    BoardExporter.drawPageToCanvas(c, p, 1280, 720)
+                    c.restore()
+                    bmp.asImageBitmap()
+                }
 
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(126.dp)
                         .zIndex(if (isDragging) 10f else 0f)
                         .graphicsLayer(
                             scaleX = scaleAnim,
                             scaleY = scaleAnim,
                             translationY = if (isDragging) dragOffsetY else 0f
                         )
-                        .shadow(if (isDragging) 16.dp else if (isActive) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x302563EB))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            when {
-                                isDragging -> Color(0xFFDBEAFE)
-                                isActive -> Color(0xFFE0EAFF)
-                                else -> Color(0xF5FFFFFF)
-                            }
-                        )
+                        .shadow(if (isDragging) 16.dp else if (isActive) 8.dp else 3.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x380284C7))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
                         .border(
-                            width = if (isDragging || isActive) 1.5.dp else 1.dp,
-                            color = if (isDragging || isActive) MsColors.SelectBlue else Color(0xFFDCE6F7),
-                            shape = RoundedCornerShape(14.dp)
+                            width = if (isDragging || isActive) 2.5.dp else 1.2.dp,
+                            color = if (isDragging || isActive) Color(0xFF0284C7) else Color(0xFFBAE6FD),
+                            shape = RoundedCornerShape(16.dp)
                         )
-                        .pointerInput(pages.size, idx) {
+                        .pointerInput(p.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    draggingIdx = idx
+                                    draggingPageId = p.id
                                     dragOffsetY = 0f
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     dragOffsetY += dragAmount.y
-                                    val rowStepPx = 110f
-                                    val curDrag = draggingIdx ?: return@detectDragGesturesAfterLongPress
+                                    val curDrag = pages.indexOfFirst { it.id == p.id }
+                                    if (curDrag < 0) return@detectDragGesturesAfterLongPress
                                     if (dragOffsetY > rowStepPx && curDrag < pages.lastIndex) {
                                         val moved = pages.removeAt(curDrag)
                                         pages.add(curDrag + 1, moved)
                                         if (currentPageIdx == curDrag) onSelectPage(curDrag + 1)
                                         else if (currentPageIdx == curDrag + 1) onSelectPage(curDrag)
-                                        draggingIdx = curDrag + 1
                                         dragOffsetY -= rowStepPx
                                     } else if (dragOffsetY < -rowStepPx && curDrag > 0) {
                                         val moved = pages.removeAt(curDrag)
                                         pages.add(curDrag - 1, moved)
                                         if (currentPageIdx == curDrag) onSelectPage(curDrag - 1)
                                         else if (currentPageIdx == curDrag - 1) onSelectPage(curDrag)
-                                        draggingIdx = curDrag - 1
                                         dragOffsetY += rowStepPx
                                     }
                                 },
                                 onDragEnd = {
-                                    draggingIdx = null
+                                    draggingPageId = null
                                     dragOffsetY = 0f
                                 },
                                 onDragCancel = {
-                                    draggingIdx = null
+                                    draggingPageId = null
                                     dragOffsetY = 0f
                                 }
                             )
@@ -3532,57 +3649,51 @@ private fun BoxScope.MsPagesDrawerPopup(
                             onSelectPage(idx)
                             onClose()
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+                    Image(
+                        bitmap = previewBmp,
+                        contentDescription = "Slide ${idx + 1}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Big Visible Slide Number Badge
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .shadow(6.dp, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isActive) Color(0xEE0284C7) else Color(0xCC0F172A))
+                            .border(1.2.dp, Color.White, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isActive) MsColors.SelectBlue else Color(0xFFE2E8F0)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${idx + 1}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isActive) Color.White else MsColors.InkDark
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = p.title,
-                                fontSize = 12.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isActive) MsColors.SelectBlue else MsColors.InkDark,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${p.strokes.size} strokes • ${p.textItems.size} notes",
-                                fontSize = 9.5.sp,
-                                color = MsColors.TextMuted
-                            )
-                        }
+                        Text(
+                            text = "${idx + 1}",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
                     }
+
                     if (pages.size > 1) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFFEE2E2))
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(30.dp)
+                                .shadow(4.dp, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xEEFEE2E2))
+                                .border(1.dp, Color.White, RoundedCornerShape(10.dp))
                                 .clickable {
                                     pages.removeAt(idx)
                                     onSelectPage(currentPageIdx.coerceAtMost(pages.lastIndex))
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            TrashVectorIcon(MsColors.DangerRed, 14.dp)
+                            TrashVectorIcon(MsColors.DangerRed, 15.dp)
                         }
                     }
                 }

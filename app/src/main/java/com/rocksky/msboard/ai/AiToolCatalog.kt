@@ -99,7 +99,7 @@ object AiToolCatalog {
         ToolSpec("underline_item", "Underline a text item from BOARD_JSON", mapOf("id" to "number", "color" to "string")),
         ToolSpec("create_table", "Draw table grid at (x,y)", mapOf("rows" to "number", "cols" to "number", "x" to "number", "y" to "number")),
         ToolSpec("fill_table_cell", "Write text inside a table cell (row, col)", mapOf("tableX" to "number", "tableY" to "number", "row" to "number", "col" to "number", "text" to "string")),
-        ToolSpec("create_mind_map", "Draw mind map with central topic & branches", mapOf("topic" to "string", "branches" to "string")),
+        ToolSpec("create_mind_map", "Draw colorful radial mind map with curved branches & optional sub-points (e.g. branches='Force: Push|Pull, Energy: Kinetic|Potential, Work, Power')", mapOf("topic" to "string", "branches" to "string")),
         ToolSpec("create_flowchart", "Draw top-to-bottom flowchart from comma-separated steps", mapOf("steps" to "string", "cx" to "number", "startY" to "number")),
         ToolSpec("create_timeline", "Draw horizontal timeline from comma-separated events", mapOf("events" to "string", "cy" to "number")),
         ToolSpec("create_comparison_tchart", "Draw 2-column T-chart comparing two concepts", mapOf("leftTitle" to "string", "rightTitle" to "string", "leftPoints" to "string", "rightPoints" to "string")),
@@ -123,11 +123,11 @@ object AiToolCatalog {
         ToolSpec("lock_item", "Lock or unlock an item on the board", mapOf("itemType" to "string", "id" to "number", "locked" to "boolean")),
         ToolSpec("delete_item", "Delete item (stroke, text, image, 3d) by id", mapOf("itemType" to "string", "id" to "number")),
         ToolSpec("clear_page", "Clear all items on the current whiteboard page", emptyMap()),
-        ToolSpec("set_pen_color", "Change active pen color", mapOf("color" to "string")),
+        ToolSpec("set_pen_color", "Change active pen color using ANY #FFRRGGBB hex code (e.g. #FFFFD700 for golden) OR color name (golden, crimson, emerald, sky, neon_pink, rainbow, white, black)", mapOf("color" to "string")),
         ToolSpec("set_brush_size", "Change active pen stroke size (2..32)", mapOf("size" to "number")),
         ToolSpec("set_pen_style", "Switch pen style (NORMAL, BRUSH, PENCIL, MARKER, HIGHLIGHTER, NEON, CALLIGRAPHY, LASER)", mapOf("style" to "string")),
         ToolSpec("set_pen_opacity", "Set pen opacity (0.1 to 1.0)", mapOf("opacity" to "number")),
-        ToolSpec("change_background", "Change board background (WHITE, LIGHT_GRID, MATH_GRID, GRAPH_PAPER, DOTTED, RULED, MUSIC_SHEET, ISOMETRIC, DARK_SLATE, BLACKBOARD)", mapOf("background" to "string")),
+        ToolSpec("change_background", "Change board background theme (WHITE, DARK_SLATE, BLACKBOARD, LIGHT_GRID, GRAPH_PAPER, DOTTED, RULED, ISOMETRIC) OR ANY custom #FFRRGGBB hex color / color name (e.g. #FFFFD700, golden, emerald, navy, crimson)", mapOf("background" to "string")),
 
         // === 9. PAGE, VIEWPORT & EXPORT CONTROL (8) ===
         ToolSpec("create_page", "Create and switch to a new board page", mapOf("title" to "string")),
@@ -166,7 +166,10 @@ object AiToolCatalog {
         ToolSpec("close_utility_tool", "Close an open utility window (stopwatch, calculator, browser, maps, games, dice, scoreboard, picker, perfect_circle, all)", mapOf("tool" to "string")),
         ToolSpec("toggle_presentation", "Toggle fullscreen Presentation mode", emptyMap()),
         ToolSpec("search_blueprints", "Search 1,170+ built-in 2D vector blueprints (animals, birds, marine, insects, dinosaurs, fruits, vegetables, plants, food, anime, cartoons, superheroes, people/characters, scenery/sky/clouds/road, vehicles, landmarks, architecture, anatomy, science, chemistry atoms, space/interstellar, electronics, tools, music, sports, everyday)", mapOf("query" to "string", "category" to "string")),
-        ToolSpec("draw_blueprint", "Draw any of the 1,170+ built-in accurate 2D vector blueprints onto the board by name (e.g. Goku, Naruto, Tanjiro, Motu, Patlu, Doraemon, Spider-Man, Iron Man, Thor, Boy, Girl, Elephant, Apple, Taj Mahal, Rocket, Road, Cloud, Interstellar Black Hole)", mapOf("name" to "string", "x" to "number", "y" to "number", "sizePx" to "number", "showLabels" to "boolean"))
+        ToolSpec("draw_blueprint", "Draw any of the 1,170+ built-in accurate 2D vector blueprints onto the board by name (e.g. Goku, Naruto, Tanjiro, Motu, Patlu, Doraemon, Spider-Man, Iron Man, Thor, Boy, Girl, Elephant, Apple, Taj Mahal, Rocket, Road, Cloud, Interstellar Black Hole)", mapOf("name" to "string", "x" to "number", "y" to "number", "sizePx" to "number", "showLabels" to "boolean")),
+        ToolSpec("insert_periodic_elements", "Crop and insert real HD+ Periodic Table element cards onto the board by symbol, atomic number, or name (e.g. 'H, O' or 'Na, Cl' or 'Au' or '1, 6, 8')", mapOf("elements" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("draw_art_design", "Draw decorative art, patterns, or paintings on the board (mandala, starburst, sunset_landscape, floral_border, geometric_art, gradient_wave)", mapOf("style" to "string", "cx" to "number", "cy" to "number", "sizePx" to "number", "color" to "string")),
+        ToolSpec("open_periodic_table", "Open the interactive Periodic Table tool on the board", emptyMap())
     )
 
     fun buildOpenAiToolsJson(): JSONArray {

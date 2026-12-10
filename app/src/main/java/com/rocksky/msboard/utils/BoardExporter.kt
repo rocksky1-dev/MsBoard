@@ -197,7 +197,7 @@ object BoardExporter {
         context.startActivity(Intent.createChooser(shareIntent, title))
     }
 
-    private fun drawPageToCanvas(canvas: Canvas, page: BoardPage, w: Int, h: Int) {
+    fun drawPageToCanvas(canvas: Canvas, page: BoardPage, w: Int, h: Int) {
         val bgColor = page.customBackgroundColor ?: when (page.background) {
             BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
             BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()

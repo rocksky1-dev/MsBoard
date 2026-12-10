@@ -62,6 +62,7 @@ private val PRESET_BG_COLORS = listOf(
     0xFFEFF6FF.toInt(), // Sky Ice
     0xFFECFDF5.toInt(), // Soft Mint
     0xFFFDF2F8.toInt(), // Soft Rose
+    0xFF000000.toInt(), // Pure Black
     0xFF0F172A.toInt(), // Dark Slate
     0xFF0F2419.toInt()  // Classic Blackboard
 )
@@ -286,16 +287,62 @@ fun HamburgerMenuPopup(
                             )
                         }
 
-                        // Rainbow Hue Bar
+                        // 2D Saturation / Brightness Box (Accurate HSV)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(11.dp))
+                                .height(92.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+                                .background(Color(hsvToColorInt(hueValue, 1f, 1f)))
+                                .pointerInput(Unit) {
+                                    detectTapGestures { pos ->
+                                        satValue = (pos.x / size.width).coerceIn(0f, 1f)
+                                        toneValue = 1f - (pos.y / size.height).coerceIn(0f, 1f)
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, _ ->
+                                        change.consume()
+                                        satValue = (change.position.x / size.width).coerceIn(0f, 1f)
+                                        toneValue = 1f - (change.position.y / size.height).coerceIn(0f, 1f)
+                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(Brush.horizontalGradient(listOf(Color.White, Color.Transparent)))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                            )
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val cx = satValue.coerceIn(0f, 1f) * size.width
+                                val cy = (1f - toneValue.coerceIn(0f, 1f)) * size.height
+                                drawCircle(Color.White, 8f, Offset(cx, cy), style = Stroke(3f))
+                                drawCircle(Color(0xFF0F172A), 8f, Offset(cx, cy), style = Stroke(1.4f))
+                            }
+                        }
+
+                        // Accurate Rainbow Hue Bar (Tap + Drag)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
                                 .pointerInput(Unit) {
                                     detectTapGestures { pos ->
                                         hueValue = ((pos.x / size.width).coerceIn(0f, 1f)) * 360f
+                                        if (satValue < 0.05f || toneValue < 0.05f) {
+                                            satValue = 0.85f
+                                            toneValue = 0.90f
+                                        }
                                         selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
                                     }
                                 }
@@ -303,6 +350,10 @@ fun HamburgerMenuPopup(
                                     detectDragGestures { change, _ ->
                                         change.consume()
                                         hueValue = ((change.position.x / size.width).coerceIn(0f, 1f)) * 360f
+                                        if (satValue < 0.05f || toneValue < 0.05f) {
+                                            satValue = 0.85f
+                                            toneValue = 0.90f
+                                        }
                                         selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
                                     }
                                 }
@@ -312,39 +363,9 @@ fun HamburgerMenuPopup(
                                     Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red
                                 )
                                 drawRect(Brush.horizontalGradient(rainbow))
-                                val thumbX = (hueValue / 360f) * size.width
-                                drawCircle(Color.White, 9f, Offset(thumbX, size.height / 2f))
-                                drawCircle(Color(0xFF1E293B), 9f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
-                            }
-                        }
-
-                        // Lightness / Brightness Bar
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
-                                .pointerInput(Unit) {
-                                    detectTapGestures { pos ->
-                                        toneValue = 0.10f + ((pos.x / size.width).coerceIn(0f, 1f)) * 0.90f
-                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
-                                    }
-                                }
-                                .pointerInput(Unit) {
-                                    detectDragGestures { change, _ ->
-                                        change.consume()
-                                        toneValue = 0.10f + ((change.position.x / size.width).coerceIn(0f, 1f)) * 0.90f
-                                        selectedBgColor = hsvToColorInt(hueValue, satValue, toneValue)
-                                    }
-                                }
-                        ) {
-                            Canvas(modifier = Modifier.matchParentSize()) {
-                                val pureHue = Color(hsvToColorInt(hueValue, satValue, 1f))
-                                drawRect(Brush.horizontalGradient(listOf(Color(0xFF0F172A), pureHue, Color.White)))
-                                val thumbX = ((toneValue - 0.10f) / 0.90f).coerceIn(0f, 1f) * size.width
-                                drawCircle(Color.White, 7.5f, Offset(thumbX, size.height / 2f))
-                                drawCircle(Color(0xFF1E293B), 7.5f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
+                                val thumbX = (hueValue / 360f).coerceIn(0f, 1f) * size.width
+                                drawCircle(Color.White, 8.5f, Offset(thumbX, size.height / 2f))
+                                drawCircle(Color(0xFF1E293B), 8.5f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
                             }
                         }
 

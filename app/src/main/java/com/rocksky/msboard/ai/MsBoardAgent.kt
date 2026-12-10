@@ -27,6 +27,8 @@ interface AgentActions {
     fun setPenStyle(style: PenStyle)
     fun setPenOpacity(opacity: Float)
     fun changeBackground(bg: BoardBackground)
+    fun changeBackgroundColor(bg: BoardBackground, customColorArgb: Int?) { changeBackground(bg) }
+    fun insertPeriodicElements(query: String, startX: Float = 260f, startY: Float = 160f): List<String> = emptyList()
     fun createPage(title: String): Int
     fun switchPage(pageNumber1Based: Int): Boolean
     fun renamePage(title: String)

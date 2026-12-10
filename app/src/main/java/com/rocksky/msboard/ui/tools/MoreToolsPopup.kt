@@ -65,7 +65,7 @@ enum class MoreToolId {
     BROWSER,
     CAPTURE_SCREEN,
     PERFECT_CIRCLE,
-    CUBE_SOLVER
+    PERIODIC_TABLE
 }
 
 /**
@@ -296,6 +296,35 @@ fun MoreToolsMenuPopover(
             }) { RandomCubeBlueIcon(30.dp) }
         }
 
+        // Periodic Table Pill + Bottom Row: Browser + Perfect Circle + Capture Screen
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x282563EB))
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFDBEAFE), Color(0xFFF0F9FF)))
+                )
+                .border(1.2.dp, Color.White, RoundedCornerShape(16.dp))
+                .clickable {
+                    SoundEffects.playClick()
+                    onSelectTool(MoreToolId.PERIODIC_TABLE)
+                }
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PeriodicTableBlueIcon(22.dp)
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = "Periodic Table of Elements",
+                color = Color(0xFF0F172A),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         // Bottom Row: Browser + Perfect Circle + Capture Screen
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -388,34 +417,6 @@ fun MoreToolsMenuPopover(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .height(48.dp)
-                    .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1E2563EB))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEBF1F6FF)))
-                    )
-                    .border(1.1.dp, Color.White, RoundedCornerShape(16.dp))
-                    .clickable {
-                        SoundEffects.playClick()
-                        onSelectTool(MoreToolId.CUBE_SOLVER)
-                    }
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CubeSolverBlueIcon(22.dp)
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = "Cube Solver",
-                    color = Color(0xFF0F172A),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
         }
     }
 }
@@ -738,5 +739,19 @@ private fun PerfectCircleBlueIcon(size: Dp) {
             radius = 2.8f,
             center = c
         )
+    }
+}
+
+@Composable
+fun PeriodicTableBlueIcon(size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val r = w * 0.08f
+        val blue = Color(0xFF2563EB)
+        val cyan = Color(0xFF0EA5E9)
+        drawRoundRect(blue, Offset(w * 0.1f, h * 0.16f), Size(w * 0.18f, h * 0.68f), CornerRadius(r, r))
+        drawRoundRect(cyan, Offset(w * 0.32f, h * 0.36f), Size(w * 0.36f, h * 0.48f), CornerRadius(r, r))
+        drawRoundRect(blue, Offset(w * 0.72f, h * 0.16f), Size(w * 0.18f, h * 0.68f), CornerRadius(r, r))
     }
 }

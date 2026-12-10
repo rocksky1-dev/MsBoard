@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,7 +81,9 @@ import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -87,6 +91,7 @@ import kotlin.math.roundToInt
 
 private enum class SelectDragMode {
     NONE,
+    LASSO,
     MOVE,
     RESIZE
 }
@@ -114,9 +119,12 @@ fun BoardCanvas(
     canvasPan: Offset,
     onTransformCanvas: (Float, Offset) -> Unit,
     selectedStrokeId: Long?,
+    selectedStrokeIds: Set<Long> = emptySet(),
     onSelectStroke: (Long?) -> Unit,
+    onSelectStrokes: (Set<Long>) -> Unit = {},
     onMoveStroke: (Long, Offset) -> Unit,
     onScaleStroke: (Long, Float) -> Unit,
+    onTransformSelectedStrokes: (Set<Long>, Offset, Float, Float) -> Unit = { _, _, _, _ -> },
     onAddStroke: (BoardStroke) -> Unit,
     onShapeDetectedCandidate: (BoardStroke, List<Offset>) -> Unit,
     onEraseAt: (Offset, Float) -> Unit,
@@ -139,6 +147,8 @@ fun BoardCanvas(
     modifier: Modifier = Modifier
 ) {
     val activePoints = remember { mutableStateListOf<Offset>() }
+    val activeMultiStrokes = remember { mutableStateMapOf<Long, Pair<List<Offset>, List<Float>>>() }
+    val lassoPoints = remember { mutableStateListOf<Offset>() }
     val activePointWidths = remember { mutableStateListOf<Float>() }
     var shapeStart by remember { mutableStateOf<Offset?>(null) }
     var shapeEnd by remember { mutableStateOf<Offset?>(null) }
@@ -169,11 +179,16 @@ fun BoardCanvas(
     val currentTouchLockedState by rememberUpdatedState(touchLockEnabled)
     val currentPressureEnabledState by rememberUpdatedState(pressureSensitivityEnabled)
     val currentSelectedIdState by rememberUpdatedState(selectedStrokeId)
+    val currentSelectedIdsState by rememberUpdatedState(
+        selectedStrokeIds.ifEmpty { selectedStrokeId?.let { setOf(it) } ?: emptySet() }
+    )
 
     val onTransformCanvasState by rememberUpdatedState(onTransformCanvas)
     val onSelectStrokeState by rememberUpdatedState(onSelectStroke)
+    val onSelectStrokesState by rememberUpdatedState(onSelectStrokes)
     val onMoveStrokeState by rememberUpdatedState(onMoveStroke)
     val onScaleStrokeState by rememberUpdatedState(onScaleStroke)
+    val onTransformSelectedStrokesState by rememberUpdatedState(onTransformSelectedStrokes)
     val onAddStrokeState by rememberUpdatedState(onAddStroke)
     val onShapeCandidateState by rememberUpdatedState(onShapeDetectedCandidate)
     val onEraseAtState by rememberUpdatedState(onEraseAt)
@@ -221,6 +236,25 @@ fun BoardCanvas(
                     var lastMoveTimeMs = System.currentTimeMillis()
                     val baseW = boardStrokeWidth()
                     var smoothedWidth = baseW
+                    val multiMeta = HashMap<Long, Pair<Offset, Long>>()
+
+                    fun commitMultiStroke(pts: List<Offset>, widths: List<Float>) {
+                        if (pts.isEmpty()) return
+                        val avgW = if (widths.isNotEmpty()) widths.average().toFloat() else baseW
+                        onAddStrokeState(
+                            BoardStroke(
+                                id = System.nanoTime(),
+                                points = pts,
+                                color = currentColorState,
+                                width = avgW,
+                                opacity = currentPenOpacityState,
+                                penStyle = currentPenStyleState,
+                                pointWidths = if (currentPressureEnabledState) widths else emptyList(),
+                                blinkFade = (currentPenStyleState == PenStyle.HIGHLIGHTER && currentHighlightBlinkState),
+                                isRainbow = currentRainbowState
+                            )
+                        )
+                    }
 
                     // Check if initial down is already a stylus eraser
                     if (currentPalmEnabledState && down.type == PointerType.Eraser) {
@@ -228,9 +262,9 @@ fun BoardCanvas(
                         palmEraserCenter = downBoard
                         onEraseAtState(downBoard, (88f / currentZoomState.coerceAtLeast(0.0005f)).coerceIn(24f, 6000f))
                     } else {
-                        // Instant zero-slop response on finger/stylus down
                         when (currentToolState) {
                             DockTool.PEN -> {
+                                activeMultiStrokes.clear()
                                 activePoints.clear()
                                 activePointWidths.clear()
                                 val initW = computeDynamicWidth(
@@ -241,8 +275,8 @@ fun BoardCanvas(
                                     pressureEnabled = currentPressureEnabledState
                                 )
                                 smoothedWidth = initW
-                                activePoints.add(downBoard)
-                                activePointWidths.add(initW)
+                                activeMultiStrokes[down.id.value] = listOf(downBoard) to listOf(initW)
+                                multiMeta[down.id.value] = downBoard to System.currentTimeMillis()
                             }
                             DockTool.ERASER -> {
                                 activeEraserCenter = downBoard
@@ -260,16 +294,21 @@ fun BoardCanvas(
                                 }
                             }
                             DockTool.SELECT -> {
-                                val selStroke = currentPageState.strokes.firstOrNull { it.id == currentSelectedIdState }
-                                val selBounds = selStroke?.let { computeStrokeBounds(it.points, 22f) }
-                                if (selStroke != null && selBounds != null && isNearCornerHandle(downBoard, selBounds)) {
-                                    activeSelectedId = selStroke.id
+                                val selStrokes = currentPageState.strokes.filter { it.id in currentSelectedIdsState }
+                                val selBounds = computeCombinedBounds(selStrokes, 26f)
+                                if (selStrokes.isNotEmpty() && selBounds != null && isNearCornerHandle(downBoard, selBounds)) {
+                                    lassoPoints.clear()
                                     selectDragMode = SelectDragMode.RESIZE
+                                } else if (selStrokes.isNotEmpty() && selBounds != null &&
+                                    downBoard.x in selBounds.left..selBounds.right &&
+                                    downBoard.y in selBounds.top..selBounds.bottom
+                                ) {
+                                    lassoPoints.clear()
+                                    selectDragMode = SelectDragMode.MOVE
                                 } else {
-                                    val hit = findHitStroke(currentPageState.strokes, downBoard)
-                                    activeSelectedId = hit?.id
-                                    onSelectStrokeState(hit?.id)
-                                    selectDragMode = if (hit != null) SelectDragMode.MOVE else SelectDragMode.NONE
+                                    lassoPoints.clear()
+                                    lassoPoints.add(downBoard)
+                                    selectDragMode = SelectDragMode.LASSO
                                 }
                             }
                             else -> Unit
@@ -282,94 +321,155 @@ fun BoardCanvas(
                         val pressedCount = pressed.size
                         if (pressedCount == 0) break
 
-                        val hasStylus = pressed.any { it.type == PointerType.Stylus }
                         val isStylusEraser = pressed.any { it.type == PointerType.Eraser }
-                        val isClusteredPalm = pressedCount == 2 && !hasStylus && run {
-                            val dist = hypot(
-                                pressed[0].position.x - pressed[1].position.x,
-                                pressed[0].position.y - pressed[1].position.y
-                            )
-                            dist < 135f || pressed.any { it.pressure >= 0.88f }
-                        }
-                        // Palm Eraser triggers on Stylus Eraser, 3+ finger/palm contact, or 2-point clustered/heavy palm contact
-                        val isPalmOrThreeFinger = currentPalmEnabledState && !currentTouchLockedState &&
-                            (isStylusEraser || (!hasStylus && (pressedCount >= 3 || isClusteredPalm)))
+                        // Auto-Eraser triggers on Stylus Eraser OR 3+ fingers/palm contact
+                        val isThreeFingerOrEraser = !currentTouchLockedState && (isStylusEraser || pressedCount >= 3)
 
-                        if (isPalmOrThreeFinger) {
+                        if (isThreeFingerOrEraser) {
                             multiTouchMode = true
+                            activeMultiStrokes.clear()
                             activePoints.clear()
                             activePointWidths.clear()
                             shapeStart = null
                             shapeEnd = null
+                            lassoPoints.clear()
                             val avgX = pressed.map { it.position.x }.average().toFloat()
                             val avgY = pressed.map { it.position.y }.average().toFloat()
                             val center = screenToBoard(Offset(avgX, avgY))
                             palmEraserCenter = center
                             onEraseAtState(center, (88f / currentZoomState.coerceAtLeast(0.0005f)).coerceIn(24f, 6000f))
                             event.changes.forEach { it.consume() }
-                        } else if (pressedCount == 2) {
-                            multiTouchMode = true
+                        } else if (!multiTouchMode && currentToolState == DockTool.PEN && pressedCount in 1..2) {
                             palmEraserCenter = null
-                    activeEraserCenter = null
+                            activeEraserCenter = null
+                            val now = System.currentTimeMillis()
+
+                            // Commit any finger that just lifted while the other stays down
+                            for (c in event.changes) {
+                                if (!c.pressed && activeMultiStrokes.containsKey(c.id.value)) {
+                                    val pair = activeMultiStrokes.remove(c.id.value)
+                                    multiMeta.remove(c.id.value)
+                                    if (pair != null) commitMultiStroke(pair.first, pair.second)
+                                }
+                            }
+
+                            val minStep = (1.2f / currentZoomState.coerceAtLeast(0.0005f)).coerceAtLeast(0.2f)
+                            for (change in pressed) {
+                                change.consume()
+                                val pid = change.id.value
+                                val pt = screenToBoard(change.position)
+                                val existing = activeMultiStrokes[pid]
+                                if (existing == null) {
+                                    val initW = computeDynamicWidth(
+                                        baseWidth = baseW,
+                                        pressure = change.pressure,
+                                        speedPxPerMs = 0f,
+                                        prevWidth = baseW,
+                                        pressureEnabled = currentPressureEnabledState
+                                    )
+                                    activeMultiStrokes[pid] = listOf(pt) to listOf(initW)
+                                    multiMeta[pid] = pt to now
+                                } else {
+                                    val pts = existing.first
+                                    val ws = existing.second
+                                    val last = pts.lastOrNull()
+                                    if (last == null || hypot(pt.x - last.x, pt.y - last.y) > minStep) {
+                                        val meta = multiMeta[pid]
+                                        val prevPos = meta?.first ?: pt
+                                        val prevT = meta?.second ?: now
+                                        val dt = (now - prevT).coerceAtLeast(1L).toFloat()
+                                        val dist = hypot(pt.x - prevPos.x, pt.y - prevPos.y)
+                                        val prevW = ws.lastOrNull() ?: baseW
+                                        val nextW = computeDynamicWidth(
+                                            baseWidth = baseW,
+                                            pressure = change.pressure,
+                                            speedPxPerMs = dist / dt,
+                                            prevWidth = prevW,
+                                            pressureEnabled = currentPressureEnabledState
+                                        )
+                                        activeMultiStrokes[pid] = (pts + pt) to (ws + nextW)
+                                        multiMeta[pid] = pt to now
+                                    }
+                                }
+                            }
+                        } else if (pressedCount == 2) {
+                            palmEraserCenter = null
+                            activeEraserCenter = null
+                            activeMultiStrokes.clear()
                             activePoints.clear()
                             activePointWidths.clear()
                             shapeStart = null
                             shapeEnd = null
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            val selId = currentSelectedIdState
-                            val mid = screenToBoard(Offset(
-                                (pressed[0].position.x + pressed[1].position.x) / 2f,
-                                (pressed[0].position.y + pressed[1].position.y) / 2f
-                            ))
-                            val hitImg = currentPageState.images.lastOrNull { img ->
-                                !img.isLocked &&
-                                    mid.x >= img.position.x - 40f &&
-                                    mid.x <= img.position.x + img.sizeDp * 2.6f &&
-                                    mid.y >= img.position.y - 40f &&
-                                    mid.y <= img.position.y + img.sizeDp * 2.6f
-                            }
-                            if (selId != null && (zoom != 1f || pan != Offset.Zero)) {
-                                if (pan != Offset.Zero) onMoveStrokeState(selId, pan / currentZoomState.coerceAtLeast(0.0005f))
-                                if (zoom != 1f) onScaleStrokeState(selId, zoom.coerceIn(0.85f, 1.18f))
-                                event.changes.forEach { it.consume() }
-                            } else if (hitImg != null && (zoom != 1f || pan != Offset.Zero)) {
-                                if (pan != Offset.Zero) onMoveImageState(hitImg.id, pan / currentZoomState.coerceAtLeast(0.0005f))
-                                if (zoom != 1f) onScaleImageState(hitImg.id, zoom.coerceIn(0.85f, 1.18f))
-                                event.changes.forEach { it.consume() }
-                            } else if (zoom != 1f || pan != Offset.Zero) {
-                                onTransformCanvasState(zoom, pan)
-                                event.changes.forEach { it.consume() }
+                            lassoPoints.clear()
+                            // 2-finger zoom/pan/rotate ONLY when SELECT tool is active!
+                            if (currentToolState == DockTool.SELECT) {
+                                multiTouchMode = true
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                val rot = event.calculateRotation()
+                                val selIds = currentSelectedIdsState
+                                val mid = screenToBoard(Offset(
+                                    (pressed[0].position.x + pressed[1].position.x) / 2f,
+                                    (pressed[0].position.y + pressed[1].position.y) / 2f
+                                ))
+                                val hitImg = currentPageState.images.lastOrNull { img ->
+                                    !img.isLocked &&
+                                        mid.x >= img.position.x - 40f &&
+                                        mid.x <= img.position.x + img.sizeDp * 2.6f &&
+                                        mid.y >= img.position.y - 40f &&
+                                        mid.y <= img.position.y + img.sizeDp * 2.6f
+                                }
+                                if (selIds.isNotEmpty() && (zoom != 1f || pan != Offset.Zero || abs(rot) > 0.05f)) {
+                                    onTransformSelectedStrokesState(
+                                        selIds,
+                                        pan / currentZoomState.coerceAtLeast(0.0005f),
+                                        zoom.coerceIn(0.85f, 1.18f),
+                                        rot
+                                    )
+                                    event.changes.forEach { it.consume() }
+                                } else if (hitImg != null && (zoom != 1f || pan != Offset.Zero)) {
+                                    if (pan != Offset.Zero) onMoveImageState(hitImg.id, pan / currentZoomState.coerceAtLeast(0.0005f))
+                                    if (zoom != 1f) onScaleImageState(hitImg.id, zoom.coerceIn(0.85f, 1.18f))
+                                    event.changes.forEach { it.consume() }
+                                } else if (zoom != 1f || pan != Offset.Zero) {
+                                    onTransformCanvasState(zoom, pan)
+                                    event.changes.forEach { it.consume() }
+                                }
                             }
                         } else if (!multiTouchMode && pressedCount == 1) {
                             palmEraserCenter = null
-                    activeEraserCenter = null
+                            activeEraserCenter = null
                             val change = pressed.first()
                             change.consume()
                             val pt = screenToBoard(change.position)
-                            val now = System.currentTimeMillis()
-                            val dt = (now - lastMoveTimeMs).coerceAtLeast(1L).toFloat()
                             val dist = hypot(pt.x - lastSinglePos.x, pt.y - lastSinglePos.y)
                             val delta = pt - lastSinglePos
                             lastSinglePos = pt
-                            lastMoveTimeMs = now
+                            lastMoveTimeMs = System.currentTimeMillis()
 
                             when (currentToolState) {
                                 DockTool.SELECT -> {
-                                    val id = activeSelectedId
-                                    if (id != null && dist > 0.3f) {
-                                        if (selectDragMode == SelectDragMode.RESIZE) {
-                                            val s = currentPageState.strokes.firstOrNull { it.id == id }
-                                            val bounds = s?.let { computeStrokeBounds(it.points, 0f) }
-                                            if (bounds != null) {
-                                                val center = Offset((bounds.left + bounds.right) / 2f, (bounds.top + bounds.bottom) / 2f)
-                                                val prevDist = hypot(pt.x - delta.x - center.x, pt.y - delta.y - center.y).coerceAtLeast(24f)
-                                                val newDist = hypot(pt.x - center.x, pt.y - center.y).coerceAtLeast(24f)
-                                                val factor = (newDist / prevDist).coerceIn(0.85f, 1.18f)
-                                                onScaleStrokeState(id, factor)
+                                    if (selectDragMode == SelectDragMode.LASSO) {
+                                        val last = lassoPoints.lastOrNull()
+                                        if (last == null || hypot(pt.x - last.x, pt.y - last.y) > 2.2f) {
+                                            lassoPoints.add(pt)
+                                        }
+                                    } else {
+                                        val selIds = currentSelectedIdsState
+                                        if (selIds.isNotEmpty() && dist > 0.3f) {
+                                            if (selectDragMode == SelectDragMode.RESIZE) {
+                                                val selStrokes = currentPageState.strokes.filter { it.id in selIds }
+                                                val bounds = computeCombinedBounds(selStrokes, 0f)
+                                                if (bounds != null) {
+                                                    val center = Offset((bounds.left + bounds.right) / 2f, (bounds.top + bounds.bottom) / 2f)
+                                                    val prevDist = hypot(pt.x - delta.x - center.x, pt.y - delta.y - center.y).coerceAtLeast(24f)
+                                                    val newDist = hypot(pt.x - center.x, pt.y - center.y).coerceAtLeast(24f)
+                                                    val factor = (newDist / prevDist).coerceIn(0.85f, 1.18f)
+                                                    onTransformSelectedStrokesState(selIds, Offset.Zero, factor, 0f)
+                                                }
+                                            } else if (selectDragMode == SelectDragMode.MOVE) {
+                                                onTransformSelectedStrokesState(selIds, delta, 1f, 0f)
                                             }
-                                        } else if (selectDragMode == SelectDragMode.MOVE) {
-                                            onMoveStrokeState(id, delta)
                                         }
                                     }
                                 }
@@ -388,22 +488,6 @@ fun BoardCanvas(
                                         shapeEnd = pt
                                     }
                                 }
-                                DockTool.PEN -> {
-                                    val last = activePoints.lastOrNull()
-                                    if (last == null || hypot(pt.x - last.x, pt.y - last.y) > (1.2f / currentZoomState.coerceAtLeast(0.0005f)).coerceAtLeast(0.2f)) {
-                                        val speed = dist / dt
-                                        val nextW = computeDynamicWidth(
-                                            baseWidth = baseW,
-                                            pressure = change.pressure,
-                                            speedPxPerMs = speed,
-                                            prevWidth = smoothedWidth,
-                                            pressureEnabled = currentPressureEnabledState
-                                        )
-                                        smoothedWidth = nextW
-                                        activePoints.add(pt)
-                                        activePointWidths.add(nextW)
-                                    }
-                                }
                                 else -> Unit
                             }
                         }
@@ -412,24 +496,11 @@ fun BoardCanvas(
                     palmEraserCenter = null
                     activeEraserCenter = null
 
-                    // Finalize stroke or shape if gesture wasn't cancelled by multi-touch
                     if (!multiTouchMode) {
-                        if (currentToolState == DockTool.PEN && activePoints.isNotEmpty()) {
-                            val pts = activePoints.toList()
-                            val widths = activePointWidths.toList()
-                            val avgW = if (widths.isNotEmpty()) widths.average().toFloat() else baseW
-                            val stroke = BoardStroke(
-                                id = System.nanoTime(),
-                                points = pts,
-                                color = currentColorState,
-                                width = avgW,
-                                opacity = currentPenOpacityState,
-                                penStyle = currentPenStyleState,
-                                pointWidths = if (currentPressureEnabledState) widths else emptyList(),
-                                blinkFade = (currentPenStyleState == PenStyle.HIGHLIGHTER && currentHighlightBlinkState),
-                                isRainbow = currentRainbowState
-                            )
-                            onAddStrokeState(stroke)
+                        if (currentToolState == DockTool.PEN && activeMultiStrokes.isNotEmpty()) {
+                            activeMultiStrokes.values.forEach { (pts, ws) ->
+                                commitMultiStroke(pts, ws)
+                            }
                         } else if (currentToolState == DockTool.SHAPES) {
                             if (currentShapeKindState == ShapeKind.AUTO && activePoints.isNotEmpty()) {
                                 val newId = System.nanoTime()
@@ -464,8 +535,19 @@ fun BoardCanvas(
                                     onSelectStrokeState(newId)
                                 }
                             }
+                        } else if (currentToolState == DockTool.SELECT && selectDragMode == SelectDragMode.LASSO) {
+                            if (lassoPoints.size >= 4) {
+                                val matched = findStrokesInLasso(currentPageState.strokes, lassoPoints)
+                                onSelectStrokesState(matched)
+                                onSelectStrokeState(matched.firstOrNull())
+                            } else {
+                                onSelectStrokesState(emptySet())
+                                onSelectStrokeState(null)
+                            }
                         }
                     }
+                    activeMultiStrokes.clear()
+                    lassoPoints.clear()
                     activePoints.clear()
                     activePointWidths.clear()
                     shapeStart = null
@@ -565,12 +647,26 @@ fun BoardCanvas(
                         style = stroke.penStyle,
                         dashed = stroke.dashed,
                         alphaMul = alphaOverride,
-                        isSelected = stroke.id == selectedStrokeId,
+                        isSelected = stroke.id == selectedStrokeId || stroke.id in selectedStrokeIds,
                         isGeometric = stroke.isGeometric,
                         starStampBitmap = starStampBitmap,
                         isRainbow = stroke.isRainbow
                     )
                 }
+            }
+
+            // Combined glowing bounding box & corner handles for selected strokes
+            val allSelIds = selectedStrokeIds.ifEmpty { selectedStrokeId?.let { setOf(it) } ?: emptySet() }
+            if (allSelIds.isNotEmpty()) {
+                val selStrokes = page.strokes.filter { it.id in allSelIds }
+                computeCombinedBounds(selStrokes, 22f)?.let { b ->
+                    drawGlowingSelectionBox(b, canvasZoom)
+                }
+            }
+
+            // Glowing Lasso Outline while drawing with Select tool
+            if (lassoPoints.size >= 2) {
+                drawGlowingLassoOutline(lassoPoints, canvasZoom)
             }
         }
 
@@ -593,6 +689,23 @@ fun BoardCanvas(
                     starStampBitmap = starStampBitmap,
                     isRainbow = isRainbowColor
                 )
+            }
+            activeMultiStrokes.values.forEach { (pts, ws) ->
+                if (pts.isNotEmpty()) {
+                    drawBoardStroke(
+                        points = pts,
+                        pointWidths = if (pressureSensitivityEnabled) ws else emptyList(),
+                        color = activeColor,
+                        width = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(0.8f, 4000f),
+                        opacity = penOpacity,
+                        style = penStyle,
+                        dashed = false,
+                        alphaMul = 1f,
+                        isSelected = false,
+                        starStampBitmap = starStampBitmap,
+                        isRainbow = isRainbowColor
+                    )
+                }
             }
 
             aiActiveStroke?.let { s ->
@@ -739,6 +852,140 @@ fun BoardCanvas(
 }
 
 private data class StrokeBounds(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+
+private fun computeCombinedBounds(strokes: List<BoardStroke>, pad: Float): StrokeBounds? {
+    if (strokes.isEmpty()) return null
+    var minX = Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    var anyPt = false
+    for (s in strokes) {
+        for (p in s.points) {
+            anyPt = true
+            if (p.x < minX) minX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.x > maxX) maxX = p.x
+            if (p.y > maxY) maxY = p.y
+        }
+    }
+    if (!anyPt) return null
+    return StrokeBounds(minX - pad, minY - pad, maxX + pad, maxY + pad)
+}
+
+private fun isPointInPolygon(pt: Offset, poly: List<Offset>): Boolean {
+    var inside = false
+    var j = poly.size - 1
+    for (i in poly.indices) {
+        val pi = poly[i]
+        val pj = poly[j]
+        val intersect = ((pi.y > pt.y) != (pj.y > pt.y)) &&
+            (pt.x < (pj.x - pi.x) * (pt.y - pi.y) / ((pj.y - pi.y).let { if (abs(it) < 1e-5f) 1e-5f else it }) + pi.x)
+        if (intersect) inside = !inside
+        j = i
+    }
+    return inside
+}
+
+private fun findStrokesInLasso(strokes: List<BoardStroke>, lasso: List<Offset>): Set<Long> {
+    if (lasso.size < 3) return emptySet()
+    val lassoBounds = computeStrokeBounds(lasso, 4f) ?: return emptySet()
+    val result = linkedSetOf<Long>()
+    for (s in strokes) {
+        if (s.points.isEmpty()) continue
+        val sb = computeStrokeBounds(s.points, 0f) ?: continue
+        if (sb.right < lassoBounds.left || sb.left > lassoBounds.right ||
+            sb.bottom < lassoBounds.top || sb.top > lassoBounds.bottom
+        ) continue
+        if (s.points.any { pt -> isPointInPolygon(pt, lasso) }) {
+            result.add(s.id)
+        }
+    }
+    return result
+}
+
+private fun DrawScope.drawGlowingLassoOutline(points: List<Offset>, zoom: Float) {
+    if (points.size < 2) return
+    val z = zoom.coerceAtLeast(0.15f)
+    val path = Path().apply {
+        moveTo(points.first().x, points.first().y)
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val cur = points[i]
+            quadraticBezierTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+        }
+        lineTo(points.last().x, points.last().y)
+    }
+    val closedFill = Path().apply {
+        addPath(path)
+        close()
+    }
+    // Soft translucent sky-blue glass fill inside drawn region
+    drawPath(closedFill, color = Color(0x1C38BDF8))
+    // Outer neon cyan/sky-blue aura
+    drawPath(
+        path = path,
+        color = Color(0x3600E5FF),
+        style = Stroke(width = 22f / z, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    // Mid glow
+    drawPath(
+        path = path,
+        color = Color(0x8838BDF8),
+        style = Stroke(width = 11f / z, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    // Crisp glowing core
+    drawPath(
+        path = path,
+        color = Color(0xFF00F0FF),
+        style = Stroke(width = 4.2f / z, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    // Inner white dashed highlight
+    drawPath(
+        path = path,
+        color = Color.White,
+        style = Stroke(
+            width = 1.8f / z,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f / z, 10f / z), 0f)
+        )
+    )
+}
+
+private fun DrawScope.drawGlowingSelectionBox(b: StrokeBounds, zoom: Float) {
+    val z = zoom.coerceAtLeast(0.15f)
+    val tl = Offset(b.left, b.top)
+    val sz = Size(b.right - b.left, b.bottom - b.top)
+    drawRect(
+        color = Color(0x2838BDF8),
+        topLeft = tl,
+        size = sz,
+        style = Stroke(width = 8f / z)
+    )
+    drawRect(
+        color = Color(0xFF0EA5E9),
+        topLeft = tl,
+        size = sz,
+        style = Stroke(
+            width = 2.4f / z,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f / z, 8f / z), 0f)
+        )
+    )
+    val r = 9f / z
+    val corners = listOf(
+        Offset(b.left, b.top),
+        Offset(b.right, b.top),
+        Offset(b.left, b.bottom),
+        Offset(b.right, b.bottom)
+    )
+    for (c in corners) {
+        drawCircle(Color(0x5538BDF8), radius = r * 1.6f, center = c)
+        drawCircle(Color.White, radius = r, center = c)
+        drawCircle(Color(0xFF0284C7), radius = r, center = c, style = Stroke(width = 2.5f / z))
+    }
+}
 
 private fun computeStrokeBounds(points: List<Offset>, pad: Float): StrokeBounds? {
     if (points.isEmpty()) return null

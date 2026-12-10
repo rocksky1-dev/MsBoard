@@ -18,6 +18,12 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
+import android.graphics.pdf.PdfDocument
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import java.net.URLEncoder
 
 interface ClassroomBackend {
@@ -117,9 +123,95 @@ class RestClassroomBackend : ClassroomBackend {
                 conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 conn.disconnect()
-                if (code in 200..299) DeliveryStatus.SYNCED_TO_BACKEND else DeliveryStatus.LOCAL_ONLY
+                if (code in 200..299) {
+                    trimOldMessages(endpointUrl, message.classId, keep = 40)
+                    DeliveryStatus.SYNCED_TO_BACKEND
+                } else DeliveryStatus.LOCAL_ONLY
             }.getOrDefault(DeliveryStatus.LOCAL_ONLY)
         }
+
+    suspend fun uploadRichPdfMaterial(
+        endpointUrl: String,
+        classId: String,
+        title: String,
+        fileName: String,
+        pageCount: Int,
+        quality: String,
+        previewBase64: String,
+        pdfBytes: ByteArray,
+        fileType: String = "PDF"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        return@withContext runCatching {
+            val matId = "MAT_${System.currentTimeMillis()}"
+            val now = Date()
+            val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(now)
+            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
+            val pdfB64 = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
+            val payload = JSONObject().apply {
+                put("id", matId)
+                put("classId", classId)
+                put("title", title)
+                put("fileName", fileName)
+                put("fileType", fileType)
+                put("sender", "Teacher")
+                put("pageCount", pageCount)
+                put("quality", quality)
+                put("dateStr", dateStr)
+                put("timeStr", timeStr)
+                put("timestampMs", System.currentTimeMillis())
+                put("previewBase64", previewBase64)
+                put("pdfBase64", pdfB64)
+                put("sizeBytes", pdfBytes.size)
+            }.toString()
+
+            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$matId")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                connectTimeout = 10000
+                readTimeout = 18000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val errBody = if (code !in 200..299) conn.errorStream?.bufferedReader()?.readText().orEmpty() else ""
+            conn.disconnect()
+            if (code !in 200..299) {
+                throw IllegalStateException("Firebase RTDB HTTP $code: $errBody")
+            }
+
+            // Auto-trim old materials (>10) in Firebase RTDB so storage never fills up
+            runCatching {
+                val baseList = rtdbUrl(endpointUrl, "classes/$classId/materials")
+                val sep = if (baseList.contains("?")) "&" else "?"
+                val listConn = (URL("${baseList}${sep}shallow=true").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
+                if (listConn.responseCode in 200..299) {
+                    val body = listConn.inputStream.bufferedReader().readText().trim()
+                    if (body.startsWith("{")) {
+                        val keys = JSONObject(body).keys().asSequence().toList().sorted()
+                        if (keys.size > 10) {
+                            keys.dropLast(10).forEach { oldKey ->
+                                runCatching {
+                                    val del = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$oldKey")).openConnection() as HttpURLConnection).apply {
+                                        requestMethod = "DELETE"
+                                        connectTimeout = 4000
+                                        readTimeout = 4000
+                                    }
+                                    del.responseCode
+                                    del.disconnect()
+                                }
+                            }
+                        }
+                    }
+                }
+                listConn.disconnect()
+            }
+            "Delivered '$title' ($quality PDF, $pageCount pages) to $classId!"
+        }
+    }
 
     override suspend fun sendPptFile(endpointUrl: String, classId: String, fileName: String, bytes: ByteArray): Result<String> =
         withContext(Dispatchers.IO) {
@@ -203,15 +295,88 @@ class FirebaseClassroomBackend(
         }
 
     private fun parseStudentJson(id: String, o: JSONObject, classId: String, fallbackRoll: Int): StudentProfile {
+        val lastSeenMs = o.optLong("lastSeenMs", 0L)
+        val isOnline = if (lastSeenMs > 0L) {
+            (System.currentTimeMillis() - lastSeenMs) < 15_000L
+        } else {
+            o.optBoolean("online", o.optBoolean("present", false))
+        }
         return StudentProfile(
             id = id,
             name = o.optString("name", "Student"),
             rollNumber = o.optInt("rollNumber", fallbackRoll),
             classId = classId,
-            present = o.optBoolean("online", o.optBoolean("present", true)),
+            present = isOnline,
             performancePct = o.optInt("performancePct", 85),
             remarks = o.optString("remarks", "")
         )
+    }
+
+    suspend fun setTypingStatus(
+        endpointUrl: String,
+        classId: String,
+        senderKey: String,
+        senderName: String,
+        isTyping: Boolean
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = URL(rtdbUrl(endpointUrl, "classes/$classId/typing/$senderKey"))
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = if (isTyping) "PUT" else "DELETE"
+                connectTimeout = 4000
+                readTimeout = 4000
+                if (isTyping) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+            }
+            if (isTyping) {
+                val payload = JSONObject().apply {
+                    put("name", senderName)
+                    put("typing", true)
+                    put("updatedAt", System.currentTimeMillis())
+                }.toString()
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            conn.responseCode
+            conn.disconnect()
+        }
+    }
+
+    suspend fun fetchTypingUsers(
+        endpointUrl: String,
+        classId: String,
+        excludeKey: String = "TEACHER"
+    ): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/typing")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+            conn.disconnect()
+            if (code !in 200..299 || body.trim() == "null" || !body.trim().startsWith("{")) {
+                return@runCatching emptyList()
+            }
+            val now = System.currentTimeMillis()
+            val obj = JSONObject(body)
+            val names = mutableListOf<String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (k == excludeKey) continue
+                val o = obj.optJSONObject(k) ?: continue
+                val typing = o.optBoolean("typing", false)
+                val updatedAt = o.optLong("updatedAt", 0L)
+                if (typing && (now - updatedAt) < 4500L) {
+                    val name = o.optString("name", "Student").trim()
+                    if (name.isNotBlank()) names.add(name)
+                }
+            }
+            names
+        }.getOrDefault(emptyList())
     }
 
     override suspend fun upsertStudent(endpointUrl: String, student: StudentProfile): Boolean =
@@ -265,6 +430,40 @@ class FirebaseClassroomBackend(
                 if (code in 200..299) DeliveryStatus.SYNCED_TO_BACKEND else DeliveryStatus.LOCAL_ONLY
             }.getOrDefault(DeliveryStatus.LOCAL_ONLY)
         }
+
+
+    private fun trimOldMessages(endpointUrl: String, classId: String, keep: Int = 40) {
+        runCatching {
+            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/messages")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+            conn.disconnect()
+            if (code !in 200..299 || body.trim() == "null" || body.isBlank()) return
+            val obj = JSONObject(body)
+            val items = mutableListOf<Pair<String, Long>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val o = obj.optJSONObject(k) ?: continue
+                items.add(k to o.optLong("timestampMs", 0L))
+            }
+            if (items.size <= keep) return
+            val toDelete = items.sortedBy { it.second }.take(items.size - keep)
+            for ((k, _) in toDelete) {
+                val delConn = (URL(rtdbUrl(endpointUrl, "classes/$classId/messages/$k")).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                }
+                delConn.responseCode
+                delConn.disconnect()
+            }
+        }
+    }
 
     override suspend fun fetchMessages(endpointUrl: String, classId: String): List<ClassMessage> =
         withContext(Dispatchers.IO) {
@@ -379,6 +578,9 @@ class FirebaseClassroomBackend(
 }
 
 class ClassroomRepository(private val context: Context) {
+    companion object {
+        const val DEFAULT_FIREBASE_URL = "https://msboard-app-default-rtdb.firebaseio.com"
+    }
     private val db = ClassroomDatabaseHelper(context.applicationContext)
     private val restBackend = RestClassroomBackend()
     private val firebaseBackend = FirebaseClassroomBackend {
@@ -417,7 +619,7 @@ class ClassroomRepository(private val context: Context) {
     }
 
     suspend fun refreshStudents(classId: String): Result<Int> {
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         if (endpoint.isBlank()) {
             reloadFromDb()
             return Result.success(students.count { it.classId == classId })
@@ -452,7 +654,7 @@ class ClassroomRepository(private val context: Context) {
         )
         db.upsertStudent(student)
         reloadFromDb()
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         if (endpoint.isNotBlank()) {
             activeBackend(endpoint).upsertStudent(endpoint, student)
         }
@@ -464,7 +666,7 @@ class ClassroomRepository(private val context: Context) {
         val updated = existing.copy(present = !existing.present)
         db.upsertStudent(updated)
         reloadFromDb()
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         if (endpoint.isNotBlank()) {
             activeBackend(endpoint).upsertStudent(endpoint, updated)
         }
@@ -475,6 +677,33 @@ class ClassroomRepository(private val context: Context) {
         reloadFromDb()
     }
 
+    suspend fun setTypingStatus(classId: String, senderKey: String, senderName: String, isTyping: Boolean) {
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
+        if (isFirebaseUrl(endpoint)) {
+            firebaseBackend.setTypingStatus(endpoint, classId, senderKey, senderName, isTyping)
+        }
+    }
+
+    suspend fun fetchTypingUsers(classId: String, excludeKey: String = "TEACHER"): List<String> {
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
+        return if (isFirebaseUrl(endpoint)) {
+            firebaseBackend.fetchTypingUsers(endpoint, classId, excludeKey)
+        } else emptyList()
+    }
+
+    suspend fun refreshLiveChatAndPresence(classId: String): List<String> {
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
+        if (!isFirebaseUrl(endpoint)) return emptyList()
+        val fetched = firebaseBackend.fetchStudents(endpoint, classId).getOrNull()
+        if (fetched != null && fetched.isNotEmpty()) {
+            db.replaceStudentsForClass(classId, fetched)
+        }
+        val remoteMsgs = firebaseBackend.fetchMessages(endpoint, classId)
+        remoteMsgs.forEach { db.insertMessage(it) }
+        reloadFromDb()
+        return firebaseBackend.fetchTypingUsers(endpoint, classId, "TEACHER")
+    }
+
     suspend fun sendMessage(classId: String, sender: String, text: String, attachmentName: String? = null): ClassMessage {
         val msg = ClassMessage(
             id = "MSG_${System.nanoTime()}",
@@ -483,7 +712,7 @@ class ClassroomRepository(private val context: Context) {
             text = text,
             attachmentName = attachmentName
         )
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         val status = if (endpoint.isNotBlank()) activeBackend(endpoint).postMessage(endpoint, msg) else DeliveryStatus.LOCAL_ONLY
         val finalMsg = msg.copy(status = status)
         db.insertMessage(finalMsg)
@@ -492,7 +721,7 @@ class ClassroomRepository(private val context: Context) {
     }
 
     suspend fun sendPptUri(classId: String, uri: Uri): Result<String> {
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         val fileName = resolveFileName(uri)
         val bytes = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
@@ -504,7 +733,7 @@ class ClassroomRepository(private val context: Context) {
     }
 
     suspend fun sendBoardPagesAsPptx(classId: String, pages: List<BoardPage>, deckTitle: String): Result<String> {
-        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url")
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         val safeName = deckTitle.trim().ifBlank { "Class_${classId}_Notes" }.replace(Regex("""[\\/:*?"<>|]"""), "_")
         val fileName = if (safeName.endsWith(".pptx", ignoreCase = true)) safeName else "$safeName.pptx"
         val outDir = File(context.filesDir, "shared_ppts").apply { mkdirs() }
@@ -572,4 +801,348 @@ class ClassroomRepository(private val context: Context) {
         }
         return uri.lastPathSegment ?: "presentation.pptx"
     }
+
+    suspend fun sendBoardPagesAsCompressedPdf(
+        classId: String,
+        pages: List<com.rocksky.msboard.model.BoardPage>,
+        titleInput: String,
+        qualityP: Int = 480
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (pages.isEmpty()) return@withContext Result.failure(IllegalStateException("Board has no pages to send."))
+        val cleanTitle = titleInput.trim().ifBlank { "Class_${classId}_Notes" }
+        val safeFile = cleanTitle.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim().ifBlank { "Notes" } + ".pdf"
+        val outW = if (qualityP >= 720) 1280 else 854
+        val outH = if (qualityP >= 720) 720 else 480
+        val jpegQ = if (qualityP >= 720) 68 else 56
+
+        val pdfBytes = ByteArrayOutputStream()
+        var previewB64 = ""
+        val doc = PdfDocument()
+        try {
+            pages.forEachIndexed { idx, page ->
+                val rawBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(rawBmp)
+                canvas.save()
+                canvas.scale(outW / 1280f, outH / 720f)
+                com.rocksky.msboard.utils.BoardExporter.drawPageToCanvas(canvas, page, 1280, 720)
+                canvas.restore()
+
+                val jpgOut = ByteArrayOutputStream()
+                rawBmp.compress(Bitmap.CompressFormat.JPEG, jpegQ, jpgOut)
+                val jpgBytes = jpgOut.toByteArray()
+
+                if (idx == 0) {
+                    val thumb = Bitmap.createScaledBitmap(rawBmp, 384, 216, true)
+                    val tOut = ByteArrayOutputStream()
+                    thumb.compress(Bitmap.CompressFormat.JPEG, 60, tOut)
+                    previewB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP)
+                    thumb.recycle()
+                }
+
+                val compBmp = android.graphics.BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.size)
+                val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, idx + 1).create()
+                val pdfPage = doc.startPage(pageInfo)
+                pdfPage.canvas.drawBitmap(compBmp, 0f, 0f, null)
+                doc.finishPage(pdfPage)
+                compBmp.recycle()
+                rawBmp.recycle()
+            }
+            doc.writeTo(pdfBytes)
+        } finally {
+            doc.close()
+        }
+
+        val bytes = pdfBytes.toByteArray()
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
+        if (!isFirebaseUrl(endpoint)) {
+            return@withContext Result.failure(IllegalStateException("Set Firebase RTDB URL first."))
+        }
+        val res = firebaseBackend.uploadRichPdfMaterial(
+            endpointUrl = endpoint,
+            classId = classId,
+            title = cleanTitle,
+            fileName = safeFile,
+            pageCount = pages.size,
+            quality = "${qualityP}p",
+            previewBase64 = previewB64,
+            pdfBytes = bytes
+        )
+        res.onSuccess {
+            sendMessage(classId, "Teacher", "Shared PDF: $cleanTitle (${pages.size}p, ${qualityP}p)", safeFile)
+        }
+        res
+    }
+
+    suspend fun sendPickedOtherFile(
+        classId: String,
+        uri: android.net.Uri,
+        titleInput: String,
+        qualityP: Int = 480
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        var displayName = "Attachment"
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val n = c.getString(0)
+                if (!n.isNullOrBlank()) displayName = n
+            }
+        }
+        val mime = resolver.getType(uri).orEmpty().lowercase()
+        val lower = displayName.lowercase()
+        val outW = if (qualityP >= 720) 1280 else 854
+        val outH = if (qualityP >= 720) 720 else 480
+        val jpegQ = if (qualityP >= 720) 72 else 58
+        val cleanTitle = titleInput.trim().ifBlank { displayName.substringBeforeLast('.').ifBlank { "Class_${classId}_File" } }
+        val safeBase = cleanTitle.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim().ifBlank { "File" }
+
+        val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
+        if (!isFirebaseUrl(endpoint)) {
+            return@withContext Result.failure(IllegalStateException("Set Firebase RTDB URL first."))
+        }
+
+        val isPngOrImg = mime.startsWith("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
+        val isPptx = mime.contains("presentation") || lower.endsWith(".pptx")
+        val isPdf = mime == "application/pdf" || lower.endsWith(".pdf")
+
+        if (!isPngOrImg && !isPptx && !isPdf) {
+            return@withContext Result.failure(IllegalStateException("Only .png, .pptx, and .pdf files are supported."))
+        }
+
+        var previewB64 = ""
+        var outBytes: ByteArray
+        var outFileName: String
+        var outFileType = "PDF"
+        var pageCount = 1
+
+        if (isPngOrImg) {
+            val rawBmp = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                ?: return@withContext Result.failure(IllegalStateException("Could not decode image."))
+            val scale = minOf(outW.toFloat() / rawBmp.width.coerceAtLeast(1), outH.toFloat() / rawBmp.height.coerceAtLeast(1), 1f)
+            val tw = (rawBmp.width * scale).toInt().coerceAtLeast(1)
+            val th = (rawBmp.height * scale).toInt().coerceAtLeast(1)
+            val scaled = if (scale < 0.99f) Bitmap.createScaledBitmap(rawBmp, tw, th, true) else rawBmp
+
+            val imgOut = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, if (qualityP >= 720) 80 else 68, imgOut)
+            outBytes = imgOut.toByteArray()
+
+            val thumb = Bitmap.createScaledBitmap(scaled, 384, (384f * th / tw).toInt().coerceIn(140, 260), true)
+            val tOut = ByteArrayOutputStream()
+            thumb.compress(Bitmap.CompressFormat.JPEG, 60, tOut)
+            previewB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP)
+            thumb.recycle()
+            if (scaled !== rawBmp) scaled.recycle()
+            rawBmp.recycle()
+
+            outFileName = "$safeBase.jpg"
+            outFileType = "IMAGE"
+            pageCount = 1
+        } else if (isPptx) {
+            val mediaMap = mutableMapOf<String, ByteArray>()
+            val relsMap = mutableMapOf<Int, List<String>>()
+            val slidesMap = sortedMapOf<Int, String>()
+
+            resolver.openInputStream(uri)?.use { ins ->
+                java.util.zip.ZipInputStream(ins).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val name = entry.name
+                        if (!entry.isDirectory) {
+                            val data = zis.readBytes()
+                            when {
+                                name.startsWith("ppt/media/") -> {
+                                    mediaMap[name.substringAfter("ppt/media/")] = data
+                                }
+                                name.matches(Regex("ppt/slides/slide(\\d+)\\.xml")) -> {
+                                    val idx = Regex("slide(\\d+)\\.xml").find(name)?.groupValues?.get(1)?.toIntOrNull()
+                                    if (idx != null) slidesMap[idx] = String(data, Charsets.UTF_8)
+                                }
+                                name.matches(Regex("ppt/slides/_rels/slide(\\d+)\\.xml\\.rels")) -> {
+                                    val idx = Regex("slide(\\d+)\\.xml\\.rels").find(name)?.groupValues?.get(1)?.toIntOrNull()
+                                    if (idx != null) {
+                                        val relXml = String(data, Charsets.UTF_8)
+                                        val targets = Regex("Target=\"([^\"]*media/([^\"]+))\"").findAll(relXml).map { it.groupValues[2] }.toList()
+                                        relsMap[idx] = targets
+                                    }
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            }
+
+            if (slidesMap.isEmpty()) {
+                return@withContext Result.failure(IllegalStateException("No slides found inside .pptx file."))
+            }
+
+            val pdfOut = ByteArrayOutputStream()
+            val doc = PdfDocument()
+            val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#0F172A")
+                textSize = if (qualityP >= 720) 28f else 20f
+            }
+            val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#0369A1")
+                textSize = if (qualityP >= 720) 34f else 24f
+                isFakeBoldText = true
+            }
+
+            try {
+                var pNum = 0
+                for ((slideIdx, xml) in slidesMap) {
+                    pNum++
+                    val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    canvas.drawColor(android.graphics.Color.WHITE)
+
+                    val mediaNames = relsMap[slideIdx].orEmpty()
+                    val firstImgBytes = mediaNames.firstNotNullOfOrNull { mediaMap[it] }
+                    var textTopY = 56f
+                    if (firstImgBytes != null) {
+                        val imgBmp = android.graphics.BitmapFactory.decodeByteArray(firstImgBytes, 0, firstImgBytes.size)
+                        if (imgBmp != null) {
+                            val maxImgH = outH * 0.62f
+                            val sc = minOf((outW - 48f) / imgBmp.width.coerceAtLeast(1), maxImgH / imgBmp.height.coerceAtLeast(1))
+                            val dw = imgBmp.width * sc
+                            val dh = imgBmp.height * sc
+                            val left = (outW - dw) / 2f
+                            val dest = android.graphics.RectF(left, 24f, left + dw, 24f + dh)
+                            canvas.drawBitmap(imgBmp, null, dest, null)
+                            imgBmp.recycle()
+                            textTopY = 36f + dh + 18f
+                        }
+                    }
+
+                    val texts = Regex("<a:t[^>]*>([^<]+)</a:t>").findAll(xml).map {
+                        it.groupValues[1]
+                            .replace("&amp;", "&")
+                            .replace("&lt;", "<")
+                            .replace("&gt;", ">")
+                            .trim()
+                    }.filter { it.isNotEmpty() }.toList()
+
+                    var y = textTopY
+                    texts.forEachIndexed { tIdx, line ->
+                        if (y < outH - 28f) {
+                            val paint = if (tIdx == 0 && firstImgBytes == null) titlePaint else textPaint
+                            val clipped = if (line.length > 74) line.take(71) + "..." else line
+                            canvas.drawText(clipped, 36f, y, paint)
+                            y += paint.textSize * 1.45f
+                        }
+                    }
+
+                    val jpgOut = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, jpegQ, jpgOut)
+                    val jpgBytes = jpgOut.toByteArray()
+
+                    if (pNum == 1) {
+                        val thumb = Bitmap.createScaledBitmap(bmp, 384, 216, true)
+                        val tOut = ByteArrayOutputStream()
+                        thumb.compress(Bitmap.CompressFormat.JPEG, 60, tOut)
+                        previewB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP)
+                        thumb.recycle()
+                    }
+
+                    val compBmp = android.graphics.BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.size)
+                    val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, pNum).create()
+                    val pdfPage = doc.startPage(pageInfo)
+                    pdfPage.canvas.drawBitmap(compBmp, 0f, 0f, null)
+                    doc.finishPage(pdfPage)
+                    compBmp.recycle()
+                    bmp.recycle()
+                }
+                doc.writeTo(pdfOut)
+                pageCount = pNum
+            } finally {
+                doc.close()
+            }
+            outBytes = pdfOut.toByteArray()
+            outFileName = "$safeBase.pdf"
+            outFileType = "PDF"
+        } else {
+            val rawPdfBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return@withContext Result.failure(IllegalStateException("Could not read PDF."))
+            val tmpFile = java.io.File(context.cacheDir, "pick_${System.currentTimeMillis()}.pdf")
+            tmpFile.writeBytes(rawPdfBytes)
+            try {
+                val pfd = android.os.ParcelFileDescriptor.open(tmpFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                val renderer = android.graphics.pdf.PdfRenderer(pfd)
+                pageCount = renderer.pageCount.coerceAtLeast(1)
+
+                renderer.openPage(0).use { pg ->
+                    val tb = Bitmap.createBitmap(384, 216, Bitmap.Config.ARGB_8888)
+                    tb.eraseColor(android.graphics.Color.WHITE)
+                    pg.render(tb, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val tOut = ByteArrayOutputStream()
+                    tb.compress(Bitmap.CompressFormat.JPEG, 60, tOut)
+                    previewB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP)
+                    tb.recycle()
+                }
+
+                if (rawPdfBytes.size <= 2_200_000) {
+                    outBytes = rawPdfBytes
+                } else {
+                    val compOut = ByteArrayOutputStream()
+                    val doc = PdfDocument()
+                    try {
+                        for (i in 0 until renderer.pageCount) {
+                            renderer.openPage(i).use { pg ->
+                                val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                                bmp.eraseColor(android.graphics.Color.WHITE)
+                                pg.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val jpgOut = ByteArrayOutputStream()
+                                bmp.compress(Bitmap.CompressFormat.JPEG, jpegQ, jpgOut)
+                                val jb = jpgOut.toByteArray()
+                                val compBmp = android.graphics.BitmapFactory.decodeByteArray(jb, 0, jb.size)
+                                val info = PdfDocument.PageInfo.Builder(outW, outH, i + 1).create()
+                                val pdfPg = doc.startPage(info)
+                                pdfPg.canvas.drawBitmap(compBmp, 0f, 0f, null)
+                                doc.finishPage(pdfPg)
+                                compBmp.recycle()
+                                bmp.recycle()
+                            }
+                        }
+                        doc.writeTo(compOut)
+                    } finally {
+                        doc.close()
+                    }
+                    outBytes = compOut.toByteArray()
+                }
+                renderer.close()
+                pfd.close()
+            } finally {
+                tmpFile.delete()
+            }
+            outFileName = "$safeBase.pdf"
+            outFileType = "PDF"
+        }
+
+        val res = firebaseBackend.uploadRichPdfMaterial(
+            endpointUrl = endpoint,
+            classId = classId,
+            title = cleanTitle,
+            fileName = outFileName,
+            pageCount = pageCount,
+            quality = "${qualityP}p",
+            previewBase64 = previewB64,
+            pdfBytes = outBytes,
+            fileType = outFileType
+        )
+        res.onSuccess {
+            val mat = SharedMaterial(
+                id = "MAT_${System.currentTimeMillis()}",
+                classId = classId,
+                title = "$cleanTitle (${outBytes.size / 1024} KB)",
+                fileType = outFileType,
+                timestampMs = System.currentTimeMillis(),
+                status = DeliveryStatus.SYNCED_TO_BACKEND
+            )
+            db.insertMaterial(mat)
+            reloadFromDb()
+        }
+        res
+    }
+
 }

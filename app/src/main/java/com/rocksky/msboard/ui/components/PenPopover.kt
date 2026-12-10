@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -297,18 +298,29 @@ fun PenPopover(
             ) {
                 Text("Custom Colour", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PenNavy)
 
-                // Saturation / Brightness 2D Area
+                // Saturation / Brightness 2D Area (Tap + Drag + Crosshair)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(92.dp)
+                        .height(96.dp)
                         .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
                         .background(Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f))))
+                        .pointerInput(Unit) {
+                            detectTapGestures { pos ->
+                                sat = (pos.x / size.width).coerceIn(0f, 1f)
+                                bri = 1f - (pos.y / size.height).coerceIn(0f, 1f)
+                                val cInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri))
+                                hexText = String.format("#%06X", 0xFFFFFF and cInt)
+                            }
+                        }
                         .pointerInput(Unit) {
                             detectDragGestures { change, _ ->
                                 change.consume()
                                 sat = (change.position.x / size.width).coerceIn(0f, 1f)
                                 bri = 1f - (change.position.y / size.height).coerceIn(0f, 1f)
+                                val cInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri))
+                                hexText = String.format("#%06X", 0xFFFFFF and cInt)
                             }
                         }
                 ) {
@@ -322,26 +334,56 @@ fun PenPopover(
                             .matchParentSize()
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
                     )
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val cx = sat.coerceIn(0f, 1f) * size.width
+                        val cy = (1f - bri.coerceIn(0f, 1f)) * size.height
+                        drawCircle(Color.White, 8f, Offset(cx, cy), style = Stroke(3f))
+                        drawCircle(Color(0xFF0F172A), 8f, Offset(cx, cy), style = Stroke(1.4f))
+                    }
                 }
 
-                // Hue Rainbow Slider
+                // Hue Rainbow Slider (Tap + Drag + Thumb)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
                         .background(
                             Brush.horizontalGradient(
                                 listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
                             )
                         )
                         .pointerInput(Unit) {
+                            detectTapGestures { pos ->
+                                hue = ((pos.x / size.width) * 360f).coerceIn(0f, 360f)
+                                if (sat < 0.05f || bri < 0.05f) {
+                                    sat = 0.85f
+                                    bri = 0.95f
+                                }
+                                val cInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri))
+                                hexText = String.format("#%06X", 0xFFFFFF and cInt)
+                            }
+                        }
+                        .pointerInput(Unit) {
                             detectDragGestures { change, _ ->
                                 change.consume()
                                 hue = ((change.position.x / size.width) * 360f).coerceIn(0f, 360f)
+                                if (sat < 0.05f || bri < 0.05f) {
+                                    sat = 0.85f
+                                    bri = 0.95f
+                                }
+                                val cInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri))
+                                hexText = String.format("#%06X", 0xFFFFFF and cInt)
                             }
                         }
-                )
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val thumbX = (hue / 360f).coerceIn(0f, 1f) * size.width
+                        drawCircle(Color.White, 8f, Offset(thumbX, size.height / 2f))
+                        drawCircle(Color(0xFF1E293B), 8f, Offset(thumbX, size.height / 2f), style = Stroke(2f))
+                    }
+                }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(

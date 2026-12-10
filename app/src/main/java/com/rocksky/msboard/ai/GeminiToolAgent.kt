@@ -20,7 +20,15 @@ object GeminiToolAgent {
         onPlanUpdate: (String, String) -> Unit = { _, _ -> },
         conversationHistory: List<AgentMessage> = emptyList()
     ): AgentMessage {
-        val cleanModel = if (modelId.startsWith("gemini", ignoreCase = true)) modelId else "gemini-3.5-flash-lite"
+        val primaryModel = if (modelId.startsWith("gemini", ignoreCase = true)) modelId.trim() else "gemini-2.5-flash"
+        val fallbackModels = listOf(
+            primaryModel,
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash",
+            "gemini-2.0-flash-lite"
+        ).distinct()
+        var activeModelIdx = 0
         val planSteps = mutableListOf<String>()
         AiToolRouter.resetLayoutCursor(actions.getBoardContextJson())
         val initPlan = AiToolRouter.buildInitialPlan(prompt)
@@ -28,7 +36,6 @@ object GeminiToolAgent {
         onPlanUpdate("Thinking & Planning...", initPlan)
         return withContext(Dispatchers.IO) {
             runCatching {
-                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}")
                 val contents = JSONArray()
                 for (hist in conversationHistory.takeLast(14)) {
                     val hText = hist.text.trim()
@@ -77,26 +84,42 @@ object GeminiToolAgent {
                         put("systemInstruction", sysInstr)
                         put("contents", contents)
                         put("tools", toolsJson)
+                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 16384))
                     }.toString()
 
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 12000
-                        readTimeout = 30000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json")
+                    var code = 0
+                    var respText = ""
+                    while (activeModelIdx < fallbackModels.size) {
+                        val curModel = fallbackModels[activeModelIdx]
+                        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$curModel:generateContent?key=${apiKey.trim()}")
+                        val conn = (url.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 12000
+                            readTimeout = 30000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        code = conn.responseCode
+                        respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                            ?.bufferedReader()?.readText() ?: ""
+                        conn.disconnect()
+                        if (code in 200..299) break
+                        if (code == 404 || code == 429 || code == 503) {
+                            activeModelIdx++
+                        } else {
+                            break
+                        }
                     }
-                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                    val code = conn.responseCode
-                    val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()?.readText() ?: ""
-                    conn.disconnect()
 
                     if (code !in 200..299) {
+                        val errMsg = runCatching {
+                            JSONObject(respText).optJSONObject("error")?.optString("message", "")
+                        }.getOrNull().orEmpty()
                         return@withContext AgentMessage(
                             id = System.nanoTime(),
                             isUser = false,
-                            text = "Gemini API error ($code). Check your API Key in Settings."
+                            text = if (errMsg.isNotBlank()) "Gemini API ($code): $errMsg" else "Gemini API error ($code). Check your API Key in Settings."
                         )
                     }
 
@@ -113,8 +136,17 @@ object GeminiToolAgent {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
                         if (part.has("text")) {
-                            val t = part.optString("text", "").trim()
-                            if (t.isNotBlank()) finalReplies.add(t)
+                            val rawT = part.optString("text", "").trim()
+                            val pm = Regex("<plan>(.*?)</plan>", RegexOption.DOT_MATCHES_ALL).find(rawT)
+                            if (pm != null) {
+                                val lp = pm.groupValues[1].trim()
+                                if (lp.isNotBlank()) {
+                                    planSteps.add(lp)
+                                    onPlanUpdate("Step ${step + 1} • AI Live Plan", lp)
+                                }
+                            }
+                            val cleanT = rawT.replace(Regex("<plan>.*?</plan>", RegexOption.DOT_MATCHES_ALL), "").trim()
+                            if (cleanT.isNotBlank()) finalReplies.add(cleanT)
                         }
                         if (part.has("functionCall")) {
                             hadFnCall = true

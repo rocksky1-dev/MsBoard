@@ -266,7 +266,7 @@ object AiShapePenEngine {
             canvas.drawPath(p, paint)
         }
         val baos = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 76, baos)
+        bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos)
         bmp.recycle()
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
@@ -288,9 +288,10 @@ object AiShapePenEngine {
         val promptText = "Identify this hand-drawn rough sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
             "Reply with ONLY ONE exact matching name from this list (no extra words, no punctuation): $CATALOG_NAMES"
 
-        val rawAnswer: String = if (isGemini) {
-            val gm = if (cleanModel.startsWith("gemini", ignoreCase = true)) cleanModel else "gemini-2.5-flash"
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
+        var rawAnswer = ""
+        if (isGemini) {
+            val primaryGm = if (cleanModel.startsWith("gemini", ignoreCase = true)) cleanModel else "gemini-2.5-flash"
+            val gmList = listOf(primaryGm, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash").distinct()
             val body = JSONObject().put(
                 "contents",
                 JSONArray().put(
@@ -308,60 +309,94 @@ object AiShapePenEngine {
                 )
             ).put(
                 "generationConfig",
-                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 36)
+                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 2048)
             ).toString()
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 8000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
+
+            for (gm in gmList) {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 7000
+                    readTimeout = 14000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                conn.disconnect()
+                if (code in 200..299) {
+                    val text = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
+                        ?.optString("text", "") ?: ""
+                    if (text.isNotBlank()) {
+                        rawAnswer = text
+                        break
+                    }
+                }
+                if (code != 404 && code != 429 && code != 503) break
             }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-            conn.disconnect()
-            if (code !in 200..299) return null
-            JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)
-                ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
-                ?.optString("text", "") ?: ""
         } else {
             val cleanBase = baseUrl.ifBlank { AiToolRouter.DEFAULT_BASE_URL }.trimEnd('/')
             val url = URL("$cleanBase/chat/completions")
-            val body = JSONObject()
-                .put("model", cleanModel)
-                .put("temperature", 0.0)
-                .put("max_tokens", 36)
-                .put(
-                    "messages",
-                    JSONArray().put(
-                        JSONObject().put("role", "user").put(
-                            "content",
-                            JSONArray()
-                                .put(JSONObject().put("type", "text").put("text", promptText))
-                                .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$sketchB64")))
+            val vlmCandidates = listOf(
+                cleanModel,
+                "meta/llama-3.2-11b-vision-instruct"
+            ).distinct()
+
+            for (mdl in vlmCandidates) {
+                val bodyObj = JSONObject()
+                    .put("model", mdl)
+                    .put("temperature", 0.0)
+                    .put("max_tokens", 16384)
+                    .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+                    .put(
+                        "messages",
+                        JSONArray().put(
+                            JSONObject().put("role", "user").put(
+                                "content",
+                                JSONArray()
+                                    .put(JSONObject().put("type", "text").put("text", promptText))
+                                    .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$sketchB64")))
+                            )
                         )
                     )
-                ).toString()
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 8000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Authorization", "Bearer $cleanKey")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8000
+                    readTimeout = 18000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $cleanKey")
+                }
+                conn.outputStream.use { it.write(bodyObj.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                conn.disconnect()
+                if (code in 200..299) {
+                    val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                    val contentStr = msgObj?.optString("content", "")?.takeIf { it != "null" }.orEmpty()
+                    val reasonStr = msgObj?.optString("reasoning_content", "")?.takeIf { it != "null" }.orEmpty()
+                    val stripped = (if (contentStr.isNotBlank()) contentStr else reasonStr)
+                        .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                        .trim()
+                    if (stripped.isNotBlank()) {
+                        rawAnswer = stripped
+                        break
+                    }
+                }
             }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-            conn.disconnect()
-            if (code !in 200..299) return null
-            JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)
-                ?.optJSONObject("message")?.optString("content", "") ?: ""
         }
 
-        val cleaned = rawAnswer.trim().replace(Regex("[\"'`.*#]"), "").lines().firstOrNull()?.trim() ?: ""
-        return cleaned.takeIf { it.isNotBlank() && it.length <= 40 }
+        if (rawAnswer.isBlank()) return null
+        val cleaned = rawAnswer.trim().replace(Regex("""["'`.*#]"""), "").lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""
+        val catalogItems = CATALOG_NAMES.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val exact = catalogItems.firstOrNull { it.equals(cleaned, ignoreCase = true) }
+        if (exact != null) return exact
+        val contained = catalogItems
+            .sortedByDescending { it.length }
+            .firstOrNull { cleaned.contains(it, ignoreCase = true) || rawAnswer.contains(it, ignoreCase = true) }
+        return contained ?: cleaned.takeIf { it.isNotBlank() && it.length <= 40 }
     }
 
     private fun detectSingleStrokeKind(raw: List<Offset>): ShapeKind? {
@@ -404,6 +439,24 @@ object AiShapePenEngine {
         }
     }
 
+    private val ALIAS_MAP = mapOf(
+        "cuboid" to "Cube", "box" to "Cube", "dice" to "Cube", "3d cube" to "Cube", "block" to "Cube",
+        "ball" to "Sphere", "globe" to "Earth Layers", "earth" to "Earth Layers", "planet" to "Saturn",
+        "volcano" to "Pyramid", "mountain" to "Pyramid", "tent" to "Triangle",
+        "cell" to "Plant Cell", "nucleus" to "Animal Cell", "atom" to "Bohr Atom", "molecule" to "DNA Helix",
+        "flask" to "Conical Flask", "test tube" to "Beaker", "clock" to "Wall Clock", "watch" to "Wall Clock",
+        "book" to "Open Book", "notebook" to "Open Book", "phone" to "Smartphone", "mobile" to "Smartphone",
+        "computer" to "Laptop", "pc" to "Laptop", "monitor" to "Laptop",
+        "truck" to "School Bus", "bus" to "School Bus", "van" to "School Bus",
+        "bike" to "Bicycle", "cycle" to "Bicycle", "motorbike" to "Motorcycle",
+        "plane" to "Airplane", "jet" to "Airplane", "ship" to "Sailboat", "boat" to "Sailboat",
+        "tree" to "Oak Tree", "flower" to "Sunflower", "plant" to "Rose", "leaf" to "Oak Tree",
+        "home" to "House", "building" to "House", "hut" to "House",
+        "person" to "Boy", "man" to "Boy", "woman" to "Girl", "face" to "Boy", "smiley" to "Boy",
+        "guitar" to "Acoustic Guitar", "bat" to "Cricket Bat", "soccer" to "Football", "cup" to "Trophy",
+        "fish" to "Goldfish", "bird" to "Parrot", "bee" to "Honeybee", "dino" to "T-Rex", "dinosaur" to "T-Rex"
+    )
+
     private fun buildStrokesForMatch(
         name: String,
         cx: Float,
@@ -417,29 +470,41 @@ object AiShapePenEngine {
         strokeWidth: Float,
         isRainbow: Boolean
     ): List<BoardStroke> {
-        val key = name.trim().lowercase()
+        val rawKey = name.trim().lowercase()
+        val resolvedName = ALIAS_MAP[rawKey]
+            ?: ALIAS_MAP.entries.firstOrNull { rawKey.contains(it.key) }?.value
+            ?: name.trim()
+        val key = resolvedName.lowercase()
+        val boldWidth = strokeWidth.coerceAtLeast(4.8f)
+
         val geomKind = GEOMETRIC_SHAPES[key]
         if (geomKind != null) {
             val start = Offset(minX, minY)
             val end = Offset(maxX, maxY)
             val pts = ShapeUtils.buildShapePoints(geomKind, start, end)
             return if (pts.size >= 2) {
-                listOf(BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true, isRainbow = isRainbow))
+                listOf(BoardStroke(System.nanoTime(), pts, activeColor, boldWidth, isGeometric = true, isRainbow = isRainbow))
             } else emptyList()
         }
 
         val bpMatch = AiBlueprintEngine.buildBlueprintStrokes(
-            name = name,
+            name = resolvedName,
             cx = cx,
             cy = cy,
             sizePx = sizePx,
-            strokeWidth = strokeWidth,
+            strokeWidth = boldWidth,
             isRainbow = isRainbow,
             colorOverride = null
         )
-        if (bpMatch != null) return bpMatch.second
+        if (bpMatch != null) {
+            return bpMatch.second.map { st ->
+                st.copy(strokeWidth = (st.strokeWidth * 1.32f).coerceIn(3.6f, 7.2f))
+            }
+        }
 
-        val pts = ShapeUtils.buildShapePoints(ShapeKind.CIRCLE, Offset(minX, minY), Offset(maxX, maxY))
-        return listOf(BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true, isRainbow = isRainbow))
+        val fallbackKind = detectSingleStrokeKind(listOf(Offset(minX, minY), Offset(maxX, minY), Offset(maxX, maxY), Offset(minX, maxY)))
+            ?: ShapeKind.CIRCLE
+        val pts = ShapeUtils.buildShapePoints(fallbackKind, Offset(minX, minY), Offset(maxX, maxY))
+        return listOf(BoardStroke(System.nanoTime(), pts, activeColor, boldWidth, isGeometric = true, isRainbow = isRainbow))
     }
 }

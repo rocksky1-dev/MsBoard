@@ -11,8 +11,8 @@ android {
         applicationId = "com.rocksky.msboard"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ((System.currentTimeMillis() / 1000L) - 1700000000L).toInt().coerceAtLeast(100)
+        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "1"}"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -23,8 +23,21 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("msboard-fixed.keystore")
+            storePassword = "msboard123"
+            keyAlias = "msboard"
+            keyPassword = "msboard123"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
