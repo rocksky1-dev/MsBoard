@@ -1019,6 +1019,8 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
     }
 }
 
+}
+
 @Composable
 private fun MsGame3DIcon(size: Dp) {
     Canvas(modifier = Modifier.size(size)) {
