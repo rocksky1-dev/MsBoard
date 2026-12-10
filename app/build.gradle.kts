@@ -72,3 +72,20 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+tasks.configureEach {
+    if (name == "preBuild") {
+        doFirst {
+            val resDir = file("src/main/res")
+            if (resDir.exists()) {
+                resDir.walkTopDown().filter { it.isFile && it.extension.equals("webp", ignoreCase = true) }.forEach { webp ->
+                    val stem = webp.nameWithoutExtension
+                    listOf("jpg", "jpeg", "png").forEach { ext ->
+                        val dup = java.io.File(webp.parentFile, "$stem.$ext")
+                        if (dup.exists()) dup.delete()
+                    }
+                }
+            }
+        }
+    }
+}

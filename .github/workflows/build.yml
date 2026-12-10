@@ -29,6 +29,15 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Clean duplicate drawables & obsolete files
+        run: |
+          find app/src/main/res -type f -name "*.webp" | while read -r webp; do
+            stem="${webp%.webp}"
+            rm -f "${stem}.jpg" "${stem}.jpeg" "${stem}.png"
+          done
+          rm -f app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart1.kt \
+                app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart2.kt
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
