@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.data.BoardRepository
 import com.rocksky.msboard.data.ClassroomRepository
+import com.rocksky.msboard.model.BoardPage
 import com.rocksky.msboard.model.ClassSection
 import com.rocksky.msboard.ui.theme.MsColors
 import kotlinx.coroutines.launch
@@ -66,6 +67,7 @@ private val ControlCardBg = Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Col
 @Composable
 fun ClassroomControlPanel(
     repo: ClassroomRepository,
+    boardPages: List<BoardPage> = emptyList(),
     onExportAndSharePdf: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -84,7 +86,11 @@ fun ClassroomControlPanel(
     var isSendingPpt by remember { mutableStateOf(false) }
     var showBackendConfig by remember { mutableStateOf(false) }
     var backendUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url")) }
+    var firebaseSecretInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "firebase_auth_secret")) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var showAddStudent by remember { mutableStateOf(false) }
+    var newStudentName by remember { mutableStateOf("") }
+    var newStudentRoll by remember { mutableStateOf("") }
 
     val pptPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -250,10 +256,10 @@ fun ClassroomControlPanel(
                     ControlCloseX(ControlNavy, onClick = onClose)
                 }
 
-                // Top Action: Send PPT + Backend Config dot + Refresh
+                // Top Action: Send Picked PPT + Send Current Board PPT + API + Refresh
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -267,7 +273,8 @@ fun ClassroomControlPanel(
                                     pptPickerLauncher.launch(arrayOf(
                                         "application/vnd.ms-powerpoint",
                                         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                        "application/pdf"
+                                        "application/pdf",
+                                        "*/*"
                                     ))
                                 } else if (!isSendingPpt) {
                                     isSendingPpt = true
@@ -275,29 +282,55 @@ fun ClassroomControlPanel(
                                     scope.launch {
                                         val res = repo.sendPptUri(cls.id, selectedPptUri!!)
                                         isSendingPpt = false
+                                        refreshTick++
                                         pptStatus = res.getOrElse { it.message ?: "Delivery failed." }
+                                        selectedPptUri = null
+                                        selectedPptName = null
                                     }
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
                         PaperPlaneIcon(ControlBlue)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text(
-                                text = if (selectedPptUri == null) "Send PPT" else if (isSendingPpt) "Sending..." else "Send ${selectedPptName}",
+                                text = if (selectedPptUri == null) "Pick & Send PPT" else if (isSendingPpt) "Sending..." else "Send ${selectedPptName}",
                                 color = ControlNavy,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text("Share PPT with all students", color = ControlBlue, fontSize = 9.5.sp)
+                            Text("To ${cls.className} (${classStudents.size} students)", color = ControlBlue, fontSize = 9.sp)
                         }
                     }
 
+                    if (boardPages.isNotEmpty()) {
+                        Text(
+                            text = if (isSendingPpt) "..." else "Board PPT",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ControlBlue)
+                                .clickable(enabled = !isSendingPpt) {
+                                    isSendingPpt = true
+                                    pptStatus = "Exporting & sending board PPTX..."
+                                    scope.launch {
+                                        val res = repo.sendBoardPagesAsPptx(cls.id, boardPages, "Class_${cls.className}_Notes")
+                                        isSendingPpt = false
+                                        refreshTick++
+                                        pptStatus = res.getOrElse { it.message ?: "Failed." }
+                                    }
+                                }
+                                .padding(horizontal = 9.dp, vertical = 9.dp)
+                        )
+                    }
+
                     Text(
-                        text = "API",
+                        text = "Firebase",
                         color = ControlBlue,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -340,9 +373,16 @@ fun ClassroomControlPanel(
                         OutlinedTextField(
                             value = backendUrlInput,
                             onValueChange = { backendUrlInput = it },
-                            label = { Text("Student Backend URL", fontSize = 10.sp) },
+                            label = { Text("Firebase RTDB URL (or API URL)", fontSize = 9.5.sp) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1.4f)
+                        )
+                        OutlinedTextField(
+                            value = firebaseSecretInput,
+                            onValueChange = { firebaseSecretInput = it },
+                            label = { Text("Auth Token (opt)", fontSize = 9.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.8f)
                         )
                         Text(
                             text = "Save",
@@ -354,8 +394,9 @@ fun ClassroomControlPanel(
                                 .background(ControlBlue)
                                 .clickable {
                                     BoardRepository.saveConfig(context, "classroom_api_url", backendUrlInput.trim())
+                                    BoardRepository.saveConfig(context, "firebase_auth_secret", firebaseSecretInput.trim())
                                     showBackendConfig = false
-                                    studentStatus = "Backend URL saved."
+                                    studentStatus = "Firebase config saved! Tap Refresh."
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                         )
@@ -363,7 +404,8 @@ fun ClassroomControlPanel(
                 }
 
                 pptStatus?.let {
-                    Text(it, fontSize = 10.sp, color = if (it.startsWith("Delivered")) Color(0xFF16A34A) else MsColors.DangerRed, fontWeight = FontWeight.SemiBold)
+                    val isOk = it.startsWith("Delivered") || it.startsWith("Saved") || it.startsWith("Ready")
+                    Text(it, fontSize = 10.sp, color = if (isOk) Color(0xFF16A34A) else MsColors.DangerRed, fontWeight = FontWeight.SemiBold)
                 }
 
                 // Two Categories Split: Students (Left) | Chats (Right)
@@ -382,7 +424,65 @@ fun ClassroomControlPanel(
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Students (${classStudents.size})", color = ControlBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Students (${classStudents.size})", color = ControlBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (showAddStudent) "Cancel" else "+ Add",
+                                color = ControlBlue,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFE8F1FF))
+                                    .clickable { showAddStudent = !showAddStudent }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (showAddStudent) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = newStudentName,
+                                    onValueChange = { newStudentName = it },
+                                    label = { Text("Name", fontSize = 9.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.4f)
+                                )
+                                OutlinedTextField(
+                                    value = newStudentRoll,
+                                    onValueChange = { newStudentRoll = it.filter { ch -> ch.isDigit() } },
+                                    label = { Text("Roll", fontSize = 9.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.7f)
+                                )
+                                Text(
+                                    text = "Save",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(ControlBlue)
+                                        .clickable {
+                                            if (newStudentName.isNotBlank()) {
+                                                val roll = newStudentRoll.toIntOrNull() ?: (classStudents.size + 1)
+                                                val nameSnap = newStudentName.trim()
+                                                newStudentName = ""
+                                                newStudentRoll = ""
+                                                showAddStudent = false
+                                                scope.launch {
+                                                    repo.addStudent(cls.id, nameSnap, roll)
+                                                    refreshTick++
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
                         HorizontalDivider(color = ControlBlue, thickness = 1.5.dp)
                         OutlinedTextField(
                             value = searchQuery,
@@ -414,12 +514,22 @@ fun ClassroomControlPanel(
                                 ) {
                                     AvatarCircleIcon(ControlBlue)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stu.name, fontSize = 11.sp, color = ControlNavy, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                    Text("#${stu.rollNumber} ${stu.name}", fontSize = 10.5.sp, color = ControlNavy, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                     Text(
                                         text = if (stu.present) "Online" else "Offline",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (stu.present) Color(0xFF16A34A) else MsColors.TextMuted
+                                        color = if (stu.present) Color(0xFF16A34A) else MsColors.TextMuted,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (stu.present) Color(0xFFDCFCE7) else Color(0xFFE2E8F0))
+                                            .clickable {
+                                                scope.launch {
+                                                    repo.toggleAttendance(stu.id)
+                                                    refreshTick++
+                                                }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }

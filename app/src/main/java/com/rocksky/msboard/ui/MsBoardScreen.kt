@@ -19,6 +19,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.Slider
@@ -60,8 +69,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -86,6 +102,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -94,12 +111,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.R
 import com.rocksky.msboard.ai.AgentActions
 import com.rocksky.msboard.ai.AgentMessage
+import com.rocksky.msboard.ai.AiBlueprintEngine
+import com.rocksky.msboard.ai.AiShapePenEngine
 import com.rocksky.msboard.ai.AiBoardAnimator
 import com.rocksky.msboard.ai.AiToolRouter
 import com.rocksky.msboard.data.BoardRepository
@@ -150,6 +170,7 @@ import com.rocksky.msboard.ui.tools.BrowserPopupWindow
 import com.rocksky.msboard.ui.tools.MapsToolHelper
 import com.rocksky.msboard.ui.tools.MapsToolWindow
 import com.rocksky.msboard.ui.tools.MoreToolId
+import com.rocksky.msboard.ui.tools.PerfectCircleBoardOverlay
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
@@ -256,7 +277,9 @@ private fun listSavedProjects(context: android.content.Context): List<File> {
 @Composable
 fun MsBoardScreen() {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { AiBlueprintEngine.init(context) }
+
+    val scope = rememberCoroutineScope()
     val classroomRepo = remember { ClassroomRepository(context) }
     val cloudSync = remember { RestCloudSyncBackend() }
 
@@ -356,6 +379,7 @@ fun MsBoardScreen() {
     var showGamesWin by remember { mutableStateOf(false) }
     var showDiceWin by remember { mutableStateOf(false) }
     var showCaptureWin by remember { mutableStateOf(false) }
+    var showPerfectCircle by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
@@ -394,6 +418,10 @@ fun MsBoardScreen() {
         }
     }
     val pendingInkBatch = remember { mutableStateListOf<BoardStroke>() }
+    val shapePenBatch = remember { mutableStateListOf<BoardStroke>() }
+    var shapePenTrigger by remember { mutableIntStateOf(0) }
+    var shapePenToast by remember { mutableStateOf<String?>(null) }
+    var offlineShapePicker by remember { mutableStateOf<AiShapePenEngine.ShapePenOfflineState?>(null) }
     var inkBatchTrigger by remember { mutableStateOf(0) }
     LaunchedEffect(handwritingEnabled) {
         if (handwritingEnabled) {
@@ -452,6 +480,54 @@ fun MsBoardScreen() {
             BoardRepository.loadConfig(context, "ai_model_id").ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
         )
     }
+    LaunchedEffect(shapePenTrigger) {
+        if (shapePenTrigger == 0 || shapePenBatch.isEmpty()) return@LaunchedEffect
+        offlineShapePicker = null
+        delay(550L)
+        val batch = shapePenBatch.toList()
+        shapePenBatch.clear()
+        if (batch.isEmpty()) return@LaunchedEffect
+        if (aiApiKey.isNotBlank()) shapePenToast = "✨ Shape AI analyzing..."
+        val outcome = AiShapePenEngine.recognizeAndBuild(
+            strokes = batch,
+            baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
+            modelId = aiModelId,
+            apiKey = aiApiKey,
+            activeColor = activeColor,
+            strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
+            isRainbow = isRainbowColor
+        )
+        when (outcome) {
+            is AiShapePenEngine.ShapePenOutcome.AutoReplaced -> {
+                val removeIds = batch.map { it.id }.toSet()
+                val curP = pages[currentPageIdx]
+                val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
+                val adapted = outcome.strokes.map { st ->
+                    val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                    val safeC = when {
+                        st.isRainbow -> st.color
+                        darkBoard && lum < 0.26f -> Color.White
+                        !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
+                        else -> st.color
+                    }
+                    st.copy(color = safeC)
+                }
+                mutatePage {
+                    it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
+                }
+                shapePenToast = "✨ ${outcome.matchedName}"
+                delay(1600L)
+                shapePenToast = null
+            }
+            is AiShapePenEngine.ShapePenOutcome.OfflineCandidates -> {
+                shapePenToast = null
+                offlineShapePicker = outcome.state
+            }
+            null -> {
+                shapePenToast = null
+            }
+        }
+    }
     var aiLoading by remember { mutableStateOf(false) }
     var botAnimState by remember { mutableStateOf(BotAnimState.IDLE) }
     val aiAnimator = remember { AiBoardAnimator() }
@@ -503,10 +579,15 @@ fun MsBoardScreen() {
             AgentMessage(
                 id = 1L,
                 isUser = false,
-                text = "Hello! 👋 How can I help you today?"
+                text = "Hey! 👋 Ask me anything in English or Hinglish!"
             )
         )
     }
+    val aiListState = rememberLazyListState()
+    var aiStreamingMsgId by remember { mutableStateOf<Long?>(null) }
+    var aiPlanTitle by remember { mutableStateOf("Thinking...") }
+    var aiPlanDetail by remember { mutableStateOf("1. Understanding your request...\n2. Selecting best tools & plan...") }
+    val expandedThinkingIds = remember { mutableStateListOf<Long>() }
 
     // Insert text/note
     var noteInput by remember { mutableStateOf("") }
@@ -553,7 +634,7 @@ fun MsBoardScreen() {
             val fileName = resolveDisplayName(uri).lowercase()
             val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
             if (fileName.endsWith(".pptx") || mime.contains("presentation")) {
-                coroutineScope.launch {
+                scope.launch {
                     transferProgress = TransferProgressState(false, 0, 1, "Importing PPTX...")
                     val imported = withContext(Dispatchers.IO) {
                         runCatching {
@@ -601,7 +682,7 @@ fun MsBoardScreen() {
         if (uri != null) {
             val snapshot = pages.toList()
             val dispName = resolveDisplayName(uri).ifBlank { "${savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }}.pptx" }
-            coroutineScope.launch {
+            scope.launch {
                 transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $dispName")
                 val res = withContext(Dispatchers.IO) {
                     runCatching {
@@ -632,7 +713,7 @@ fun MsBoardScreen() {
 
             when {
                 mime == "image/gif" || fileName.endsWith(".gif") -> {
-                    coroutineScope.launch {
+                    scope.launch {
                         val outFile = withContext(Dispatchers.IO) {
                             runCatching {
                                 val dir = File(context.cacheDir, "pptx_media").apply { mkdirs() }
@@ -660,7 +741,7 @@ fun MsBoardScreen() {
                     }
                 }
                 mime.startsWith("video/") || fileName.endsWith(".mp4") || fileName.endsWith(".mov") || fileName.endsWith(".webm") || fileName.endsWith(".m4v") || fileName.endsWith(".mkv") -> {
-                    coroutineScope.launch {
+                    scope.launch {
                         val outFile = withContext(Dispatchers.IO) {
                             runCatching {
                                 val dir = File(context.cacheDir, "pptx_media").apply { mkdirs() }
@@ -704,7 +785,7 @@ fun MsBoardScreen() {
                 }
                 mime == "application/pdf" || fileName.endsWith(".pdf") -> {
                     val startId = pages.size + 1
-                    coroutineScope.launch {
+                    scope.launch {
                         transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
                         val importedPages = withContext(Dispatchers.IO) {
                             runCatching {
@@ -738,7 +819,7 @@ fun MsBoardScreen() {
                 }
                 mime.contains("presentation") || fileName.endsWith(".pptx") -> {
                     val startId = pages.size + 1
-                    coroutineScope.launch {
+                    scope.launch {
                         transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
                         val imported = withContext(Dispatchers.IO) {
                             runCatching {
@@ -817,20 +898,45 @@ fun MsBoardScreen() {
         }
     }
 
+    fun isDarkBoardPage(p: BoardPage): Boolean {
+        val custom = p.customBackgroundColor
+        if (custom != null) {
+            val lum = 0.299f * custom.red + 0.587f * custom.green + 0.114f * custom.blue
+            return lum < 0.45f
+        }
+        return p.background == BoardBackground.DARK_SLATE || p.background == BoardBackground.BLACKBOARD
+    }
+
+    fun adaptColorForBoard(c: Color, p: BoardPage, hasLightCardBg: Boolean = false): Color {
+        if (hasLightCardBg) return c
+        val lum = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
+        val dark = isDarkBoardPage(p)
+        return when {
+            dark && lum < 0.26f -> Color.White
+            !dark && lum > 0.88f -> Color(0xFF0F172A)
+            else -> c
+        }
+    }
+
     val agentActions = remember(currentPageIdx) {
         object : AgentActions {
             override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?) {
-                aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), text, position, color, fontSizeSp, bold, bgColor))
+                val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
+                val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
+                val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
+                aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor))
             }
             override fun drawStroke(stroke: BoardStroke) {
-                aiAnimator.enqueueStroke(stroke)
+                val safeColor = if (stroke.isRainbow) stroke.color else adaptColorForBoard(stroke.color, pages[currentPageIdx])
+                aiAnimator.enqueueStroke(stroke.copy(color = safeColor))
             }
             override fun editTextItem(id: Long, newText: String): Boolean {
                 val found = pages[currentPageIdx].textItems.any { it.id == id }
                 if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(text = newText) else it }) }
                 return found
             }
-            override fun changePenColor(color: Color) { activeColor = color }
+            override fun changePenColor(color: Color) { activeColor = color; isRainbowColor = false }
+            override fun setRainbowPen(enabled: Boolean) { isRainbowColor = enabled }
             override fun changeBrushSize(size: Float) { strokeWidth = size }
             override fun setPenStyle(style: PenStyle) { penStyle = style }
             override fun setPenOpacity(opacity: Float) { penOpacity = opacity }
@@ -1037,6 +1143,7 @@ fun MsBoardScreen() {
                     "maps" -> showMapsWin = true
                     "games" -> showGamesWin = true
                     "dice" -> showDiceWin = true
+                    "perfect_circle" -> showPerfectCircle = true
                     "capture" -> showCaptureWin = true
                     "ruler" -> showRuler = !showRuler
                     "protractor" -> showProtractor = !showProtractor
@@ -1075,7 +1182,11 @@ fun MsBoardScreen() {
                 root.put("canvas", "1280x720")
                 root.put("page", currentPageIdx + 1)
                 root.put("total_pages", pages.size)
+                val darkBg = isDarkBoardPage(cur)
                 root.put("background", cur.background.name)
+                root.put("is_dark_background", darkBg)
+                root.put("active_pen_color", if (isRainbowColor) "rainbow" else String.format("#%06X", 0xFFFFFF and activeColor.hashCode()))
+                root.put("recommended_colors", if (darkBg) org.json.JSONArray(listOf("white", "yellow", "cyan", "lime", "orange", "pink", "rainbow")) else org.json.JSONArray(listOf("black", "blue", "red", "green", "purple", "orange", "rainbow")))
 
                 val sArr = org.json.JSONArray()
                 cur.strokes.takeLast(25).forEach { s ->
@@ -1159,7 +1270,16 @@ fun MsBoardScreen() {
         val dockH = (56f * uiScale).dp
         val iconSz = (19f * uiScale).dp
         val labelSp = (9.5f * uiScale).sp
+        var boardViewportSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        fun geomScreenToBoard(screenPt: Offset): Offset {
+            val z = canvasZoom.coerceAtLeast(0.0005f)
+            val cx = boardViewportSize.width / 2f
+            val cy = boardViewportSize.height / 2f
+            return Offset((screenPt.x - cx - canvasPan.x) / z + cx, (screenPt.y - cy - canvasPan.y) / z + cy)
+        }
+        fun geomStrokeWidth(): Float = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(1f, 4000f)
         BoardCanvas(
+            modifier = Modifier.onSizeChanged { boardViewportSize = it },
             page = currentPage,
             canvasZoom = canvasZoom,
             canvasPan = canvasPan,
@@ -1214,7 +1334,10 @@ fun MsBoardScreen() {
                 mutatePage(recordUndo = stroke.penStyle != PenStyle.LASER) { cur ->
                     cur.copy(strokes = cur.strokes + stroke)
                 }
-                if (handwritingEnabled && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
+                if (activeTool == DockTool.PEN && penInputMode == PenInputMode.SHAPE_PEN && stroke.penStyle != PenStyle.LASER) {
+                    shapePenBatch.add(stroke)
+                    shapePenTrigger++
+                } else if (handwritingEnabled && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
                     pendingInkBatch.add(stroke)
                     inkBatchTrigger++
                 }
@@ -1404,23 +1527,182 @@ fun MsBoardScreen() {
         )
 
         if (showSpotlight) SpotlightOverlay()
+        offlineShapePicker?.let { picker ->
+            val z = canvasZoom.coerceAtLeast(0.0005f)
+            val vCx = boardViewportSize.width / 2f
+            val vCy = boardViewportSize.height / 2f
+            fun b2s(pt: Offset): Offset = Offset((pt.x - vCx) * z + vCx + canvasPan.x, (pt.y - vCy) * z + vCy + canvasPan.y)
+            val sTL = b2s(Offset(picker.minX, picker.minY))
+            val sBR = b2s(Offset(picker.maxX, picker.maxY))
+            val padPx = 14f
+            val boxL = (sTL.x - padPx).coerceIn(8f, (boardViewportSize.width - 80f).coerceAtLeast(8f))
+            val boxT = (sTL.y - padPx).coerceIn(8f, (boardViewportSize.height - 80f).coerceAtLeast(8f))
+            val boxW = ((sBR.x - sTL.x) + padPx * 2f).coerceIn(56f, 520f)
+            val boxH = ((sBR.y - sTL.y) + padPx * 2f).coerceIn(56f, 420f)
+
+            // 1. Dashed Sky-Blue Outline around the drawn sketch
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRoundRect(
+                    color = Color(0x3338BDF8),
+                    topLeft = Offset(boxL, boxT),
+                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f)
+                )
+                drawRoundRect(
+                    color = Color(0xFF0EA5E9),
+                    topLeft = Offset(boxL, boxT),
+                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
+                    style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
+                )
+            }
+
+            // 2. Anchored Side Scrollable 10-Diagram Picker Card (matching user sketch)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val cardWidthPx = with(density) { 216.dp.toPx() }
+            val cardHeightPx = with(density) { 248.dp.toPx() }
+            val rightX = boxL + boxW + 14f
+            val placeRight = rightX + cardWidthPx <= boardViewportSize.width - 12f
+            val cardX = (if (placeRight) rightX else (boxL - cardWidthPx - 14f)).coerceIn(10f, (boardViewportSize.width - cardWidthPx - 10f).coerceAtLeast(10f))
+            val cardY = (boxT + boxH / 2f - cardHeightPx / 2f).coerceIn(10f, (boardViewportSize.height - cardHeightPx - 80f).coerceAtLeast(10f))
+
+            Column(
+                modifier = Modifier
+                    .offset { IntOffset(cardX.toInt(), cardY.toInt()) }
+                    .width(216.dp)
+                    .height(248.dp)
+                    .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x380EA5E9))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F0F7FF))))
+                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF7DD3FC))), RoundedCornerShape(18.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Pick Diagram (10)",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MsColors.InkDark
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFE2E8F0))
+                            .clickable { offlineShapePicker = null },
+                        contentAlignment = Alignment.Center
+                    ) { CloseXIcon(MsColors.InkDark, 10.dp) }
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    gridItems(picker.candidates) { cand ->
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    val built = AiShapePenEngine.buildCandidateReplacement(
+                                        candidateName = cand.name,
+                                        state = picker,
+                                        activeColor = activeColor,
+                                        strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
+                                        isRainbow = isRainbowColor
+                                    )
+                                    val removeIds = picker.batchStrokes.map { it.id }.toSet()
+                                    val curP = pages[currentPageIdx]
+                                    val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
+                                    val adapted = built.map { st ->
+                                        val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                                        val safeC = when {
+                                            st.isRainbow -> st.color
+                                            darkBoard && lum < 0.26f -> Color.White
+                                            !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
+                                            else -> st.color
+                                        }
+                                        st.copy(color = safeC)
+                                    }
+                                    mutatePage {
+                                        it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
+                                    }
+                                    offlineShapePicker = null
+                                    shapePenToast = "✨ ${cand.name}"
+                                }
+                                .padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Canvas(modifier = Modifier.size(54.dp)) {
+                                val sx = size.width / 100f
+                                val sy = size.height / 100f
+                                for (st in cand.previewStrokes) {
+                                    if (st.points.size < 2) continue
+                                    val p = androidx.compose.ui.graphics.Path().apply {
+                                        moveTo(st.points.first().x * sx, st.points.first().y * sy)
+                                        for (i in 1 until st.points.size) lineTo(st.points[i].x * sx, st.points[i].y * sy)
+                                    }
+                                    val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                                    val previewCol = if (lum > 0.85f) Color(0xFF0284C7) else st.color
+                                    drawPath(p, previewCol, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+                                }
+                            }
+                            Text(
+                                text = cand.name,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MsColors.InkDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        shapePenToast?.let { toast ->
+            Text(
+                text = toast,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+        }
         if (showCurtain) ScreenCurtainOverlay()
         if (showRuler) {
             DraggableRulerOverlay(onDrawLine = { p1, p2 ->
+                val bp1 = geomScreenToBoard(p1)
+                val bp2 = geomScreenToBoard(p2)
                 mutatePage { cur ->
-                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth, isGeometric = true))
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(bp1, bp2), activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                 }
             })
         }
         if (showProtractor) {
             DraggableProtractorOverlay(onStampAngle = { origin, deg, len ->
                 val rad = Math.toRadians(deg.toDouble())
-                val pBase = Offset(origin.x - len, origin.y)
-                val pRay = Offset((origin.x - len * kotlin.math.cos(rad)).toFloat(), (origin.y - len * kotlin.math.sin(rad)).toFloat())
+                val pBase = geomScreenToBoard(Offset(origin.x - len, origin.y))
+                val bOrigin = geomScreenToBoard(origin)
+                val pRay = geomScreenToBoard(Offset((origin.x - len * kotlin.math.cos(rad)).toFloat(), (origin.y - len * kotlin.math.sin(rad)).toFloat()))
                 mutatePage { cur ->
                     cur.copy(
-                        strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, origin, pRay), activeColor, strokeWidth),
-                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(origin.x - 40f, origin.y - 36f), activeColor, 16f, true)
+                        strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, bOrigin, pRay), activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor),
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(bOrigin.x - 40f, bOrigin.y - 36f), activeColor, 16f, true)
                     )
                 }
             })
@@ -1462,25 +1744,29 @@ fun MsBoardScreen() {
         }
         if (showSetSquare) {
             DraggableSetSquareOverlay(onStampTriangle = { pts ->
+                val bPts = pts.map { geomScreenToBoard(it) }
                 mutatePage { cur ->
-                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth))
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                 }
             })
         }
         if (showCompass) {
             InteractiveCompassOverlay(
                 onDrawCircle = { center, rad ->
-                    val pts = (0..64).map { i ->
-                        val a = (2.0 * Math.PI * i / 64.0).toFloat()
-                        Offset(center.x + rad * kotlin.math.cos(a), center.y + rad * kotlin.math.sin(a))
+                    val bCenter = geomScreenToBoard(center)
+                    val bRad = rad / canvasZoom.coerceAtLeast(0.0005f)
+                    val pts = (0..72).map { i ->
+                        val a = (2.0 * Math.PI * i / 72.0).toFloat()
+                        Offset(bCenter.x + bRad * kotlin.math.cos(a), bCenter.y + bRad * kotlin.math.sin(a))
                     }
                     mutatePage { cur ->
-                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true))
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                     }
                 },
                 onDrawArc = { arcPts ->
+                    val bPts = arcPts.map { geomScreenToBoard(it) }
                     mutatePage { cur ->
-                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), arcPts, activeColor, strokeWidth))
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                     }
                 }
             )
@@ -1541,6 +1827,14 @@ fun MsBoardScreen() {
                 pages = pages.toList(),
                 currentPageIdx = currentPageIdx,
                 onClose = { showCaptureWin = false }
+            )
+        }
+        if (showPerfectCircle) {
+            val curBg = pages[currentPageIdx].background
+            val darkB = curBg == BoardBackground.DARK_SLATE || curBg == BoardBackground.BLACKBOARD
+            PerfectCircleBoardOverlay(
+                isDarkBoard = darkB,
+                onExit = { showPerfectCircle = false }
             )
         }
         if (showPlotter) {
@@ -1684,7 +1978,7 @@ fun MsBoardScreen() {
                 onExportPng = { BoardExporter.exportPageToPngAndShare(context, currentPage) },
                 onExportPptx = {
                     val snapshot = pages.toList()
-                    coroutineScope.launch {
+                    scope.launch {
                         transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting Presentation.pptx")
                         withContext(Dispatchers.IO) {
                             runCatching {
@@ -1776,6 +2070,7 @@ fun MsBoardScreen() {
         if (activePopup == ActivePopup.CONTROL) {
             ClassroomControlPanel(
                 repo = classroomRepo,
+                boardPages = pages.toList(),
                 onExportAndSharePdf = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
@@ -1830,9 +2125,11 @@ fun MsBoardScreen() {
                 pendingAiImagePreview = null
                 pendingAiImageName = null
                 aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
+                aiPlanTitle = "Thinking..."
+                aiPlanDetail = AiToolRouter.buildInitialPlan(q)
                 aiLoading = true
                 botAnimState = BotAnimState.THINKING
-                coroutineScope.launch {
+                scope.launch {
                     val resp = AiToolRouter.runAgent(
                         baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
                         modelId = aiModelId,
@@ -1840,10 +2137,37 @@ fun MsBoardScreen() {
                         prompt = q,
                         actions = agentActions,
                         onPhaseChange = { phase -> botAnimState = phase },
-                        imageBase64 = finalImgBase64
+                        imageBase64 = finalImgBase64,
+                        onPlanUpdate = { title, detail ->
+                            aiPlanTitle = title
+                            aiPlanDetail = detail
+                        }
                     )
-                    aiMessages.add(resp)
                     aiLoading = false
+                    val fullText = resp.text
+                    if (fullText.isNotEmpty()) {
+                        botAnimState = BotAnimState.EXECUTING
+                        aiStreamingMsgId = resp.id
+                        aiMessages.add(AgentMessage(resp.id, isUser = false, text = "", toolExecuted = null))
+                        val msgIdx = aiMessages.lastIndex
+                        val words = fullText.split(Regex("(?<=\\s)"))
+                        val stepDelay = if (words.size > 60) 10L else 18L
+                        val sb = StringBuilder()
+                        for (w in words) {
+                            if (w.isEmpty()) continue
+                            sb.append(w)
+                            if (msgIdx in aiMessages.indices) {
+                                aiMessages[msgIdx] = aiMessages[msgIdx].copy(text = sb.toString())
+                            }
+                            delay(stepDelay)
+                        }
+                        if (msgIdx in aiMessages.indices) {
+                            aiMessages[msgIdx] = resp
+                        }
+                        aiStreamingMsgId = null
+                    } else {
+                        aiMessages.add(resp)
+                    }
                     botAnimState = BotAnimState.IDLE
                 }
             }
@@ -1877,14 +2201,12 @@ fun MsBoardScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val dotColor = when {
                                     aiApiKey.isBlank() -> MsColors.DangerRed
-                                    botAnimState == BotAnimState.THINKING -> MsColors.SelectBlue
-                                    botAnimState == BotAnimState.EXECUTING -> MsColors.LightBlue
+                                    aiAnimator.isAnimating -> MsColors.LightBlue
                                     else -> Color(0xFF22C55E)
                                 }
                                 val statusText = when {
                                     aiApiKey.isBlank() -> "API Required"
-                                    botAnimState == BotAnimState.THINKING -> "Thinking..."
-                                    (botAnimState == BotAnimState.EXECUTING || aiAnimator.isAnimating) -> "Writing..."
+                                    aiAnimator.isAnimating -> "Writing..."
                                     else -> "Online"
                                 }
                                 Box(modifier = Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(dotColor))
@@ -1908,24 +2230,148 @@ fun MsBoardScreen() {
                     }
                 }
 
+                // Smooth Auto-Scroll during AI planning, typing & new messages
+                LaunchedEffect(aiMessages.size, aiMessages.lastOrNull()?.text?.length, aiLoading, aiPlanTitle, aiPlanDetail) {
+                    val targetIdx = if (aiLoading) aiMessages.size else (aiMessages.size - 1)
+                    if (targetIdx >= 0) {
+                        aiListState.animateScrollToItem(index = targetIdx, scrollOffset = 10_000)
+                    }
+                }
+
                 // Chat Bubble Feed
-                LazyColumn(modifier = Modifier.heightIn(max = 140.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(aiMessages) { msg ->
+                LazyColumn(
+                    state = aiListState,
+                    modifier = Modifier.heightIn(max = 185.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(aiMessages, key = { it.id }) { msg ->
+                        val isStreaming = aiStreamingMsgId == msg.id
+                        val isExpanded = msg.id in expandedThinkingIds
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
+                                .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFDCE8FF)))
-                                    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F8FAFC)))
+                                    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF4F8FAFC)))
                                 )
                                 .border(1.dp, Color.White, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(msg.text, fontSize = 11.5.sp, color = MsColors.InkDark)
+                            if (!msg.isUser && !msg.thinkingLog.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (isExpanded) expandedThinkingIds.remove(msg.id)
+                                            else expandedThinkingIds.add(msg.id)
+                                        }
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    SkyBlueThinkingSpinner(spinning = false, sizeDp = 14.dp)
+                                    Text(
+                                        text = if (isExpanded) "Hide thinking ⌃" else "Show thinking ⌄",
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF0284C7)
+                                    )
+                                }
+                                if (isExpanded) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min)
+                                            .padding(start = 6.dp, bottom = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.5.dp)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
+                                        )
+                                        Text(
+                                            text = msg.thinkingLog,
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontSize = 11.sp,
+                                            lineHeight = 16.sp,
+                                            color = Color(0xFF475569)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = if (isStreaming) "${msg.text}▍" else msg.text,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = if (msg.isUser) FontWeight.Medium else FontWeight.Normal,
+                                color = Color(0xFF1E293B)
+                            )
                             msg.toolExecuted?.let {
-                                Text("✓ $it", fontSize = 9.5.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "✓ $it",
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 10.sp,
+                                    color = MsColors.SelectBlue,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (aiLoading) {
+                        item(key = "ai_thinking_indicator") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xF6FFFFFF))
+                                    .border(1.dp, Color(0xCCBAE6FD), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    SkyBlueThinkingSpinner(spinning = true, sizeDp = 17.dp)
+                                    Text(
+                                        text = aiPlanTitle,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min)
+                                        .padding(start = 7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.5.dp)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                                    )
+                                    Text(
+                                        text = aiPlanDetail,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.5.sp,
+                                        color = Color(0xFF475569)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1989,8 +2435,9 @@ fun MsBoardScreen() {
                     ) {
                         if (aiInput.isEmpty()) {
                             Text(
-                                text = "Ask MSBoard Ai...",
-                                fontSize = 12.sp,
+                                text = "Ask in Hinglish or English...",
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.5.sp,
                                 color = MsColors.TextMuted.copy(alpha = 0.8f)
                             )
                         }
@@ -1999,9 +2446,10 @@ fun MsBoardScreen() {
                             onValueChange = { aiInput = it },
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = MsColors.InkDark,
+                                fontFamily = FontFamily.SansSerif,
+                                color = Color(0xFF1E293B),
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             ),
                             cursorBrush = SolidColor(MsColors.SelectBlue),
                             modifier = Modifier.fillMaxWidth()
@@ -2404,7 +2852,7 @@ fun MsBoardScreen() {
                                 )
                                 Button(
                                     onClick = {
-                                        coroutineScope.launch {
+                                        scope.launch {
                                             sketchfabLoading = true
                                             sketchfabError = null
                                             SketchfabRepository.searchModels(modelSearch).fold(
@@ -2421,7 +2869,7 @@ fun MsBoardScreen() {
                                 listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
                                     PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
                                         modelSearch = topic
-                                        coroutineScope.launch {
+                                        scope.launch {
                                             sketchfabLoading = true
                                             sketchfabError = null
                                             SketchfabRepository.searchModels(topic).fold(
@@ -2663,6 +3111,7 @@ fun MsBoardScreen() {
                             MoreToolId.DICE_ROLLER -> showDiceWin = true
                             MoreToolId.RANDOM_PICKER -> showPicker = true
                             MoreToolId.CAPTURE_SCREEN -> showCaptureWin = true
+                            MoreToolId.PERFECT_CIRCLE -> showPerfectCircle = true
                         }
                     },
                     onClose = { activePopup = ActivePopup.NONE }
@@ -3044,7 +3493,7 @@ fun MsBoardScreen() {
                                 if (hasFullStoragePermission(context)) {
                                     val snapshot = pages.toList()
                                     val targetFile = File(msBoardPublicFolder(), "$safeName.pptx")
-                                    coroutineScope.launch {
+                                    scope.launch {
                                         showSavePptxDialog = false
                                         transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $safeName.pptx")
                                         val res = withContext(Dispatchers.IO) {
@@ -3136,7 +3585,7 @@ fun MsBoardScreen() {
                                         .border(1.dp, Color(0xFFDBEAFE), RoundedCornerShape(12.dp))
                                         .clickable {
                                             if (isPptx) {
-                                                coroutineScope.launch {
+                                                scope.launch {
                                                     showOpenProjectDialog = false
                                                     transferProgress = TransferProgressState(false, 0, 1, "Importing ${file.name}")
                                                     val imported = withContext(Dispatchers.IO) {
@@ -3513,6 +3962,41 @@ private fun LiveAnimatedClock(modifier: Modifier = Modifier) {
             ) { amPmText ->
                 Text(text = amPmText, style = clockStyle)
             }
+        }
+    }
+}
+
+@Composable
+private fun SkyBlueThinkingSpinner(spinning: Boolean = true, sizeDp: Dp = 17.dp) {
+    val rot = if (spinning) {
+        val inf = rememberInfiniteTransition(label = "sky_think")
+        val anim by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing)),
+            label = "sky_rot"
+        )
+        anim
+    } else 0f
+    Canvas(modifier = Modifier.size(sizeDp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rOuter = size.minDimension * 0.46f
+        val rInner = size.minDimension * 0.22f
+        val segCount = 8
+        for (i in 0 until segCount) {
+            val deg = rot + i * (360f / segCount)
+            val rad = Math.toRadians(deg.toDouble())
+            val t = i.toFloat() / (segCount - 1)
+            val col = androidx.compose.ui.graphics.lerp(Color(0xFF38BDF8), Color(0xFF2563EB), t)
+            val alpha = if (spinning) (0.28f + 0.72f * (i.toFloat() / segCount)) else 0.9f
+            drawLine(
+                color = col.copy(alpha = alpha),
+                start = Offset(cx + rInner * kotlin.math.cos(rad).toFloat(), cy + rInner * kotlin.math.sin(rad).toFloat()),
+                end = Offset(cx + rOuter * kotlin.math.cos(rad).toFloat(), cy + rOuter * kotlin.math.sin(rad).toFloat()),
+                strokeWidth = (size.minDimension * 0.13f).coerceAtLeast(1.8f),
+                cap = StrokeCap.Round
+            )
         }
     }
 }

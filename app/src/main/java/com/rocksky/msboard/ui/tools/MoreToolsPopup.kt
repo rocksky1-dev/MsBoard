@@ -63,7 +63,8 @@ enum class MoreToolId {
     DICE_ROLLER,
     RANDOM_PICKER,
     BROWSER,
-    CAPTURE_SCREEN
+    CAPTURE_SCREEN,
+    PERFECT_CIRCLE
 }
 
 /**
@@ -195,7 +196,7 @@ fun MoreToolsMenuPopover(
 ) {
     Column(
         modifier = Modifier
-            .width(418.dp)
+            .width(472.dp)
             .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x382563EB))
             .clip(RoundedCornerShape(24.dp))
             .background(
@@ -278,7 +279,7 @@ fun MoreToolsMenuPopover(
                 onSelectTool(MoreToolId.MAPS)
             }) { MapsPinBlueIcon(30.dp) }
 
-            MoreToolTile("Game", Modifier.weight(1f), {
+            MoreToolTile("MsGame", Modifier.weight(1f), {
                 SoundEffects.playClick()
                 onSelectTool(MoreToolId.GAME)
             }) { GamepadBlueIcon(30.dp) }
@@ -294,14 +295,14 @@ fun MoreToolsMenuPopover(
             }) { RandomCubeBlueIcon(30.dp) }
         }
 
-        // Bottom Row: Google Browser + Capture Screen
+        // Bottom Row: Browser + Perfect Circle + Capture Screen
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.9f)
                     .height(48.dp)
                     .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1E2563EB))
                     .clip(RoundedCornerShape(16.dp))
@@ -313,23 +314,53 @@ fun MoreToolsMenuPopover(
                         SoundEffects.playClick()
                         onSelectTool(MoreToolId.BROWSER)
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrowserGlobeBlueIcon(24.dp)
-                Spacer(Modifier.width(10.dp))
+                BrowserGlobeBlueIcon(22.dp)
+                Spacer(Modifier.width(7.dp))
                 Text(
                     text = "Browser",
                     color = Color(0xFF0F172A),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
             }
 
             Row(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.1f)
+                    .height(48.dp)
+                    .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1E2563EB))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEBF1F6FF)))
+                    )
+                    .border(1.1.dp, Color.White, RoundedCornerShape(16.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        onSelectTool(MoreToolId.PERFECT_CIRCLE)
+                    }
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PerfectCircleBlueIcon(22.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Perfect Circle",
+                    color = Color(0xFF0F172A),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1.1f)
                     .height(48.dp)
                     .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1E2563EB))
                     .clip(RoundedCornerShape(16.dp))
@@ -341,17 +372,18 @@ fun MoreToolsMenuPopover(
                         SoundEffects.playClick()
                         onSelectTool(MoreToolId.CAPTURE_SCREEN)
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CaptureScreenBlueIcon(24.dp)
-                Spacer(Modifier.width(10.dp))
+                CaptureScreenBlueIcon(22.dp)
+                Spacer(Modifier.width(7.dp))
                 Text(
-                    text = "Capture Screen",
+                    text = "Capture",
                     color = Color(0xFF0F172A),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
             }
         }
@@ -655,5 +687,26 @@ fun CaptureScreenBlueIcon(size: Dp = 24.dp) {
         )
         drawLine(Color(0xFF1D4ED8), Offset(w * 0.5f, h * 0.71f), Offset(w * 0.5f, h * 0.86f), strokeWidth = w * 0.1f)
         drawLine(Color(0xFF1D4ED8), Offset(w * 0.3f, h * 0.86f), Offset(w * 0.7f, h * 0.86f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun PerfectCircleBlueIcon(size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val c = Offset(this.size.width / 2f, this.size.height / 2f)
+        val r = this.size.minDimension * 0.39f
+        drawCircle(
+            brush = Brush.sweepGradient(
+                listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF22C55E))
+            ),
+            radius = r,
+            center = c,
+            style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+        )
+        drawCircle(
+            color = Color(0xFF2563EB),
+            radius = 2.8f,
+            center = c
+        )
     }
 }

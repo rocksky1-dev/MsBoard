@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.model.PenInputMode
 import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.icons.PenToolIcon
+import com.rocksky.msboard.ui.icons.ShapesToolIcon
 import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.ui.theme.liquidGlass3D
 import kotlin.math.roundToInt
@@ -134,6 +135,13 @@ fun PenPopover(
                     modifier = Modifier.weight(1f),
                     onClick = { onModeChange(PenInputMode.NORMAL) }
                 ) { tint -> PenToolIcon(tint, sizeDp = 18.dp) }
+
+                PenModeCard(
+                    label = "Shape AI",
+                    selected = penInputMode == PenInputMode.SHAPE_PEN,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onModeChange(PenInputMode.SHAPE_PEN) }
+                ) { tint -> ShapesToolIcon(tint, sizeDp = 18.dp) }
 
                 PenModeCard(
                     label = "Star Pen",

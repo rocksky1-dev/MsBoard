@@ -12,6 +12,7 @@ data class AgentMessage(
     val isUser: Boolean,
     val text: String,
     val toolExecuted: String? = null,
+    val thinkingLog: String? = null,
     val pendingConfirmationPrompt: String? = null,
     val pendingAction: (() -> String)? = null
 )
@@ -21,6 +22,7 @@ interface AgentActions {
     fun drawStroke(stroke: BoardStroke)
     fun editTextItem(id: Long, newText: String): Boolean
     fun changePenColor(color: Color)
+    fun setRainbowPen(enabled: Boolean) {}
     fun changeBrushSize(size: Float)
     fun setPenStyle(style: PenStyle)
     fun setPenOpacity(opacity: Float)

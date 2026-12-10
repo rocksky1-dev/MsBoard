@@ -82,37 +82,35 @@ fun SketchfabModelOverlay(
                 brush = Brush.verticalGradient(listOf(Color(0xEEFFFFFF), Color(0x8838BDF8), Color(0xAA7C3AED))),
                 shape = RoundedCornerShape(22.dp)
             )
-            // 2-finger pinch-to-resize & 2-finger move without blocking 1-finger 3D orbit inside WebView
-            .pointerInput(model.id) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    do {
-                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                        val pressedCount = event.changes.count { it.pressed }
-                        if (pressedCount >= 2 && !isLockedState) {
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            if (abs(zoom - 1f) > 0.008f) {
-                                onResizeState((zoom - 1f) * 320f)
-                            }
-                            if (pan != Offset.Zero) {
-                                onMoveState(pan)
-                            }
-                            event.changes.forEach { it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
     ) {
         // Clean 3D Glass Draggable Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.horizontalGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B))))
-                .pointerInput(model.id, model.isLocked) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        if (!model.isLocked) onMove(dragAmount)
+                .pointerInput(model.id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var lastPos = down.position
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            if (!isLockedState) {
+                                if (pressed.size >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    if (abs(zoom - 1f) > 0.008f) onResizeState((zoom - 1f) * 260f)
+                                    if (pan != Offset.Zero) onMoveState(pan)
+                                } else {
+                                    val ch = pressed.first()
+                                    val delta = ch.position - lastPos
+                                    lastPos = ch.position
+                                    if (delta != Offset.Zero) onMoveState(delta)
+                                }
+                            }
+                            pressed.forEach { it.consume() }
+                        } while (true)
                     }
                 }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -210,6 +208,8 @@ fun SketchfabModelOverlay(
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.mediaPlaybackRequiresUserGesture = false
+                        settings.setSupportZoom(true)
+                        settings.builtInZoomControls = false
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
                         webChromeClient = WebChromeClient()
                         webViewClient = object : WebViewClient() {
@@ -248,7 +248,7 @@ fun SketchfabModelOverlay(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "1 finger: Rotate  •  2 fingers: Move & Resize",
+                        text = "1 finger: Rotate  •  2 fingers: Zoom & Pan 3D  •  Drag top bar to move",
                         color = Color(0xFF94A3B8),
                         fontSize = 10.sp
                     )

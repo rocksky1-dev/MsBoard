@@ -129,7 +129,7 @@ fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     // Top 36% of ruler (cm tick zone) draws straight line along ruler edge!
-                    val isEdgeDraw = curOnDrawLine != null && down.position.y <= size.height * 0.44f
+                    val isEdgeDraw = curOnDrawLine != null && down.position.y <= size.height * 0.52f
                     if (isEdgeDraw) {
                         val sx = down.position.x.coerceIn(0f, size.width.toFloat())
                         drawStartX = sx
@@ -428,13 +428,19 @@ fun InteractiveCompassOverlay(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val (hingeTop, pencilTip) = computeHingeAndTip(needleCenter, radiusPx, pencilAngleDeg)
+                        val clampPos = Offset(
+                            hingeTop.x + (pencilTip.x - hingeTop.x) * 0.68f,
+                            hingeTop.y + (pencilTip.y - hingeTop.y) * 0.68f
+                        )
                         val distHinge = hypot(down.position.x - hingeTop.x, down.position.y - hingeTop.y)
                         val distTip = hypot(down.position.x - pencilTip.x, down.position.y - pencilTip.y)
                         val distCenter = hypot(down.position.x - needleCenter.x, down.position.y - needleCenter.y)
+                        val distClamp = hypot(down.position.x - clampPos.x, down.position.y - clampPos.y)
 
                         val mode = when {
-                            distTip <= 72f -> 2 // Rotate/draw & stretch radius
-                            distHinge <= 72f || distCenter <= 54f -> 1 // Move entire compass
+                            distTip <= 76f -> 2 // Rotate pencil tip to draw clean arc/circle at locked radius
+                            distClamp <= 64f -> 3 // Drag clamp to adjust radius cleanly WITHOUT drawing
+                            distHinge <= 76f || distCenter <= 58f -> 1 // Move entire compass
                             else -> 0
                         }
                         if (mode == 0) return@awaitEachGesture
@@ -442,8 +448,11 @@ fun InteractiveCompassOverlay(
                         down.consume()
                         liveArcPoints.clear()
                         var lastPos = down.position
+                        var prevDeg = pencilAngleDeg
+                        var totalSweepDeg = 0f
                         if (mode == 2) {
-                            liveArcPoints.add(pencilTip)
+                            val initRad = Math.toRadians(pencilAngleDeg.toDouble())
+                            liveArcPoints.add(Offset(needleCenter.x + radiusPx * cos(initRad).toFloat(), needleCenter.y + radiusPx * sin(initRad).toFloat()))
                         }
 
                         while (true) {
@@ -455,16 +464,20 @@ fun InteractiveCompassOverlay(
                             lastPos = pt
 
                             if (mode == 1) {
-                                // Move entire compass via top blue grip
                                 needleCenter += delta
+                            } else if (mode == 3) {
+                                val dx = pt.x - needleCenter.x
+                                val dy = pt.y - needleCenter.y
+                                radiusPx = hypot(dx, dy).coerceIn(50f, 340f)
                             } else if (mode == 2) {
                                 val dx = pt.x - needleCenter.x
                                 val dy = pt.y - needleCenter.y
-                                val newR = hypot(dx, dy).coerceIn(50f, 340f)
-                                if (!curLockRadius) {
-                                    radiusPx = newR
-                                }
                                 val newDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                                var stepDeg = newDeg - prevDeg
+                                if (stepDeg > 180f) stepDeg -= 360f
+                                if (stepDeg < -180f) stepDeg += 360f
+                                totalSweepDeg += stepDeg
+                                prevDeg = newDeg
                                 pencilAngleDeg = newDeg
                                 val rad = Math.toRadians(newDeg.toDouble())
                                 val arcPt = Offset(
@@ -472,18 +485,17 @@ fun InteractiveCompassOverlay(
                                     needleCenter.y + radiusPx * sin(rad).toFloat()
                                 )
                                 val prev = liveArcPoints.lastOrNull()
-                                if (prev == null || hypot(arcPt.x - prev.x, arcPt.y - prev.y) > 4f) {
+                                if (prev == null || hypot(arcPt.x - prev.x, arcPt.y - prev.y) > 3f) {
                                     liveArcPoints.add(arcPt)
                                 }
                             }
                         }
 
-                        if (mode == 2 && liveArcPoints.size >= 4) {
-                            val pts = liveArcPoints.toList()
-                            if (curOnDrawArc != null) {
-                                curOnDrawArc?.invoke(pts)
-                            } else {
+                        if (mode == 2 && liveArcPoints.size >= 3) {
+                            if (abs(totalSweepDeg) >= 290f || curOnDrawArc == null) {
                                 curOnDrawCircle(needleCenter, radiusPx)
+                            } else {
+                                curOnDrawArc?.invoke(liveArcPoints.toList())
                             }
                         }
                         liveArcPoints.clear()
@@ -609,17 +621,28 @@ fun InteractiveCompassOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(String.format("%.1fcm", radiusPx / 36f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MsColors.InkDark)
             Text(
-                text = if (lockRadius) "Locked" else "Stretch",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (lockRadius) MsColors.SelectBlue else MsColors.TextMuted,
+                text = "−",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MsColors.SelectBlue,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (lockRadius) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
-                    .clickable { lockRadius = !lockRadius }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .clickable { radiusPx = (radiusPx - 18f).coerceIn(50f, 340f) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+            Text(String.format("%.1f cm", radiusPx / 36f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MsColors.InkDark)
+            Text(
+                text = "+",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MsColors.SelectBlue,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .clickable { radiusPx = (radiusPx + 18f).coerceIn(50f, 340f) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             )
             Text(
                 text = "◯",

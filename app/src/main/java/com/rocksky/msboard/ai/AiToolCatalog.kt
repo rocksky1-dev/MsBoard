@@ -155,7 +155,9 @@ object AiToolCatalog {
         ToolSpec("toggle_ruler", "Show or hide interactive Ruler geometry tool", emptyMap()),
         ToolSpec("toggle_protractor", "Show or hide interactive Protractor geometry tool", emptyMap()),
         ToolSpec("toggle_setsquare", "Show or hide interactive Set Square geometry tool", emptyMap()),
-        ToolSpec("toggle_presentation", "Toggle fullscreen Presentation mode", emptyMap())
+        ToolSpec("toggle_presentation", "Toggle fullscreen Presentation mode", emptyMap()),
+        ToolSpec("search_blueprints", "Search 1,170+ built-in 2D vector blueprints (animals, birds, marine, insects, dinosaurs, fruits, vegetables, plants, food, anime, cartoons, superheroes, people/characters, scenery/sky/clouds/road, vehicles, landmarks, architecture, anatomy, science, chemistry atoms, space/interstellar, electronics, tools, music, sports, everyday)", mapOf("query" to "string", "category" to "string")),
+        ToolSpec("draw_blueprint", "Draw any of the 1,170+ built-in accurate 2D vector blueprints onto the board by name (e.g. Goku, Naruto, Tanjiro, Motu, Patlu, Doraemon, Spider-Man, Iron Man, Thor, Boy, Girl, Elephant, Apple, Taj Mahal, Rocket, Road, Cloud, Interstellar Black Hole)", mapOf("name" to "string", "x" to "number", "y" to "number", "sizePx" to "number", "showLabels" to "boolean"))
     )
 
     fun buildOpenAiToolsJson(): JSONArray {

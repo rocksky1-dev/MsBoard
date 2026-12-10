@@ -1,13 +1,22 @@
 package com.rocksky.msboard.ui.tools
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,105 +25,327 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.rocksky.msboard.audio.SoundEffects
-import com.rocksky.msboard.data.BoardRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
-enum class GameId(val title: String, val badge: String, val accent: Long) {
-    SNAKE("Snake", "Classic", 0xFF16A34A),
-    DINO_JUMP("Dino Jump", "Runner", 0xFF0284C7),
-    PLATFORM("Platform\nAdventure", "Action", 0xFF2563EB),
-    FLAPPY("Flappy Wing", "Arcade", 0xFFD97706),
-    BRICK("Brick\nBreaker", "Physics", 0xFF7C3AED),
-    SPACE("Space\nShooter", "Sci-Fi", 0xFF0891B2),
-    CAR_RACE("Car Racing", "Speed", 0xFFDC2626),
-    FRUIT("Fruit\nCatcher", "Reflex", 0xFFEA580C),
-    MEMORY("Memory\nMatch", "Brain", 0xFF4F46E5),
-    TIC_TAC_TOE("Tic-Tac-Toe", "2P / AI", 0xFF0D9488)
-}
+data class MsGameItem(
+    val slug: String,
+    val title: String,
+    val category: String,
+    val pageUrl: String,
+    val imageUrl: String = ""
+)
 
-enum class GameDifficulty(val label: String, val speedMult: Float) {
-    EASY("Easy", 0.8f),
-    NORMAL("Normal", 1.0f),
-    HARD("Hard", 1.35f)
-}
+private object MsGameRepository {
+    private val CURATED_3D_GAMES = listOf(
+        MsGameItem("subway-surfers", "Subway Surfers", "Runner", "https://poki.com/en/g/subway-surfers"),
+        MsGameItem("temple-run-2", "Temple Run 2", "Runner", "https://poki.com/en/g/temple-run-2"),
+        MsGameItem("drive-mad", "Drive Mad", "Racing", "https://poki.com/en/g/drive-mad"),
+        MsGameItem("drift-hunters", "Drift Hunters", "Racing", "https://poki.com/en/g/drift-hunters"),
+        MsGameItem("madalin-stunt-cars-2", "Madalin Stunt Cars 2", "Racing", "https://poki.com/en/g/madalin-stunt-cars-2"),
+        MsGameItem("smash-karts", "Smash Karts", "Action", "https://poki.com/en/g/smash-karts"),
+        MsGameItem("venge-io", "Venge.io", "Action", "https://poki.com/en/g/venge-io"),
+        MsGameItem("combat-reloaded", "Combat Reloaded", "Action", "https://poki.com/en/g/combat-reloaded"),
+        MsGameItem("crazy-cars", "Crazy Cars", "Racing", "https://poki.com/en/g/crazy-cars"),
+        MsGameItem("parkour-race", "Parkour Race", "Runner", "https://poki.com/en/g/parkour-race"),
+        MsGameItem("tunnel-rush", "Tunnel Rush", "Runner", "https://poki.com/en/g/tunnel-rush"),
+        MsGameItem("football-legends", "Football Legends", "Sports", "https://poki.com/en/g/football-legends"),
+        MsGameItem("cricket-world-cup", "Cricket World Cup", "Sports", "https://poki.com/en/g/cricket-world-cup"),
+        MsGameItem("moto-x3m", "Moto X3M", "Racing", "https://poki.com/en/g/moto-x3m"),
+        MsGameItem("stunt-car-challenge-3", "Stunt Car Challenge 3", "Racing", "https://poki.com/en/g/stunt-car-challenge-3"),
+        MsGameItem("stickman-hook", "Stickman Hook", "Action", "https://poki.com/en/g/stickman-hook")
+    )
 
-enum class GameState { READY, PLAYING, PAUSED, GAME_OVER }
-
-object GameScoreStore {
-    fun getHighScore(context: Context, gameId: GameId): Int {
-        return BoardRepository.loadConfig(context, "msboard_hs_${gameId.name}").toIntOrNull() ?: 0
+    fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    fun updateHighScore(context: Context, gameId: GameId, score: Int): Int {
-        val prev = getHighScore(context, gameId)
-        if (score > prev) {
-            BoardRepository.saveConfig(context, "msboard_hs_${gameId.name}", score.toString())
-            return score
+    private fun fetchHtml(urlStr: String, timeoutMs: Int = 6000): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            instanceFollowRedirects = true
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            )
+            setRequestProperty("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
         }
-        return prev
+        return try {
+            val code = conn.responseCode
+            if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else ""
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun prettifySlug(slug: String): String {
+        return slug.split("-")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    }
+
+    private fun parseGamesFromHtml(html: String, defaultCat: String): List<MsGameItem> {
+        if (html.isBlank()) return emptyList()
+        val found = linkedMapOf<String, MsGameItem>()
+
+        val anchorRegex = Regex(
+            """href=["'](?:https://poki\.com)?/en/g/([a-z0-9-]+)["']([^>]*>(?:(?!</a).){0,800})""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        val imgRegex = Regex("""(?:src|data-src)=["'](https://img\.poki-cdn\.com[^"']+)["']""", RegexOption.IGNORE_CASE)
+        val altRegex = Regex("""alt=["']([^"']{2,60})["']""", RegexOption.IGNORE_CASE)
+
+        for (m in anchorRegex.findAll(html)) {
+            val slug = m.groupValues[1].trim()
+            if (slug.isBlank() || found.containsKey(slug)) continue
+            val chunk = m.groupValues[2]
+            val imgUrl = imgRegex.find(chunk)?.groupValues?.get(1)?.replace("&amp;", "&") ?: ""
+            val titleRaw = altRegex.find(chunk)?.groupValues?.get(1)?.trim()
+                ?.takeIf { !it.contains("poki", ignoreCase = true) }
+                ?: prettifySlug(slug)
+            found[slug] = MsGameItem(
+                slug = slug,
+                title = titleRaw,
+                category = defaultCat,
+                pageUrl = "https://poki.com/en/g/$slug",
+                imageUrl = imgUrl
+            )
+            if (found.size >= 24) break
+        }
+
+        if (found.size < 8) {
+            val slugRegex = Regex("\"slug\"\\s*:\\s*\"([a-z0-9-]+)\"[^}]{0,220}?\"title\"\\s*:\\s*\"([^\"]{2,60})\"")
+            for (m in slugRegex.findAll(html)) {
+                val slug = m.groupValues[1].trim()
+                val title = m.groupValues[2].trim()
+                if (slug.isNotBlank() && !found.containsKey(slug)) {
+                    found[slug] = MsGameItem(
+                        slug = slug,
+                        title = title,
+                        category = defaultCat,
+                        pageUrl = "https://poki.com/en/g/$slug"
+                    )
+                }
+                if (found.size >= 24) break
+            }
+        }
+        return found.values.toList()
+    }
+
+    /**
+     * Returns Pair(gamesList, hadNetworkFailure).
+     */
+    suspend fun search3DGames(query: String, category: String): Pair<List<MsGameItem>, Boolean> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        var networkFailed = false
+        val liveList = try {
+            val url = if (q.isNotBlank()) {
+                "https://poki.com/en/search?q=${URLEncoder.encode(q, "UTF-8")}"
+            } else {
+                "https://poki.com/en/3d"
+            }
+            val html = fetchHtml(url)
+            parseGamesFromHtml(html, if (category == "All 3D") "3D" else category)
+        } catch (_: IOException) {
+            networkFailed = true
+            emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        if (networkFailed) {
+            return@withContext emptyList<MsGameItem>() to true
+        }
+
+        val curatedFiltered = CURATED_3D_GAMES.filter { g ->
+            val catOk = category == "All 3D" || g.category.equals(category, ignoreCase = true)
+            val qOk = q.isBlank() || g.title.contains(q, ignoreCase = true) || g.slug.contains(q.replace(" ", "-"), ignoreCase = true)
+            catOk && qOk
+        }
+
+        val merged = linkedMapOf<String, MsGameItem>()
+        for (g in liveList) merged[g.slug] = g
+        for (g in curatedFiltered) {
+            val prev = merged[g.slug]
+            if (prev == null) {
+                merged[g.slug] = g
+            } else if (prev.imageUrl.isBlank() && g.imageUrl.isNotBlank()) {
+                merged[g.slug] = prev.copy(imageUrl = g.imageUrl)
+            }
+        }
+        merged.values.take(24) to false
+    }
+
+    suspend fun loadGameThumbnail(game: MsGameItem): ImageBitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            var imgUrl = game.imageUrl
+            if (imgUrl.isBlank()) {
+                val html = fetchHtml(game.pageUrl, timeoutMs = 4500)
+                val ogMatch = Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                    .find(html)
+                    ?: Regex("""<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']""", RegexOption.IGNORE_CASE)
+                        .find(html)
+                imgUrl = ogMatch?.groupValues?.get(1)?.replace("&amp;", "&").orEmpty()
+            }
+            if (imgUrl.isBlank()) return@withContext null
+            val conn = (URL(imgUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4500
+                readTimeout = 4500
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
     }
 }
+
+private const val MSGAME_IMMERSIVE_JS = """
+(function() {
+  try {
+    document.title = 'MsGame';
+    var styleId = 'msgame-clean-style';
+    if (!document.getElementById(styleId)) {
+      var st = document.createElement('style');
+      st.id = styleId;
+      st.innerHTML = 'header, nav, footer, aside, [class*="Header"], [class*="Footer"], [class*="Nav"], [class*="Cookie"], [class*="Banner"], [data-testid*="logo"], [aria-label*="Poki"] { display: none !important; opacity: 0 !important; pointer-events: none !important; } body, html { overflow: hidden !important; background: #0B1120 !important; margin: 0 !important; padding: 0 !important; }';
+      document.head.appendChild(st);
+    }
+    var ifr = document.querySelector('iframe#game-element, iframe[src*="game"], iframe[src*="poki-gdn"], iframe');
+    if (ifr && ifr.src && ifr.src.indexOf('http') === 0) {
+      ifr.style.position = 'fixed';
+      ifr.style.top = '0';
+      ifr.style.left = '0';
+      ifr.style.width = '100vw';
+      ifr.style.height = '100vh';
+      ifr.style.border = 'none';
+      ifr.style.zIndex = '999999';
+      ifr.style.background = '#0B1120';
+    }
+  } catch (e) {}
+})();
+"""
 
 @Composable
 fun GamesHubToolWindow(onClose: () -> Unit) {
     val context = LocalContext.current
-    var activeGame by remember { mutableStateOf<GameId?>(null) }
-    var difficulty by remember { mutableStateOf(GameDifficulty.NORMAL) }
-    var muted by remember { mutableStateOf(SoundEffects.isMuted) }
-    var bgmOn by remember { mutableStateOf(SoundEffects.isBgmEnabled) }
-    var refreshTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
 
-    DisposableEffect(Unit) {
-        SoundEffects.init(context)
-        muted = SoundEffects.isMuted
-        bgmOn = SoundEffects.isBgmEnabled
-        if (bgmOn && !muted) SoundEffects.startBgm()
-        onDispose {
-            SoundEffects.stopBgm()
+    var searchQuery by remember { mutableStateOf("") }
+    var activeCategory by remember { mutableStateOf("All 3D") }
+    var isOnline by remember { mutableStateOf(MsGameRepository.isNetworkAvailable(context)) }
+    var isLoading by remember { mutableStateOf(false) }
+    var games by remember { mutableStateOf<List<MsGameItem>>(emptyList()) }
+    var playingGame by remember { mutableStateOf<MsGameItem?>(null) }
+    var webLoading by remember { mutableStateOf(false) }
+    var webReloadTick by remember { mutableIntStateOf(0) }
+    var retryTick by remember { mutableIntStateOf(0) }
+    val thumbCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+
+    fun triggerSearch(q: String = searchQuery, cat: String = activeCategory) {
+        val onlineNow = MsGameRepository.isNetworkAvailable(context)
+        isOnline = onlineNow
+        if (!onlineNow) {
+            playingGame = null
+            games = emptyList()
+            return
+        }
+        scope.launch {
+            isLoading = true
+            val (list, netFailed) = MsGameRepository.search3DGames(q, cat)
+            if (netFailed) {
+                isOnline = false
+                playingGame = null
+                games = emptyList()
+            } else {
+                games = list
+            }
+            isLoading = false
         }
     }
 
+    LaunchedEffect(activeCategory, retryTick) {
+        triggerSearch(searchQuery, activeCategory)
+    }
+
     DraggableToolWindow(
-        title = activeGame?.title?.replace("\n", " ") ?: "MsBoard Arcade (10 Offline Games)",
-        width = 500.dp,
-        height = 436.dp,
-        initialX = 130f,
-        initialY = 18f,
-        headerIcon = { GamepadBlueIcon(20.dp) },
-        onClose = {
-            SoundEffects.stopBgm()
-            onClose()
-        },
+        title = if (playingGame != null) "MsGame • ${playingGame!!.title}" else "MsGame — 3D Arcade",
+        width = if (playingGame != null) 640.dp else 560.dp,
+        height = if (playingGame != null) 466.dp else 454.dp,
+        initialX = 100f,
+        initialY = 14f,
+        headerIcon = { MsGame3DIcon(22.dp) },
+        onClose = onClose,
         headerExtra = {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (activeGame != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (playingGame != null) {
                     Text(
-                        text = "← Games",
+                        text = "← MsGame",
                         color = Color(0xFF1D4ED8),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -123,296 +354,469 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                             .background(Color(0xFFDBEAFE))
                             .clickable {
                                 SoundEffects.playClick()
-                                activeGame = null
-                                refreshTick++
+                                playingGame = null
                             }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = "↻",
+                        color = Color(0xFF0F172A),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                            .clickable {
+                                SoundEffects.playClick()
+                                webLoading = true
+                                webReloadTick++
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                Text(
-                    text = if (bgmOn && !muted) "BGM: ON" else "BGM: OFF",
-                    color = if (bgmOn && !muted) Color(0xFF15803D) else Color(0xFF64748B),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (bgmOn && !muted) Color(0xFFDCFCE7) else Color(0xFFF1F5F9))
-                        .clickable {
-                            val next = !bgmOn
-                            bgmOn = next
-                            SoundEffects.setBgmEnabled(context, next)
-                        }
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                )
-                Text(
-                    text = if (muted) "Muted" else "SFX",
-                    color = if (muted) Color(0xFFDC2626) else Color(0xFF1D4ED8),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (muted) Color(0xFFFEE2E2) else Color(0xFFDBEAFE))
-                        .clickable {
-                            val next = !muted
-                            muted = next
-                            SoundEffects.setMuted(context, next)
-                            if (!next && bgmOn) SoundEffects.startBgm()
-                        }
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                )
+                        .background(if (isOnline) Color(0xFFDCFCE7) else Color(0xFFFEE2E2))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (isOnline) Color(0xFF16A34A) else Color(0xFFDC2626))
+                    )
+                    Text(
+                        text = if (isOnline) "3D Online" else "Offline",
+                        color = if (isOnline) Color(0xFF15803D) else Color(0xFFDC2626),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     ) {
-        if (activeGame == null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (!isOnline) {
+            // No Internet Screen
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
             ) {
-                Text("Difficulty:", color = Color(0xFF475569), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                GameDifficulty.values().forEach { d ->
-                    val sel = difficulty == d
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (sel) Color(0xFF2563EB) else Color.White)
-                            .border(1.dp, if (sel) Color(0xFF1D4ED8) else Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFEE2E2))
+                            .border(1.5.dp, Color(0xFFFCA5A5), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(30.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawArc(
+                                color = Color(0xFFDC2626),
+                                startAngle = 215f,
+                                sweepAngle = 110f,
+                                useCenter = false,
+                                topLeft = Offset(w * 0.08f, h * 0.2f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.84f),
+                                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = Color(0xFFDC2626),
+                                startAngle = 220f,
+                                sweepAngle = 100f,
+                                useCenter = false,
+                                topLeft = Offset(w * 0.25f, h * 0.42f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.5f, h * 0.5f),
+                                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                            )
+                            drawCircle(Color(0xFFDC2626), radius = 3.5f, center = Offset(w * 0.5f, h * 0.78f))
+                            drawLine(
+                                color = Color(0xFFDC2626),
+                                start = Offset(w * 0.16f, h * 0.16f),
+                                end = Offset(w * 0.84f, h * 0.84f),
+                                strokeWidth = 3.8f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                    Text(
+                        text = "No Internet!",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFDC2626)
+                    )
+                    Text(
+                        text = "Connect to Wi-Fi or mobile data to browse and play 3D games on MsGame.",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.5.sp,
+                        color = Color(0xFF475569),
+                        textAlign = TextAlign.Center
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .shadow(6.dp, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
                             .clickable {
                                 SoundEffects.playClick()
-                                difficulty = d
+                                retryTick++
                             }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 24.dp, vertical = 9.dp)
                     ) {
-                        Text(d.label, color = if (sel) Color.White else Color(0xFF0F172A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "↻ Retry",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Text("Real Physics • SFX", color = Color(0xFF15803D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(5),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        } else if (playingGame != null) {
+            // Immersive MsGame 3D Player
+            val game = playingGame!!
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0B1120))
+                    .border(1.dp, Color(0xFF7DD3FC), RoundedCornerShape(14.dp))
             ) {
-                items(GameId.values().toList()) { g ->
-                    val hs = remember(g, refreshTick) { GameScoreStore.getHighScore(context, g) }
-                    val accent = Color(g.accent)
-                    Column(
-                        modifier = Modifier
-                            .height(146.dp)
-                            .shadow(3.dp, RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF8FAFC))))
-                            .border(1.2.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            .clickable {
-                                SoundEffects.playClick()
-                                activeGame = g
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            webChromeClient = WebChromeClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val u = request?.url?.toString().orEmpty()
+                                    if (u.startsWith("https://poki.com/en/g/") || u.contains("poki-gdn") || u.contains("game")) {
+                                        return false
+                                    }
+                                    return true
+                                }
+
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    webLoading = true
+                                }
+
+                                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                    view?.evaluateJavascript(MSGAME_IMMERSIVE_JS, null)
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    view?.evaluateJavascript(MSGAME_IMMERSIVE_JS, null)
+                                    view?.postDelayed({ view.evaluateJavascript(MSGAME_IMMERSIVE_JS, null) }, 900L)
+                                    webLoading = false
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        webLoading = false
+                                        if (!MsGameRepository.isNetworkAvailable(ctx)) {
+                                            isOnline = false
+                                            playingGame = null
+                                        }
+                                    }
+                                }
                             }
-                            .padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
+                            tag = game.slug
+                            loadUrl(game.pageUrl)
+                        }
+                    },
+                    update = { wv ->
+                        val expectedTag = "${game.slug}#$webReloadTick"
+                        if (wv.tag != expectedTag) {
+                            wv.tag = expectedTag
+                            wv.loadUrl(game.pageUrl)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (webLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xD90B1120)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = g.badge,
-                            color = accent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(accent.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                        GameIconArt(g, accent, 40.dp)
-                        Text(
-                            text = g.title,
-                            color = Color(0xFF0F172A),
-                            fontSize = 11.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2
-                        )
-                        Text(
-                            text = "Best: $hs",
-                            color = Color(0xFF64748B),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MsGame3DIcon(42.dp)
+                            CircularProgressIndicator(color = Color(0xFF38BDF8), strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                            Text(
+                                text = "Launching ${game.title}...",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         } else {
-            val g = activeGame!!
-            when (g) {
-                GameId.SNAKE -> SnakeGameView(difficulty)
-                GameId.DINO_JUMP -> DinoJumpGameView(difficulty)
-                GameId.PLATFORM -> PlatformAdventureGameView(difficulty)
-                GameId.FLAPPY -> FlappyWingGameView(difficulty)
-                GameId.BRICK -> BrickBreakerGameView(difficulty)
-                GameId.SPACE -> SpaceShooterGameView(difficulty)
-                GameId.CAR_RACE -> CarRacingGameView(difficulty)
-                GameId.FRUIT -> FruitCatcherGameView(difficulty)
-                GameId.MEMORY -> MemoryMatchGameView(difficulty)
-                GameId.TIC_TAC_TOE -> TicTacToeGameView(difficulty)
-            }
-        }
-    }
-}
-
-@Composable
-fun GameShell(
-    gameId: GameId,
-    score: Int,
-    state: GameState,
-    extraHud: String = "",
-    onStart: () -> Unit,
-    onPauseToggle: () -> Unit,
-    onRestart: () -> Unit,
-    board: @Composable BoxScope.() -> Unit
-) {
-    val context = LocalContext.current
-    val highScore = remember(gameId, score, state) {
-        GameScoreStore.updateHighScore(context, gameId, score)
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Sleek Arcade HUD
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.horizontalGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B))))
-                .border(1.dp, Color(0xFF334155), RoundedCornerShape(12.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Score: $score", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Best: $highScore", color = Color(0xFFFBBF24), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                if (extraHud.isNotBlank()) {
-                    Text(extraHud, color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (state == GameState.PLAYING || state == GameState.PAUSED) {
-                    Text(
-                        text = if (state == GameState.PAUSED) "▶ Resume" else "❚❚ Pause",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF2563EB))
-                            .clickable { SoundEffects.playClick(); onPauseToggle() }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-                Text(
-                    text = "↻ Retry",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF059669))
-                        .clickable { SoundEffects.playClick(); onRestart() }
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF070D19))
-                .border(1.4.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
-        ) {
-            board()
-
-            if (state != GameState.PLAYING) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xCC090F1E)),
-                    contentAlignment = Alignment.Center
+            // MsGame Search Bar + Categories + 3D Game Cards
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xEE1E293B), Color(0xEE0F172A))))
-                            .border(1.2.dp, Color(0x6638BDF8), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 28.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .weight(1f)
+                            .height(42.dp)
+                            .shadow(2.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x140F172A))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .border(1.2.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = when (state) {
-                                GameState.READY -> gameId.title.replace("\n", " ")
-                                GameState.PAUSED -> "Game Paused"
-                                GameState.GAME_OVER -> if (score >= highScore && score > 0) "New High Score!" else "Game Over"
-                                else -> ""
-                            },
-                            color = if (state == GameState.GAME_OVER && score >= highScore && score > 0) Color(0xFFFBBF24) else Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        if (state == GameState.GAME_OVER) {
+                        Canvas(modifier = Modifier.size(15.dp)) {
+                            val r = size.minDimension * 0.34f
+                            val c = Offset(r + 1f, r + 1f)
+                            drawCircle(Color(0xFF64748B), radius = r, center = c, style = Stroke(width = 2.2f))
+                            drawLine(
+                                Color(0xFF64748B),
+                                start = Offset(c.x + r * 0.72f, c.y + r * 0.72f),
+                                end = Offset(size.width - 1f, size.height - 1f),
+                                strokeWidth = 2.4f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search 3D games on MsGame...",
+                                    fontSize = 12.5.sp,
+                                    color = Color(0xFF94A3B8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 12.5.sp,
+                                    color = Color(0xFF0F172A),
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(Color(0xFF0EA5E9)),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { triggerSearch(searchQuery, activeCategory) }),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
                             Text(
-                                text = "Score: $score   •   Best: $highScore",
-                                color = Color(0xFF38BDF8),
-                                fontSize = 14.sp,
+                                text = "✕",
+                                color = Color(0xFF64748B),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        searchQuery = ""
+                                        triggerSearch("", activeCategory)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x330284C7))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                            .clickable {
+                                SoundEffects.playClick()
+                                triggerSearch(searchQuery, activeCategory)
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Search", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Category Chips
+                val cats = listOf("All 3D", "Racing", "Action", "Runner", "Sports")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(cats) { cat ->
+                        val sel = activeCategory == cat
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (sel) Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)))
+                                    else SolidColor(Color.White)
+                                )
+                                .border(1.dp, if (sel) Color(0xFF0284C7) else Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    SoundEffects.playClick()
+                                    activeCategory = cat
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = cat,
+                                color = if (sel) Color.White else Color(0xFF334155),
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))))
-                                    .clickable {
-                                        SoundEffects.playClick()
-                                        when (state) {
-                                            GameState.READY -> onStart()
-                                            GameState.PAUSED -> onPauseToggle()
-                                            GameState.GAME_OVER -> onRestart()
-                                            else -> Unit
-                                        }
-                                    }
-                                    .padding(horizontal = 24.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = when (state) {
-                                        GameState.READY -> "▶  Play Now"
-                                        GameState.PAUSED -> "▶  Resume"
-                                        GameState.GAME_OVER -> "↻  Retry"
-                                        else -> ""
-                                    },
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                    }
+                }
+
+                if (isLoading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = Color(0xFF0EA5E9), strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+                            Text("Loading MsGame 3D...", fontSize = 12.sp, color = Color(0xFF475569), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else if (games.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No 3D games found. Try another search!", fontSize = 12.5.sp, color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        items(games, key = { it.slug }) { game ->
+                            LaunchedEffect(game.slug) {
+                                if (!thumbCache.containsKey(game.slug)) {
+                                    val bmp = MsGameRepository.loadGameThumbnail(game)
+                                    if (bmp != null) thumbCache[game.slug] = bmp
+                                }
                             }
-                            if (state == GameState.PAUSED) {
+                            val thumb = thumbCache[game.slug]
+
+                            Column(
+                                modifier = Modifier
+                                    .shadow(5.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x222563EB))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
+                                    .padding(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF059669))
+                                        .fillMaxWidth()
+                                        .height(82.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            Brush.linearGradient(listOf(Color(0xFF0EA5E9), Color(0xFF1D4ED8)))
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (thumb != null) {
+                                        Image(
+                                            bitmap = thumb,
+                                            contentDescription = game.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        MsGame3DIcon(30.dp)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(26.dp)
+                                            .align(Alignment.BottomCenter)
+                                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x990F172A))))
+                                    )
+                                    Text(
+                                        text = "3D",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xBB0F172A))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                    Text(
+                                        text = game.category,
+                                        color = Color(0xFFE0F2FE),
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = game.title,
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFF22C55E), Color(0xFF16A34A))))
                                         .clickable {
                                             SoundEffects.playClick()
-                                            onRestart()
+                                            if (!MsGameRepository.isNetworkAvailable(context)) {
+                                                isOnline = false
+                                                playingGame = null
+                                            } else {
+                                                webLoading = true
+                                                playingGame = game
+                                            }
                                         }
-                                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("↻  Retry", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("▶ Play", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
@@ -424,64 +828,36 @@ fun GameShell(
 }
 
 @Composable
-private fun GameIconArt(id: GameId, accent: Color, sz: androidx.compose.ui.unit.Dp) {
-    Canvas(modifier = Modifier.size(sz)) {
-        val w = size.width
-        val h = size.height
-        drawRoundRect(accent.copy(alpha = 0.14f), Offset.Zero, Size(w, h), CornerRadius(w * 0.28f))
-        when (id) {
-            GameId.SNAKE -> {
-                drawRoundRect(accent, Offset(w * 0.2f, h * 0.42f), Size(w * 0.55f, h * 0.18f), CornerRadius(6f))
-                drawCircle(Color(0xFFEF4444), w * 0.1f, Offset(w * 0.8f, h * 0.3f))
-            }
-            GameId.DINO_JUMP -> {
-                drawRoundRect(accent, Offset(w * 0.25f, h * 0.35f), Size(w * 0.32f, h * 0.42f), CornerRadius(6f))
-                drawRoundRect(accent, Offset(w * 0.42f, h * 0.22f), Size(w * 0.3f, h * 0.22f), CornerRadius(5f))
-                drawLine(Color(0xFF64748B), Offset(w * 0.1f, h * 0.82f), Offset(w * 0.9f, h * 0.82f), 3f)
-            }
-            GameId.PLATFORM -> {
-                drawRoundRect(accent, Offset(w * 0.3f, h * 0.26f), Size(w * 0.36f, h * 0.36f), CornerRadius(8f))
-                drawRoundRect(Color(0xFFF59E0B), Offset(w * 0.16f, h * 0.68f), Size(w * 0.68f, h * 0.16f), CornerRadius(4f))
-            }
-            GameId.FLAPPY -> {
-                drawCircle(accent, w * 0.22f, Offset(w * 0.48f, h * 0.5f))
-                drawCircle(Color.White, w * 0.08f, Offset(w * 0.56f, h * 0.44f))
-                drawRoundRect(Color(0xFFEF4444), Offset(w * 0.66f, h * 0.48f), Size(w * 0.18f, h * 0.1f), CornerRadius(3f))
-            }
-            GameId.BRICK -> {
-                drawRoundRect(Color(0xFFEF4444), Offset(w * 0.16f, h * 0.2f), Size(w * 0.3f, h * 0.14f), CornerRadius(3f))
-                drawRoundRect(Color(0xFFF59E0B), Offset(w * 0.54f, h * 0.2f), Size(w * 0.3f, h * 0.14f), CornerRadius(3f))
-                drawCircle(Color(0xFF38BDF8), w * 0.09f, Offset(w * 0.5f, h * 0.52f))
-                drawRoundRect(accent, Offset(w * 0.26f, h * 0.74f), Size(w * 0.48f, h * 0.12f), CornerRadius(5f))
-            }
-            GameId.SPACE -> {
-                val ship = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.5f, h * 0.18f)
-                    lineTo(w * 0.78f, h * 0.78f)
-                    lineTo(w * 0.5f, h * 0.65f)
-                    lineTo(w * 0.22f, h * 0.78f)
-                    close()
-                }
-                drawPath(ship, accent)
-            }
-            GameId.CAR_RACE -> {
-                drawRoundRect(accent, Offset(w * 0.32f, h * 0.2f), Size(w * 0.36f, h * 0.6f), CornerRadius(8f))
-                drawRoundRect(Color(0xFFBAE6FD), Offset(w * 0.38f, h * 0.32f), Size(w * 0.24f, h * 0.16f), CornerRadius(3f))
-            }
-            GameId.FRUIT -> {
-                drawCircle(Color(0xFFEF4444), w * 0.2f, Offset(w * 0.5f, h * 0.42f))
-                drawRoundRect(accent, Offset(w * 0.24f, h * 0.68f), Size(w * 0.52f, h * 0.18f), CornerRadius(5f))
-            }
-            GameId.MEMORY -> {
-                drawRoundRect(accent, Offset(w * 0.18f, h * 0.22f), Size(w * 0.28f, h * 0.56f), CornerRadius(5f))
-                drawRoundRect(Color(0xFF38BDF8), Offset(w * 0.54f, h * 0.22f), Size(w * 0.28f, h * 0.56f), CornerRadius(5f))
-            }
-            GameId.TIC_TAC_TOE -> {
-                drawLine(accent, Offset(w * 0.38f, h * 0.2f), Offset(w * 0.38f, h * 0.8f), 3f)
-                drawLine(accent, Offset(w * 0.62f, h * 0.2f), Offset(w * 0.62f, h * 0.8f), 3f)
-                drawLine(accent, Offset(w * 0.2f, h * 0.38f), Offset(w * 0.8f, h * 0.38f), 3f)
-                drawLine(accent, Offset(w * 0.2f, h * 0.62f), Offset(w * 0.8f, h * 0.62f), 3f)
-            }
+private fun MsGame3DIcon(size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = w * 0.42f
+        val top = Path().apply {
+            moveTo(cx, cy - r)
+            lineTo(cx + r * 0.86f, cy - r * 0.45f)
+            lineTo(cx, cy + r * 0.08f)
+            lineTo(cx - r * 0.86f, cy - r * 0.45f)
+            close()
         }
+        val left = Path().apply {
+            moveTo(cx - r * 0.86f, cy - r * 0.45f)
+            lineTo(cx, cy + r * 0.08f)
+            lineTo(cx, cy + r)
+            lineTo(cx - r * 0.86f, cy + r * 0.45f)
+            close()
+        }
+        val right = Path().apply {
+            moveTo(cx + r * 0.86f, cy - r * 0.45f)
+            lineTo(cx, cy + r * 0.08f)
+            lineTo(cx, cy + r)
+            lineTo(cx + r * 0.86f, cy + r * 0.45f)
+            close()
+        }
+        drawPath(top, Color(0xFF38BDF8))
+        drawPath(left, Color(0xFF0284C7))
+        drawPath(right, Color(0xFF2563EB))
     }
 }

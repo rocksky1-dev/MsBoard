@@ -17,6 +17,7 @@ enum class DockTool {
 
 enum class PenInputMode(val label: String) {
     NORMAL("Pen"),
+    SHAPE_PEN("Shape Pen"),
     STAR_PEN("Star Pen"),
     HIGHLIGHTER("Highlight")
 }

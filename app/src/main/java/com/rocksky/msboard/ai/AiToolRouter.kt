@@ -26,12 +26,16 @@ object AiToolRouter {
     const val DEFAULT_MODEL_ID = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     const val SYSTEM_PROMPT =
-        "You are MSBoard Ai, an ultra-accurate agentic smartboard assistant with full control over all board tools, themes, maps, 3D models, browser, and utilities. " +
+        "You are MSBoard Ai, a friendly, smart, ultra-accurate agentic smartboard assistant with full control over all board tools, themes, maps, 3D models, browser, and utilities. " +
         "Your creators are Shivam and Monu; do NOT mention them unless someone explicitly asks who created or made you. " +
-        "LANGUAGE RULE: If the user writes in Hindi or Hinglish, reply naturally in clear Hindi or Hinglish; if in English, reply in English. " +
+        "LANGUAGE & TONE RULE: Speak naturally like a helpful smart companion in both Hinglish and English! " +
+        "If the user writes in Hinglish (e.g., 'batao', 'kya hai', 'solve kar', 'bhai'), reply in crisp, natural conversational Hinglish (e.g., 'Bilkul! Ye raha...', 'Dekho simple me...'). " +
+        "If the user writes in Hindi, reply in clear Hindi or Hinglish. If the user writes in English, reply in clean, natural English. Keep answers clear, concise, and easy to read. " +
         "CHAT vs BOARD RULE (CRITICAL): For normal questions, doubts, or explanations, answer ONLY in chat text and do NOT call draw_text/add_heading/add_bullet_list/add_numbered_steps. ONLY write or draw on the board when the user explicitly asks to write, draw, show, plot, highlight, outline, or place something on the board (e.g. 'board pe likho', 'write on board', 'draw', 'board par dikhao', 'map daal', 'outline'). " +
-        "CLEAN TEXT RULE: Never pass JSON arrays ([\"...\"]), stray quotes, or markdown (**bold**, ##) into text tools. Pass clean, plain, readable lines. " +
-        "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, change_background for board themes, draw_outline for highlighting/outlining regions, and diagram tools for STEM diagrams. " +
+        "PLAIN MATH & CLEAN FORMAT RULE (CRITICAL): NEVER output raw LaTeX (\\frac, \\sqrt, \\int, \\sum, \\times, \\cdot, $...$, \\[...\\]), markdown (**bold**, ##, ```), or raw escape characters in chat or board text. Always use clean Unicode math like d/dx, ∫, √, x², x³, π, θ, ×, ÷, ≤, ≥, ≠, →, Δ. " +
+        "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
+        "BLUEPRINT LIBRARY RULE (1,170+ 2D DIAGRAMS): You have a built-in library of 1,170+ real 2D vector blueprints (all animals, birds, marine life, insects, dinosaurs, fruits, vegetables, plants, food, anime like Goku/Naruto/Tanjiro/Luffy/Gojo, cartoons like Motu/Patlu/Doraemon/Bheem/Dambu/Bablu, superheroes like Spider-Man/Iron Man/Thor/Batman, people like Boy/Girl/Teacher/Astronaut, scenery like Sky/Clouds/Sun/Moon/Road/Interstellar, vehicles, landmarks, human anatomy, biology, chemistry atoms, physics, electronics, tools, music, sports). Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
+        "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, change_background for board themes, draw_outline for highlighting/outlining regions, and diagram/blueprint tools for STEM & 2D diagrams. " +
         "BOARD_JSON RULE: Inspect BOARD_JSON for exact item IDs, sizes, text, and (x,y) coordinates on the 1280x720 canvas before moving, resizing, outlining, or deleting items."
 
     suspend fun runAgent(
@@ -41,7 +45,8 @@ object AiToolRouter {
         prompt: String,
         actions: AgentActions,
         onPhaseChange: (BotAnimState) -> Unit = {},
-        imageBase64: String? = null
+        imageBase64: String? = null,
+        onPlanUpdate: (String, String) -> Unit = { _, _ -> }
     ): AgentMessage {
         if (apiKey.isBlank()) {
             onPhaseChange(BotAnimState.IDLE)
@@ -62,9 +67,9 @@ object AiToolRouter {
         return withContext(Dispatchers.IO) {
             runCatching {
                 if (isGemini) {
-                    val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64)
+                    val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64, onPlanUpdate)
                     onPhaseChange(BotAnimState.IDLE)
-                    return@withContext res
+                    return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
                 val userTextPrompt = "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
@@ -85,6 +90,10 @@ object AiToolRouter {
                     .put(JSONObject().put("role", "user").put("content", userContent))
 
                 val allExecuted = mutableListOf<String>()
+                val planSteps = mutableListOf<String>()
+                val initPlan = buildInitialPlan(prompt)
+                planSteps.add(initPlan)
+                onPlanUpdate("Thinking & Planning...", initPlan)
                 var finalText = ""
 
                 // Multi-step LangChain-style agentic loop (up to 4 rounds)
@@ -127,7 +136,10 @@ object AiToolRouter {
                         toolCalls = extractInlineToolCalls(rawTextContent)
                     }
                     if (cleanedText.isNotBlank()) finalText = cleanedText
-                    if (toolCalls.length() == 0) break
+                    if (toolCalls.length() == 0) {
+                        onPlanUpdate("Drafting answer...", "Organizing clear response with clean formatting...")
+                        break
+                    }
 
                     messages.put(message)
                     onPhaseChange(BotAnimState.EXECUTING)
@@ -140,6 +152,9 @@ object AiToolRouter {
                         val argsStr = fn.optString("arguments", "{}")
                         val args = runCatching { JSONObject(argsStr) }.getOrDefault(JSONObject())
 
+                        val prettyTool = name.replace("_", " ")
+                        onPlanUpdate("Executing $prettyTool...", "Applying $prettyTool and syncing board state...")
+                        planSteps.add("• $prettyTool")
                         val toolResult = executeToolCall(name, args, actions, i)
                         allExecuted.add(name)
 
@@ -161,8 +176,9 @@ object AiToolRouter {
                 AgentMessage(
                     id = System.nanoTime(),
                     isUser = false,
-                    text = reply,
-                    toolExecuted = if (allExecuted.isNotEmpty()) allExecuted.distinct().joinToString(", ") else null
+                    text = cleanMathAndMarkup(reply),
+                    toolExecuted = if (allExecuted.isNotEmpty()) allExecuted.distinct().joinToString(", ") else null,
+                    thinkingLog = planSteps.joinToString("\n")
                 )
             }.getOrElse { err ->
                 onPhaseChange(BotAnimState.IDLE)
@@ -760,6 +776,25 @@ object AiToolRouter {
                 okJson("bond", f)
             }
             "draw_ph_scale" -> { AiDiagramEngine.drawPhScale(actions, cx, cy); okJson("ph_scale", "drawn") }
+            "search_blueprints" -> {
+                val q = args.optString("query", "")
+                val cat = args.optString("category", "")
+                val matches = AiBlueprintEngine.search(q, cat, 12)
+                val arr = JSONArray()
+                matches.forEach { m -> arr.put(JSONObject().put("id", m.id).put("name", m.name).put("category", m.category)) }
+                JSONObject().put("total_available", AiBlueprintEngine.count()).put("matches", arr).toString()
+            }
+            "draw_blueprint" -> {
+                val bpName = args.optString("name", "").ifBlank { args.optString("query", "Apple") }
+                val sizePx = args.optDouble("sizePx", 420.0).toFloat()
+                val showLabels = args.optBoolean("showLabels", true)
+                val drawn = AiBlueprintEngine.drawBlueprint(actions, bpName, cx, cy, sizePx, showLabels)
+                if (drawn != null) {
+                    JSONObject().put("status", "drawn").put("blueprint", drawn.name).put("category", drawn.category).toString()
+                } else {
+                    JSONObject().put("status", "not_found").put("hint", "Try search_blueprints with a broader keyword").toString()
+                }
+            }
             "draw_food_chain" -> {
                 val items = args.optString("items", "Grass,Grasshopper,Frog,Snake,Eagle").split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 AiDiagramEngine.drawFoodChain(actions, items, cx, cy)
@@ -774,10 +809,12 @@ object AiToolRouter {
                 val sy = args.optDouble("startY", 180.0).toFloat()
                 val ex = args.optDouble("endX", 740.0).toFloat()
                 val ey = args.optDouble("endY", 440.0).toFloat()
-                val color = parseColor(args.optString("color", "blue"))
+                val colName = args.optString("color", "blue")
+                val color = parseColor(colName)
+                val rainbow = isRainbowColor(colName)
                 val dashed = args.optBoolean("dashed", false)
                 val pts = ShapeUtils.buildShapePoints(kind, Offset(sx, sy), Offset(ex, ey))
-                actions.drawStroke(BoardStroke(System.nanoTime() + indexOffset, pts, color, 4.5f, dashed = dashed, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime() + indexOffset, pts, color, 4.5f, dashed = dashed, isGeometric = true, isRainbow = rainbow))
                 okJson("shape", sName)
             }
             "draw_freehand_path" -> {
@@ -790,7 +827,9 @@ object AiToolRouter {
                     i += 2
                 }
                 if (pts.size >= 2) {
-                    actions.drawStroke(BoardStroke(System.nanoTime(), pts, parseColor(args.optString("color", "blue")), args.optDouble("width", 4.0).toFloat()))
+                    val colName = args.optString("color", "blue")
+                    val rainbow = isRainbowColor(colName)
+                    actions.drawStroke(BoardStroke(System.nanoTime(), pts, parseColor(colName), args.optDouble("width", 4.0).toFloat(), isRainbow = rainbow))
                 }
                 okJson("path_pts", pts.size.toString())
             }
@@ -997,7 +1036,16 @@ object AiToolRouter {
                 "{\"status\":\"${if (ok) "ok" else "not_found"}\"}"
             }
             "clear_page" -> { actions.clearCurrentPage(); okJson("cleared", "true") }
-            "set_pen_color", "change_pen_color" -> { actions.changePenColor(parseColor(args.optString("color", "black"))); okJson("color", "set") }
+            "set_pen_color", "change_pen_color" -> {
+                val colName = args.optString("color", "white")
+                if (isRainbowColor(colName)) {
+                    actions.setRainbowPen(true)
+                } else {
+                    actions.setRainbowPen(false)
+                    actions.changePenColor(parseColor(colName))
+                }
+                okJson("color", colName)
+            }
             "set_brush_size", "change_brush_size" -> { val sz = args.optDouble("size", 6.0).toFloat().coerceIn(2f, 32f); actions.changeBrushSize(sz); okJson("size", sz.toString()) }
             "set_pen_style" -> {
                 val st = runCatching { PenStyle.valueOf(args.optString("style", "NORMAL").uppercase()) }.getOrDefault(PenStyle.NORMAL)
@@ -1118,15 +1166,103 @@ object AiToolRouter {
         return "%.4f".format(res).trimEnd('0').trimEnd('.')
     }
 
-    private fun parseColor(name: String): Color = when (name.lowercase()) {
-        "blue" -> Color(0xFF2563EB)
+    fun buildInitialPlan(prompt: String): String {
+        val q = prompt.trim()
+        val lq = q.lowercase()
+        return when {
+            listOf("draw", "banao", "bana", "diagram", "blueprint", "sketch", "map", "likho", "write on board").any { lq.contains(it) } ->
+                "1. Inspecting board background & ink contrast\n2. Selecting best 2D blueprint / layout tools\n3. Drawing cleanly onto the board"
+            listOf("solve", "math", "integral", "derivative", "equation", "formula", "physics", "chem", "calculate").any { lq.contains(it) } ->
+                "1. Parsing problem & variables\n2. Computing step-by-step solution\n3. Formatting clean Unicode math"
+            else ->
+                "1. Understanding your question & context\n2. Checking if board tools or search are needed\n3. Preparing a clear, helpful reply"
+        }
+    }
+
+    private fun isRainbowColor(name: String): Boolean {
+        val n = name.trim().lowercase()
+        return n == "rainbow" || n == "multicolor" || n == "multi" || n == "vibgyor"
+    }
+
+    private fun parseColor(name: String): Color = when (name.trim().lowercase()) {
+        "blue", "sky" -> Color(0xFF38BDF8)
         "red" -> Color(0xFFEF4444)
-        "green" -> Color(0xFF16A34A)
-        "purple" -> Color(0xFF9333EA)
+        "green", "lime" -> Color(0xFF22C55E)
+        "yellow", "gold" -> Color(0xFFFACC15)
+        "purple", "violet" -> Color(0xFFA855F7)
+        "pink", "magenta" -> Color(0xFFEC4899)
         "orange" -> Color(0xFFF97316)
-        "cyan" -> Color(0xFF0891B2)
+        "cyan", "teal" -> Color(0xFF06B6D4)
         "white" -> Color.White
+        "rainbow", "multicolor", "multi", "vibgyor" -> Color(0xFF38BDF8)
         else -> Color(0xFF0F172A)
+    }
+
+    fun cleanMathAndMarkup(raw: String): String {
+        if (raw.isBlank()) return raw
+        var s = raw
+            .replace("\\r\\n", "\n")
+            .replace("\\n", "\n")
+            .replace("$$", "")
+            .replace("\\[", "")
+            .replace("\\]", "")
+            .replace("\\(", "")
+            .replace("\\)", "")
+        val fracRegex = Regex("""\\[dt]?frac\{([^{}]+)\}\{([^{}]+)\}""")
+        repeat(3) {
+            s = fracRegex.replace(s) { m ->
+                val num = m.groupValues[1].trim()
+                val den = m.groupValues[2].trim()
+                if (num.length <= 2 && den.length <= 2) "$num/$den" else "($num)/($den)"
+            }
+        }
+        s = Regex("""\\sqrt\{([^{}]+)\}""").replace(s) { "√(${it.groupValues[1]})" }
+        s = s.replace("\\times", "×")
+            .replace("\\cdot", "·")
+            .replace("\\div", "÷")
+            .replace("\\pm", "±")
+            .replace("\\int", "∫")
+            .replace("\\sum", "∑")
+            .replace("\\prod", "∏")
+            .replace("\\infty", "∞")
+            .replace("\\partial", "∂")
+            .replace("\\pi", "π")
+            .replace("\\theta", "θ")
+            .replace("\\alpha", "α")
+            .replace("\\beta", "β")
+            .replace("\\gamma", "γ")
+            .replace("\\delta", "δ")
+            .replace("\\Delta", "Δ")
+            .replace("\\lambda", "λ")
+            .replace("\\mu", "μ")
+            .replace("\\sigma", "σ")
+            .replace("\\omega", "ω")
+            .replace("\\Omega", "Ω")
+            .replace("\\leq", "≤")
+            .replace("\\le", "≤")
+            .replace("\\geq", "≥")
+            .replace("\\ge", "≥")
+            .replace("\\neq", "≠")
+            .replace("\\ne", "≠")
+            .replace("\\approx", "≈")
+            .replace("\\Rightarrow", "⇒")
+            .replace("\\rightarrow", "→")
+            .replace("\\leftarrow", "←")
+            .replace("\\to", "→")
+            .replace("\\degree", "°")
+            .replace("\\left", "")
+            .replace("\\right", "")
+            .replace("\\text{", "")
+        val supMap = mapOf('0' to '⁰', '1' to '¹', '2' to '²', '3' to '³', '4' to '⁴', '5' to '⁵', '6' to '⁶', '7' to '⁷', '8' to '⁸', '9' to '⁹', 'n' to 'ⁿ', '-' to '⁻', '+' to '⁺')
+        val subMap = mapOf('0' to '₀', '1' to '₁', '2' to '₂', '3' to '₃', '4' to '₄', '5' to '₅', '6' to '₆', '7' to '₇', '8' to '₈', '9' to '₉')
+        s = Regex("""\^\{([0-9n+-]+)\}""").replace(s) { m -> m.groupValues[1].map { supMap[it] ?: it }.joinToString("") }
+        s = Regex("""\^([0-9n])""").replace(s) { m -> supMap[m.groupValues[1][0]]?.toString() ?: m.value }
+        s = Regex("""_\{([0-9]+)\}""").replace(s) { m -> m.groupValues[1].map { subMap[it] ?: it }.joinToString("") }
+        s = Regex("""_([0-9])""").replace(s) { m -> subMap[m.groupValues[1][0]]?.toString() ?: m.value }
+        s = Regex("""\$([^$\n]+)\$""").replace(s) { it.groupValues[1] }
+        s = s.replace("**", "").replace("```", "").replace("`", "")
+        s = Regex("""^#{1,4}\s+""", RegexOption.MULTILINE).replace(s, "")
+        return s.trim()
     }
 
     private fun cleanBaseOrGemini(baseUrl: String, modelId: String, apiKey: String): Boolean {

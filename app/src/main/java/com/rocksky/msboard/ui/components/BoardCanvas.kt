@@ -200,7 +200,7 @@ fun BoardCanvas(
         while (page.strokes.any { it.penStyle == PenStyle.LASER || it.blinkFade }) {
             nowMs = System.currentTimeMillis()
             onExpireLasers(nowMs)
-            delay(40L)
+            delay(16L)
         }
     }
 
@@ -545,17 +545,12 @@ fun BoardCanvas(
                         if (age >= 10_000L) {
                             0f
                         } else {
-                            // 5 blinks at 2s intervals (0s, 2s, 4s, 6s, 8s), progressively fading each 2s step until 10s
-                            val cycle = (age / 2000L).toInt().coerceIn(0, 4)
-                            val inCycleMs = age % 2000L
-                            val baseAlpha = 1f - (cycle * 0.18f)
-                            val blinkDip = if (inCycleMs < 380L) {
-                                0.18f + 0.82f * (0.5f + 0.5f * cos(inCycleMs * 2f * PI.toFloat() / 380f))
-                            } else {
-                                1f - ((inCycleMs - 380f) / 1620f) * 0.14f
-                            }
-                            val endFade = if (age > 8500L) (1f - (age - 8500f) / 1500f).coerceIn(0f, 1f) else 1f
-                            (baseAlpha * blinkDip * endFade).coerceIn(0f, 1f)
+                            // Silky 60fps continuous cosine pulse (gentle dip & immediate smooth rise) + smooth tail fade
+                            val pulse = 0.5f + 0.5f * cos(age * 2f * PI.toFloat() / 1150f)
+                            val softBlink = 0.44f + 0.56f * pulse
+                            val gradFade = 1f - (age / 10_000f) * 0.40f
+                            val endFade = if (age > 8200L) (1f - (age - 8200f) / 1800f).coerceIn(0f, 1f) else 1f
+                            (softBlink * gradFade * endFade).coerceIn(0f, 1f)
                         }
                     }
                     else -> 1f

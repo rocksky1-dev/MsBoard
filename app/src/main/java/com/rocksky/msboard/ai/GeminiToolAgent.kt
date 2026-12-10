@@ -16,9 +16,14 @@ object GeminiToolAgent {
         prompt: String,
         actions: AgentActions,
         onPhaseChange: (BotAnimState) -> Unit = {},
-        imageBase64: String? = null
+        imageBase64: String? = null,
+        onPlanUpdate: (String, String) -> Unit = { _, _ -> }
     ): AgentMessage {
         val cleanModel = if (modelId.startsWith("gemini", ignoreCase = true)) modelId else "gemini-3.5-flash-lite"
+        val planSteps = mutableListOf<String>()
+        val initPlan = AiToolRouter.buildInitialPlan(prompt)
+        planSteps.add(initPlan)
+        onPlanUpdate("Thinking & Planning...", initPlan)
         return withContext(Dispatchers.IO) {
             runCatching {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}")
@@ -101,6 +106,9 @@ object GeminiToolAgent {
                             val fc = part.getJSONObject("functionCall")
                             val name = fc.optString("name")
                             val args = fc.optJSONObject("args") ?: JSONObject()
+                            val prettyTool = name.replace("_", " ")
+                            onPlanUpdate("Running $prettyTool...", "Executing $prettyTool on board and preparing next step...")
+                            planSteps.add("• $prettyTool")
                             val resJson = AiToolRouter.executeToolCall(name, args, actions, i)
                             allExecuted.add(name)
                             val resObj = runCatching { JSONObject(resJson) }.getOrDefault(JSONObject().put("result", resJson))
@@ -139,7 +147,8 @@ object GeminiToolAgent {
                     id = System.nanoTime(),
                     isUser = false,
                     text = reply,
-                    toolExecuted = if (allExecuted.isNotEmpty()) allExecuted.distinct().joinToString(", ") else null
+                    toolExecuted = if (allExecuted.isNotEmpty()) allExecuted.distinct().joinToString(", ") else null,
+                    thinkingLog = planSteps.joinToString("\n")
                 )
             }.getOrElse { err ->
                 AgentMessage(
