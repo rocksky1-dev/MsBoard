@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -185,6 +188,7 @@ fun HamburgerMenuPopup(
             Column(
                 modifier = Modifier
                     .width(panelWidth)
+                    .heightIn(max = 325.dp)
                     .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x302563EB))
                     .clip(RoundedCornerShape(18.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEEF0F6FF))))
@@ -231,6 +235,13 @@ fun HamburgerMenuPopup(
                             )
                         }
 
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                         // Preset 7 Colors
                         Text("Color Presets", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MsColors.TextMuted)
                         Row(
@@ -375,7 +386,9 @@ fun HamburgerMenuPopup(
                             }
                         }
 
-                        // Save Button
+                        }
+
+                        // Save Button (always pinned & visible)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -397,6 +410,10 @@ fun HamburgerMenuPopup(
                     }
 
                     MenuSubPanel.TEMPLATES -> {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                         Text("Templates", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.TextMuted)
                         SubMenuItem("Blank") { onSaveBackgroundWithColor(BoardBackground.WHITE, null); onClose() }
                         SubMenuItem("Ruled Notebook") { onSaveBackgroundWithColor(BoardBackground.RULED, null); onClose() }
@@ -406,6 +423,7 @@ fun HamburgerMenuPopup(
                         SubMenuItem("Isometric Grid") { onSaveBackgroundWithColor(BoardBackground.ISOMETRIC, null); onClose() }
                         SubMenuItem("Science Notes") { onSaveBackgroundWithColor(BoardBackground.GRAPH_PAPER, null); onClose() }
                         SubMenuItem("Mathematics") { onSaveBackgroundWithColor(BoardBackground.MATH_GRID, null); onClose() }
+                        }
                     }
 
                     MenuSubPanel.NONE -> Unit

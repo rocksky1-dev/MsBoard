@@ -17,8 +17,6 @@ enum class DockTool {
 
 enum class PenInputMode(val label: String) {
     NORMAL("Pen"),
-    AUTO_TEXT("Auto Text"),
-    SHAPE_DETECTION("Shape Pen"),
     STAR_PEN("Star Pen"),
     HIGHLIGHTER("Highlight")
 }
@@ -142,7 +140,8 @@ data class BoardStroke(
     val createdAtMs: Long = System.currentTimeMillis(),
     val pointWidths: List<Float> = emptyList(),
     val isGeometric: Boolean = false,
-    val blinkFade: Boolean = false
+    val blinkFade: Boolean = false,
+    val isRainbow: Boolean = false
 )
 
 data class BoardTextItem(
@@ -186,6 +185,22 @@ data class BoardImageItem(
     val isLocked: Boolean = false
 )
 
+enum class BoardMediaType {
+    GIF,
+    VIDEO
+}
+
+data class BoardMediaItem(
+    val id: Long,
+    val type: BoardMediaType,
+    val filePath: String,
+    val title: String = "",
+    val position: Offset,
+    val widthDp: Float = 420f,
+    val heightDp: Float = 260f,
+    val isLocked: Boolean = false
+)
+
 data class BoardPageSnapshot(
     val background: BoardBackground,
     val customBackgroundColor: Int?,
@@ -194,13 +209,14 @@ data class BoardPageSnapshot(
     val textItems: List<BoardTextItem>,
     val models3D: List<Board3DObject>,
     val sketchfabModels: List<BoardSketchfabModel>,
-    val images: List<BoardImageItem>
+    val images: List<BoardImageItem>,
+    val mediaItems: List<BoardMediaItem> = emptyList()
 )
 
 data class BoardPage(
     val id: Int,
     val title: String = "Page $id",
-    val background: BoardBackground = BoardBackground.WHITE,
+    val background: BoardBackground = BoardBackground.DARK_SLATE,
     val customBackgroundColor: Int? = null,
     val backgroundBitmap: Bitmap? = null,
     val strokes: List<BoardStroke> = emptyList(),
@@ -208,6 +224,7 @@ data class BoardPage(
     val models3D: List<Board3DObject> = emptyList(),
     val sketchfabModels: List<BoardSketchfabModel> = emptyList(),
     val images: List<BoardImageItem> = emptyList(),
+    val mediaItems: List<BoardMediaItem> = emptyList(),
     val undoHistory: List<BoardPageSnapshot> = emptyList(),
     val redoHistory: List<BoardPageSnapshot> = emptyList()
 ) {
@@ -219,7 +236,8 @@ data class BoardPage(
         textItems = textItems,
         models3D = models3D,
         sketchfabModels = sketchfabModels,
-        images = images
+        images = images,
+        mediaItems = mediaItems
     )
 
     fun restoreSnapshot(snap: BoardPageSnapshot): BoardPage = copy(
@@ -230,6 +248,7 @@ data class BoardPage(
         textItems = snap.textItems,
         models3D = snap.models3D,
         sketchfabModels = snap.sketchfabModels,
-        images = snap.images
+        images = snap.images,
+        mediaItems = snap.mediaItems
     )
 }

@@ -1,6 +1,17 @@
 package com.rocksky.msboard.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import androidx.compose.material3.LinearProgressIndicator
+import com.rocksky.msboard.model.BoardMediaItem
+import com.rocksky.msboard.model.BoardMediaType
+import java.io.File
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -41,6 +52,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import com.rocksky.msboard.ui.icons.SendPlaneIcon
+import com.rocksky.msboard.ui.icons.AttachClipIcon
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -131,6 +147,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import com.rocksky.msboard.ui.tools.BrowserPopupWindow
+import com.rocksky.msboard.ui.tools.MapsToolHelper
 import com.rocksky.msboard.ui.tools.MapsToolWindow
 import com.rocksky.msboard.ui.tools.MoreToolId
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
@@ -199,10 +216,47 @@ private enum class ActivePopup {
     NONE, MENU, SETTINGS, CONTROL, PEN, ERASER, SHAPES, MODEL_3D, GEOMETRY, INSERT, MORE, AI, PAGES
 }
 
+private data class TransferProgressState(
+    val isExport: Boolean,
+    val current: Int,
+    val total: Int,
+    val label: String
+)
+
+private fun hasFullStoragePermission(context: android.content.Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+private fun msBoardPublicFolder(): File = File(Environment.getExternalStorageDirectory(), "MsBoard")
+
+private fun listSavedProjects(context: android.content.Context): List<File> {
+    val results = mutableListOf<File>()
+    val dirs = listOfNotNull(
+        runCatching { msBoardPublicFolder() }.getOrNull(),
+        File(context.filesDir, "projects"),
+        context.filesDir
+    )
+    for (dir in dirs) {
+        if (dir.exists() && dir.isDirectory) {
+            dir.listFiles()?.forEach { f ->
+                val n = f.name.lowercase()
+                if (f.isFile && (n.endsWith(".pptx") || (n.endsWith(".json") && n != "msboard_autosave.json"))) {
+                    results.add(f)
+                }
+            }
+        }
+    }
+    return results.distinctBy { it.absolutePath }.sortedByDescending { it.lastModified() }
+}
+
 @Composable
 fun MsBoardScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val coroutineScope = rememberCoroutineScope()
     val classroomRepo = remember { ClassroomRepository(context) }
     val cloudSync = remember { RestCloudSyncBackend() }
 
@@ -212,6 +266,38 @@ fun MsBoardScreen() {
         }
     }
     var showRestoreSavedDialog by remember { mutableStateOf(savedSessionPages != null) }
+    var transferProgress by remember { mutableStateOf<TransferProgressState?>(null) }
+    var showStoragePermissionDialog by remember { mutableStateOf(!hasFullStoragePermission(context)) }
+    var showSavePptxDialog by remember { mutableStateOf(false) }
+    var savePptxNameInput by remember { mutableStateOf("MsBoard_Presentation") }
+    var showOpenProjectDialog by remember { mutableStateOf(false) }
+
+    val legacyStoragePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        showStoragePermissionDialog = false
+    }
+
+    fun requestFullStorageAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intent = runCatching {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+            }.getOrElse {
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            }
+            runCatching { context.startActivity(intent) }
+            showStoragePermissionDialog = false
+        } else {
+            legacyStoragePermLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            )
+        }
+    }
     val pages = remember {
         mutableStateListOf(BoardPage(id = 1))
     }
@@ -234,9 +320,9 @@ fun MsBoardScreen() {
     var penStyle by remember { mutableStateOf(PenStyle.NORMAL) }
     var penInputMode by remember { mutableStateOf(PenInputMode.NORMAL) }
     var highlightBlinkEnabled by remember { mutableStateOf(true) }
-    var autoTextLang by remember { mutableStateOf("English") }
     var pendingShapeCandidate by remember { mutableStateOf<Pair<BoardStroke, List<Offset>>?>(null) }
-    var activeColor by remember { mutableStateOf(Color(0xFF0F172A)) }
+    var activeColor by remember { mutableStateOf(Color.White) }
+    var isRainbowColor by remember { mutableStateOf(false) }
     val recentColors = remember { mutableStateListOf<Color>() }
     var strokeWidth by remember { mutableFloatStateOf(5f) }
     var penOpacity by remember { mutableFloatStateOf(1f) }
@@ -309,8 +395,8 @@ fun MsBoardScreen() {
     }
     val pendingInkBatch = remember { mutableStateListOf<BoardStroke>() }
     var inkBatchTrigger by remember { mutableStateOf(0) }
-    LaunchedEffect(handwritingEnabled, penInputMode) {
-        if (handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) {
+    LaunchedEffect(handwritingEnabled) {
+        if (handwritingEnabled) {
             com.rocksky.msboard.utils.HandwritingEngine.warmUp()
         }
     }
@@ -377,8 +463,7 @@ fun MsBoardScreen() {
                 }
             },
             onCommitText = { item ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(textItems = cur.textItems + item)
+                mutatePage { cur -> cur.copy(textItems = cur.textItems + item) }
             }
         )
     }
@@ -453,39 +538,86 @@ fun MsBoardScreen() {
     }
 
 
+    fun resolveDisplayName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else ""
+            } ?: ""
+        }.getOrDefault("")
+    }
+
     val openProjectLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
-                val loaded = BoardRepository.deserializePages(json)
-                if (loaded.isNotEmpty()) {
-                    pages.clear()
-                    pages.addAll(loaded)
-                    currentPageIdx = 0
-                    menuStatusMsg = "Project loaded (${loaded.size} pages)."
-                    activePopup = ActivePopup.NONE
-                } else {
-                    menuStatusMsg = "Invalid or empty MSBoard project."
+            val fileName = resolveDisplayName(uri).lowercase()
+            val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
+            if (fileName.endsWith(".pptx") || mime.contains("presentation")) {
+                coroutineScope.launch {
+                    transferProgress = TransferProgressState(false, 0, 1, "Importing PPTX...")
+                    val imported = withContext(Dispatchers.IO) {
+                        runCatching {
+                            PptxImporter.importPptxFromUri(context, uri, 1) { cur, total ->
+                                transferProgress = TransferProgressState(false, cur, total, "Importing $fileName")
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+                    transferProgress = null
+                    if (imported.isNotEmpty()) {
+                        pages.clear()
+                        pages.addAll(imported)
+                        currentPageIdx = 0
+                        menuStatusMsg = "Opened ${imported.size} slides from PPTX."
+                        activePopup = ActivePopup.NONE
+                        showOpenProjectDialog = false
+                    } else {
+                        menuStatusMsg = "No slides found in PPTX."
+                    }
                 }
-            }.onFailure {
-                menuStatusMsg = "Failed to open project: ${it.message}"
+            } else {
+                runCatching {
+                    val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                    val loaded = BoardRepository.deserializePages(json)
+                    if (loaded.isNotEmpty()) {
+                        pages.clear()
+                        pages.addAll(loaded)
+                        currentPageIdx = 0
+                        menuStatusMsg = "Project loaded (${loaded.size} pages)."
+                        activePopup = ActivePopup.NONE
+                        showOpenProjectDialog = false
+                    } else {
+                        menuStatusMsg = "Invalid or empty MSBoard project."
+                    }
+                }.onFailure {
+                    menuStatusMsg = "Failed to open project: ${it.message}"
+                }
             }
         }
     }
 
-    val saveProjectLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+    val savePptxSafLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.presentationml.presentation")
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val json = BoardRepository.serializePages(pages.toList())
-                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                BoardRepository.savePagesLocally(context, pages.toList())
-                menuStatusMsg = "Project saved successfully."
-            }.onFailure {
-                menuStatusMsg = "Save failed: ${it.message}"
+            val snapshot = pages.toList()
+            val dispName = resolveDisplayName(uri).ifBlank { "${savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }}.pptx" }
+            coroutineScope.launch {
+                transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $dispName")
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        PptxExporter.exportSlidesToPptxUri(context, snapshot, uri) { cur, total ->
+                            transferProgress = TransferProgressState(true, cur, total, "Exporting $dispName")
+                        }
+                        BoardRepository.savePagesLocally(context, snapshot)
+                    }
+                }
+                transferProgress = null
+                res.onSuccess {
+                    menuStatusMsg = "Saved $dispName successfully."
+                    showSavePptxDialog = false
+                }.onFailure {
+                    menuStatusMsg = "Save failed: ${it.message}"
+                }
             }
         }
     }
@@ -495,50 +627,127 @@ fun MsBoardScreen() {
     ) { uri: Uri? ->
         if (uri != null) {
             val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
-            val fileName = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else ""
-                } ?: ""
-            }.getOrDefault("").lowercase()
+            val origName = resolveDisplayName(uri).ifBlank { "file" }
+            val fileName = origName.lowercase()
 
             when {
+                mime == "image/gif" || fileName.endsWith(".gif") -> {
+                    coroutineScope.launch {
+                        val outFile = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val dir = File(context.cacheDir, "pptx_media").apply { mkdirs() }
+                                val f = File(dir, "${System.currentTimeMillis()}_$origName")
+                                context.contentResolver.openInputStream(uri)?.use { inp ->
+                                    f.outputStream().use { out -> inp.copyTo(out) }
+                                }
+                                f
+                            }.getOrNull()
+                        }
+                        if (outFile != null && outFile.exists()) {
+                            mutatePage { cur ->
+                                cur.copy(
+                                    mediaItems = cur.mediaItems + BoardMediaItem(
+                                        id = System.nanoTime(),
+                                        type = BoardMediaType.GIF,
+                                        filePath = outFile.absolutePath,
+                                        title = origName,
+                                        position = Offset(320f, 140f)
+                                    )
+                                )
+                            }
+                            activePopup = ActivePopup.NONE
+                        }
+                    }
+                }
+                mime.startsWith("video/") || fileName.endsWith(".mp4") || fileName.endsWith(".mov") || fileName.endsWith(".webm") || fileName.endsWith(".m4v") || fileName.endsWith(".mkv") -> {
+                    coroutineScope.launch {
+                        val outFile = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val dir = File(context.cacheDir, "pptx_media").apply { mkdirs() }
+                                val f = File(dir, "${System.currentTimeMillis()}_$origName")
+                                context.contentResolver.openInputStream(uri)?.use { inp ->
+                                    f.outputStream().use { out -> inp.copyTo(out) }
+                                }
+                                f
+                            }.getOrNull()
+                        }
+                        if (outFile != null && outFile.exists()) {
+                            mutatePage { cur ->
+                                cur.copy(
+                                    mediaItems = cur.mediaItems + BoardMediaItem(
+                                        id = System.nanoTime(),
+                                        type = BoardMediaType.VIDEO,
+                                        filePath = outFile.absolutePath,
+                                        title = origName,
+                                        position = Offset(280f, 120f),
+                                        widthDp = 480f,
+                                        heightDp = 290f
+                                    )
+                                )
+                            }
+                            activePopup = ActivePopup.NONE
+                        }
+                    }
+                }
                 mime.startsWith("image/") || fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".webp") -> {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
                             val bmp = BitmapFactory.decodeStream(stream)
                             if (bmp != null) {
-                                val cur = pages[currentPageIdx]
-                                pages[currentPageIdx] = cur.copy(
-                                    images = cur.images + BoardImageItem(System.nanoTime(), bmp, Offset(380f, 160f))
-                                )
+                                mutatePage { cur ->
+                                    cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bmp, Offset(380f, 160f)))
+                                }
                                 activePopup = ActivePopup.NONE
                             }
                         }
                     }.onFailure { menuStatusMsg = "Image import error: ${it.message}" }
                 }
                 mime == "application/pdf" || fileName.endsWith(".pdf") -> {
-                    runCatching {
-                        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                            val renderer = PdfRenderer(pfd)
-                            val count = renderer.pageCount.coerceAtMost(20)
-                            for (i in 0 until count) {
-                                val p = renderer.openPage(i)
-                                val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(android.graphics.Color.WHITE)
-                                p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                p.close()
-                                val newId = pages.size + 1
-                                pages.add(BoardPage(id = newId, title = "PDF Slide ${i + 1}", backgroundBitmap = bmp))
-                            }
-                            renderer.close()
-                            if (count > 0) currentPageIdx = pages.size - count
-                            activePopup = ActivePopup.NONE
+                    val startId = pages.size + 1
+                    coroutineScope.launch {
+                        transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
+                        val importedPages = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val list = mutableListOf<BoardPage>()
+                                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                                    val renderer = PdfRenderer(pfd)
+                                    val count = renderer.pageCount.coerceAtMost(30)
+                                    for (i in 0 until count) {
+                                        transferProgress = TransferProgressState(false, i + 1, count, "Importing $origName")
+                                        val p = renderer.openPage(i)
+                                        val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                                        bmp.eraseColor(android.graphics.Color.WHITE)
+                                        p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                        p.close()
+                                        list.add(BoardPage(id = startId + i, title = "PDF Slide ${i + 1}", backgroundBitmap = bmp))
+                                    }
+                                    renderer.close()
+                                }
+                                list
+                            }.getOrDefault(emptyList())
                         }
-                    }.onFailure { menuStatusMsg = "PDF import error: ${it.message}" }
+                        transferProgress = null
+                        if (importedPages.isNotEmpty()) {
+                            pages.addAll(importedPages)
+                            currentPageIdx = pages.size - importedPages.size
+                            activePopup = ActivePopup.NONE
+                        } else {
+                            menuStatusMsg = "PDF import failed."
+                        }
+                    }
                 }
                 mime.contains("presentation") || fileName.endsWith(".pptx") -> {
-                    runCatching {
-                        val imported = PptxImporter.importPptxFromUri(context, uri, pages.size + 1)
+                    val startId = pages.size + 1
+                    coroutineScope.launch {
+                        transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
+                        val imported = withContext(Dispatchers.IO) {
+                            runCatching {
+                                PptxImporter.importPptxFromUri(context, uri, startId) { cur, total ->
+                                    transferProgress = TransferProgressState(false, cur, total, "Importing $origName")
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                        transferProgress = null
                         if (imported.isNotEmpty()) {
                             pages.addAll(imported)
                             currentPageIdx = pages.size - imported.size
@@ -546,16 +755,15 @@ fun MsBoardScreen() {
                         } else {
                             menuStatusMsg = "No slides found in PPTX."
                         }
-                    }.onFailure { menuStatusMsg = "PPTX import error: ${it.message}" }
+                    }
                 }
                 mime.startsWith("text/") || fileName.endsWith(".txt") -> {
                     runCatching {
                         val textData = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()?.take(1200) ?: ""
                         if (textData.isNotBlank()) {
-                            val cur = pages[currentPageIdx]
-                            pages[currentPageIdx] = cur.copy(
-                                textItems = cur.textItems + BoardTextItem(System.nanoTime(), textData, Offset(180f, 140f))
-                            )
+                            mutatePage { cur ->
+                                cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), textData, Offset(180f, 140f)))
+                            }
                             activePopup = ActivePopup.NONE
                         }
                     }.onFailure { menuStatusMsg = "Text import error: ${it.message}" }
@@ -573,7 +781,7 @@ fun MsBoardScreen() {
                     }.onFailure { menuStatusMsg = "JSON import error: ${it.message}" }
                 }
                 else -> {
-                    menuStatusMsg = "Unsupported format ($fileName). Supports PDF, PPTX, PNG/JPG, TXT, JSON."
+                    menuStatusMsg = "Unsupported format ($fileName). Supports PPTX, PDF, GIF, MP4, PNG/JPG, TXT, JSON."
                 }
             }
         }
@@ -618,9 +826,8 @@ fun MsBoardScreen() {
                 aiAnimator.enqueueStroke(stroke)
             }
             override fun editTextItem(id: Long, newText: String): Boolean {
-                val cur = pages[currentPageIdx]
-                val found = cur.textItems.any { it.id == id }
-                if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(text = newText) else it })
+                val found = pages[currentPageIdx].textItems.any { it.id == id }
+                if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(text = newText) else it }) }
                 return found
             }
             override fun changePenColor(color: Color) { activeColor = color }
@@ -628,8 +835,7 @@ fun MsBoardScreen() {
             override fun setPenStyle(style: PenStyle) { penStyle = style }
             override fun setPenOpacity(opacity: Float) { penOpacity = opacity }
             override fun changeBackground(bg: BoardBackground) {
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(background = bg)
+                mutatePage { it.copy(background = bg, customBackgroundColor = null, backgroundBitmap = null) }
             }
             override fun createPage(title: String): Int {
                 val newId = pages.size + 1
@@ -655,114 +861,160 @@ fun MsBoardScreen() {
                 return true
             }
             override fun clearCurrentPage() {
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList())
+                mutatePage { cur ->
+                    cur.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList())
+                }
             }
             override fun insert3DModel(kind: Model3DKind) {
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    models3D = cur.models3D + Board3DObject(System.nanoTime(), kind, Offset(640f, 340f))
-                )
+                mutatePage { cur ->
+                    cur.copy(models3D = cur.models3D + Board3DObject(System.nanoTime(), kind, Offset(640f, 340f)))
+                }
             }
             override fun insertSketchfabModel(uid: String, title: String, embedUrl: String) {
+                mutatePage { cur ->
+                    cur.copy(
+                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(System.nanoTime(), uid, title, embedUrl, Offset(300f, 140f))
+                    )
+                }
+            }
+            override fun insertMap(query: String, x: Float, y: Float): String? {
+                val found = MapsToolHelper.findAndDecodeMap(context, query) ?: return null
+                mutatePage { cur ->
+                    cur.copy(
+                        images = cur.images + BoardImageItem(
+                            id = System.nanoTime(),
+                            bitmap = found.second,
+                            position = Offset(x, y),
+                            sizeDp = 500f
+                        )
+                    )
+                }
+                return found.first
+            }
+            override fun undoAction(): Boolean {
                 val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(System.nanoTime(), uid, title, embedUrl, Offset(300f, 140f))
+                val prevSnap = cur.undoHistory.lastOrNull() ?: return false
+                pages[currentPageIdx] = cur.restoreSnapshot(prevSnap).copy(
+                    undoHistory = cur.undoHistory.dropLast(1),
+                    redoHistory = (cur.redoHistory + cur.toSnapshot()).takeLast(40)
                 )
+                return true
+            }
+            override fun redoAction(): Boolean {
+                val cur = pages[currentPageIdx]
+                val nextSnap = cur.redoHistory.lastOrNull() ?: return false
+                pages[currentPageIdx] = cur.restoreSnapshot(nextSnap).copy(
+                    undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
+                    redoHistory = cur.redoHistory.dropLast(1)
+                )
+                return true
+            }
+            override fun setActiveDockTool(toolName: String, penModeName: String?) {
+                val t = runCatching { DockTool.valueOf(toolName.trim().uppercase()) }.getOrNull()
+                if (t != null) activeTool = t
+                if (!penModeName.isNullOrBlank()) {
+                    val m = runCatching { PenInputMode.valueOf(penModeName.trim().uppercase()) }.getOrNull()
+                    if (m != null) {
+                        penInputMode = m
+                        activeTool = DockTool.PEN
+                    }
+                }
             }
             override fun moveItem(itemType: String, id: Long, dx: Float, dy: Float): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 val delta = Offset(dx, dy)
                 return when (itemType.lowercase()) {
                     "text" -> {
-                        val found = cur.textItems.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        val found = cur0.textItems.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(position = it.position + delta) else it }) }
                         found
                     }
                     "image" -> {
-                        val found = cur.images.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(images = cur.images.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        val found = cur0.images.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(images = cur.images.map { if (it.id == id) it.copy(position = it.position + delta) else it }) }
                         found
                     }
                     "3d" -> {
-                        val found = cur.sketchfabModels.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(position = it.position + delta) else it })
+                        val found = cur0.sketchfabModels.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(position = it.position + delta) else it }) }
                         found
                     }
                     else -> {
-                        val found = cur.strokes.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(points = it.points.map { p -> p + delta }) else it })
+                        val found = cur0.strokes.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(points = it.points.map { p -> p + delta }) else it }) }
                         found
                     }
                 }
             }
             override fun resizeItem(itemType: String, id: Long, scale: Float): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 val sc = scale.coerceIn(0.35f, 3.0f)
                 return when (itemType.lowercase()) {
                     "text" -> {
-                        val found = cur.textItems.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(fontSizeSp = (it.fontSizeSp * sc).coerceIn(10f, 64f)) else it })
+                        val found = cur0.textItems.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(fontSizeSp = (it.fontSizeSp * sc).coerceIn(10f, 64f)) else it }) }
                         found
                     }
                     "image" -> {
-                        val found = cur.images.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(images = cur.images.map { if (it.id == id) it.copy(sizeDp = (it.sizeDp * sc).coerceIn(80f, 640f)) else it })
+                        val found = cur0.images.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(images = cur.images.map { if (it.id == id) it.copy(sizeDp = (it.sizeDp * sc).coerceIn(80f, 640f)) else it }) }
                         found
                     }
                     "3d" -> {
-                        val found = cur.sketchfabModels.any { it.id == id }
-                        if (found) pages[currentPageIdx] = cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(widthDp = (it.widthDp * sc).coerceIn(180f, 820f), heightDp = (it.heightDp * sc).coerceIn(140f, 600f)) else it })
+                        val found = cur0.sketchfabModels.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(sketchfabModels = cur.sketchfabModels.map { if (it.id == id) it.copy(widthDp = (it.widthDp * sc).coerceIn(180f, 820f), heightDp = (it.heightDp * sc).coerceIn(140f, 600f)) else it }) }
                         found
                     }
                     else -> {
-                        val found = cur.strokes.any { it.id == id }
+                        val found = cur0.strokes.any { it.id == id }
                         if (found) {
-                            pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { s ->
-                                if (s.id == id && s.points.isNotEmpty()) {
-                                    val cx = s.points.map { it.x }.average().toFloat()
-                                    val cy = s.points.map { it.y }.average().toFloat()
-                                    s.copy(points = s.points.map { p -> Offset(cx + (p.x - cx) * sc, cy + (p.y - cy) * sc) })
-                                } else s
-                            })
+                            mutatePage { cur ->
+                                cur.copy(strokes = cur.strokes.map { s ->
+                                    if (s.id == id && s.points.isNotEmpty()) {
+                                        val cx = s.points.map { it.x }.average().toFloat()
+                                        val cy = s.points.map { it.y }.average().toFloat()
+                                        s.copy(points = s.points.map { p -> Offset(cx + (p.x - cx) * sc, cy + (p.y - cy) * sc) })
+                                    } else s
+                                })
+                            }
                         }
                         found
                     }
                 }
             }
             override fun recolorItem(itemType: String, id: Long, color: Color): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 return if (itemType.lowercase() == "text") {
-                    val found = cur.textItems.any { it.id == id }
-                    if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(color = color) else it })
+                    val found = cur0.textItems.any { it.id == id }
+                    if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(color = color) else it }) }
                     found
                 } else {
-                    val found = cur.strokes.any { it.id == id }
-                    if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(color = color) else it })
+                    val found = cur0.strokes.any { it.id == id }
+                    if (found) mutatePage { cur -> cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(color = color) else it }) }
                     found
                 }
             }
             override fun duplicateItem(itemType: String, id: Long): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 return if (itemType.lowercase() == "text") {
-                    val item = cur.textItems.firstOrNull { it.id == id } ?: return false
-                    pages[currentPageIdx] = cur.copy(textItems = cur.textItems + item.copy(id = System.nanoTime(), position = item.position + Offset(28f, 28f)))
+                    val item = cur0.textItems.firstOrNull { it.id == id } ?: return false
+                    mutatePage { cur -> cur.copy(textItems = cur.textItems + item.copy(id = System.nanoTime(), position = item.position + Offset(28f, 28f))) }
                     true
                 } else {
-                    val s = cur.strokes.firstOrNull { it.id == id } ?: return false
-                    pages[currentPageIdx] = cur.copy(strokes = cur.strokes + s.copy(id = System.nanoTime(), points = s.points.map { it + Offset(28f, 28f) }))
+                    val s = cur0.strokes.firstOrNull { it.id == id } ?: return false
+                    mutatePage { cur -> cur.copy(strokes = cur.strokes + s.copy(id = System.nanoTime(), points = s.points.map { it + Offset(28f, 28f) })) }
                     true
                 }
             }
             override fun lockItem(itemType: String, id: Long, locked: Boolean): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 return if (itemType.lowercase() == "text") {
-                    val found = cur.textItems.any { it.id == id }
-                    if (found) pages[currentPageIdx] = cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(isLocked = locked) else it })
+                    val found = cur0.textItems.any { it.id == id }
+                    if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.map { if (it.id == id) it.copy(isLocked = locked) else it }) }
                     found
                 } else {
-                    val found = cur.strokes.any { it.id == id }
-                    if (found) pages[currentPageIdx] = cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(isLocked = locked) else it })
+                    val found = cur0.strokes.any { it.id == id }
+                    if (found) mutatePage { cur -> cur.copy(strokes = cur.strokes.map { if (it.id == id) it.copy(isLocked = locked) else it }) }
                     found
                 }
             }
@@ -775,36 +1027,45 @@ fun MsBoardScreen() {
             }
             override fun openUtilityTool(toolName: String, arg: String) {
                 when (toolName.lowercase()) {
-                    "timer" -> showTimer = true
+                    "timer", "stopwatch" -> showStopwatchWin = true
                     "calculator" -> showCalculator = true
                     "picker" -> showPicker = true
                     "scoreboard" -> showScoreboard = true
                     "spotlight" -> showSpotlight = !showSpotlight
                     "curtain" -> showCurtain = !showCurtain
+                    "browser" -> showBrowserWin = true
+                    "maps" -> showMapsWin = true
+                    "games" -> showGamesWin = true
+                    "dice" -> showDiceWin = true
+                    "capture" -> showCaptureWin = true
+                    "ruler" -> showRuler = !showRuler
+                    "protractor" -> showProtractor = !showProtractor
+                    "setsquare" -> showSetSquare = !showSetSquare
+                    "presentation" -> presentationMode = !presentationMode
                 }
             }
             override fun deleteItem(itemType: String, id: Long): Boolean {
-                val cur = pages[currentPageIdx]
+                val cur0 = pages[currentPageIdx]
                 return when (itemType.lowercase()) {
                     "text" -> {
-                        val next = cur.textItems.filterNot { it.id == id }
-                        pages[currentPageIdx] = cur.copy(textItems = next)
-                        next.size != cur.textItems.size
+                        val found = cur0.textItems.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(textItems = cur.textItems.filterNot { it.id == id }) }
+                        found
                     }
                     "image" -> {
-                        val next = cur.images.filterNot { it.id == id }
-                        pages[currentPageIdx] = cur.copy(images = next)
-                        next.size != cur.images.size
+                        val found = cur0.images.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(images = cur.images.filterNot { it.id == id }) }
+                        found
                     }
                     "3d" -> {
-                        val next = cur.sketchfabModels.filterNot { it.id == id }
-                        pages[currentPageIdx] = cur.copy(sketchfabModels = next)
-                        next.size != cur.sketchfabModels.size
+                        val found = cur0.sketchfabModels.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(sketchfabModels = cur.sketchfabModels.filterNot { it.id == id }) }
+                        found
                     }
                     else -> {
-                        val next = cur.strokes.filterNot { it.id == id }
-                        pages[currentPageIdx] = cur.copy(strokes = next)
-                        next.size != cur.strokes.size
+                        val found = cur0.strokes.any { it.id == id }
+                        if (found) mutatePage { cur -> cur.copy(strokes = cur.strokes.filterNot { it.id == id }) }
+                        found
                     }
                 }
             }
@@ -903,13 +1164,14 @@ fun MsBoardScreen() {
             canvasZoom = canvasZoom,
             canvasPan = canvasPan,
             onTransformCanvas = { z, p ->
-                canvasZoom = (canvasZoom * z).coerceIn(0.45f, 3.5f)
+                canvasZoom = (canvasZoom * z).coerceIn(0.0005f, 12f)
                 canvasPan += p
             },
             activeTool = activeTool,
             penStyle = penStyle,
             penInputMode = penInputMode,
             highlightBlinkEnabled = highlightBlinkEnabled,
+            isRainbowColor = isRainbowColor,
             activeColor = activeColor,
             strokeWidth = strokeWidth,
             penOpacity = penOpacity,
@@ -952,7 +1214,7 @@ fun MsBoardScreen() {
                 mutatePage(recordUndo = stroke.penStyle != PenStyle.LASER) { cur ->
                     cur.copy(strokes = cur.strokes + stroke)
                 }
-                if ((handwritingEnabled || penInputMode == PenInputMode.AUTO_TEXT) && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
+                if (handwritingEnabled && activeTool == DockTool.PEN && stroke.penStyle != PenStyle.LASER) {
                     pendingInkBatch.add(stroke)
                     inkBatchTrigger++
                 }
@@ -1041,7 +1303,7 @@ fun MsBoardScreen() {
                 mutatePage(recordUndo = false) { cur ->
                     val activeOnly = cur.strokes.filter {
                         val age = now - it.createdAtMs
-                        (it.penStyle != PenStyle.LASER || age < 2200L) && (!it.blinkFade || age < 3200L)
+                        (it.penStyle != PenStyle.LASER || age < 2200L) && (!it.blinkFade || age < 10_000L)
                     }
                     if (activeOnly.size != cur.strokes.size) cur.copy(strokes = activeOnly) else cur
                 }
@@ -1076,10 +1338,7 @@ fun MsBoardScreen() {
                 )
             },
             onDeleteSketchfab = { id ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    sketchfabModels = cur.sketchfabModels.filterNot { it.id == id }
-                )
+                mutatePage { cur -> cur.copy(sketchfabModels = cur.sketchfabModels.filterNot { it.id == id }) }
             },
             onMoveText = { id, delta ->
                 val cur = pages[currentPageIdx]
@@ -1090,8 +1349,7 @@ fun MsBoardScreen() {
                 )
             },
             onDeleteText = { id ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(textItems = cur.textItems.filterNot { it.id == id })
+                mutatePage { cur -> cur.copy(textItems = cur.textItems.filterNot { it.id == id }) }
             },
             onMoveImage = { id, delta ->
                 val cur = pages[currentPageIdx]
@@ -1109,6 +1367,37 @@ fun MsBoardScreen() {
                     }
                 )
             },
+            onMoveMedia = { id, delta ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    mediaItems = cur.mediaItems.map { m ->
+                        if (m.id == id && !m.isLocked) m.copy(position = m.position + delta) else m
+                    }
+                )
+            },
+            onResizeMedia = { id, deltaDp ->
+                val cur = pages[currentPageIdx]
+                pages[currentPageIdx] = cur.copy(
+                    mediaItems = cur.mediaItems.map { m ->
+                        if (m.id == id && !m.isLocked) {
+                            m.copy(
+                                widthDp = (m.widthDp + deltaDp).coerceIn(180f, 820f),
+                                heightDp = (m.heightDp + deltaDp * 0.62f).coerceIn(140f, 540f)
+                            )
+                        } else m
+                    }
+                )
+            },
+            onToggleLockMedia = { id ->
+                mutatePage { cur ->
+                    cur.copy(mediaItems = cur.mediaItems.map { if (it.id == id) it.copy(isLocked = !it.isLocked) else it })
+                }
+            },
+            onDeleteMedia = { id ->
+                mutatePage { cur ->
+                    cur.copy(mediaItems = cur.mediaItems.filterNot { it.id == id })
+                }
+            },
             aiActiveStroke = aiAnimator.activeStroke,
             aiActiveText = aiAnimator.activeText,
             aiPencilPosition = aiAnimator.pencilPosition
@@ -1118,22 +1407,22 @@ fun MsBoardScreen() {
         if (showCurtain) ScreenCurtainOverlay()
         if (showRuler) {
             DraggableRulerOverlay(onDrawLine = { p1, p2 ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth, isGeometric = true)
-                )
+                mutatePage { cur ->
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(p1, p2), activeColor, strokeWidth, isGeometric = true))
+                }
             })
         }
         if (showProtractor) {
             DraggableProtractorOverlay(onStampAngle = { origin, deg, len ->
-                val cur = pages[currentPageIdx]
                 val rad = Math.toRadians(deg.toDouble())
                 val pBase = Offset(origin.x - len, origin.y)
                 val pRay = Offset((origin.x - len * kotlin.math.cos(rad)).toFloat(), (origin.y - len * kotlin.math.sin(rad)).toFloat())
-                pages[currentPageIdx] = cur.copy(
-                    strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, origin, pRay), activeColor, strokeWidth),
-                    textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(origin.x - 40f, origin.y - 36f), activeColor, 16f, true)
-                )
+                mutatePage { cur ->
+                    cur.copy(
+                        strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, origin, pRay), activeColor, strokeWidth),
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(origin.x - 40f, origin.y - 36f), activeColor, 16f, true)
+                    )
+                }
             })
         }
         if (eraserSizePreviewActive) {
@@ -1173,10 +1462,9 @@ fun MsBoardScreen() {
         }
         if (showSetSquare) {
             DraggableSetSquareOverlay(onStampTriangle = { pts ->
-                val cur = pages[currentPageIdx]
-                pages[currentPageIdx] = cur.copy(
-                    strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth)
-                )
+                mutatePage { cur ->
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth))
+                }
             })
         }
         if (showCompass) {
@@ -1186,16 +1474,14 @@ fun MsBoardScreen() {
                         val a = (2.0 * Math.PI * i / 64.0).toFloat()
                         Offset(center.x + rad * kotlin.math.cos(a), center.y + rad * kotlin.math.sin(a))
                     }
-                    val cur = pages[currentPageIdx]
-                    pages[currentPageIdx] = cur.copy(
-                        strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true)
-                    )
+                    mutatePage { cur ->
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, strokeWidth, isGeometric = true))
+                    }
                 },
                 onDrawArc = { arcPts ->
-                    val cur = pages[currentPageIdx]
-                    pages[currentPageIdx] = cur.copy(
-                        strokes = cur.strokes + BoardStroke(System.nanoTime(), arcPts, activeColor, strokeWidth)
-                    )
+                    mutatePage { cur ->
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), arcPts, activeColor, strokeWidth))
+                    }
                 }
             )
         }
@@ -1203,10 +1489,9 @@ fun MsBoardScreen() {
         if (showCalculator) {
             CalculatorToolWindow(
                 onPinToBoard = { text ->
-                    val cur = pages[currentPageIdx]
-                    pages[currentPageIdx] = cur.copy(
-                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), text, Offset(320f, 220f), MsColors.SelectBlue, 20f, true)
-                    )
+                    mutatePage { cur ->
+                        cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), text, Offset(320f, 220f), MsColors.SelectBlue, 20f, true))
+                    }
                 },
                 onClose = { showCalculator = false }
             )
@@ -1273,23 +1558,7 @@ fun MsBoardScreen() {
                 onClose = { showPlotter = false }
             )
         }
-        if (canvasZoom != 1f || canvasPan != Offset.Zero) {
-            Text(
-                text = "${(canvasZoom * 100).toInt()}% (Reset)",
-                color = MsColors.SelectBlue,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(14.dp)
-                    .shadow(6.dp, RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xEBFFFFFF))
-                    .border(1.dp, Color.White, RoundedCornerShape(12.dp))
-                    .clickable { canvasZoom = 1f; canvasPan = Offset.Zero }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-        }
+
 
         // Contextual Select Floating Toolbar when a stroke is selected
         if (activeTool == DockTool.SELECT && selectedStrokeId != null) {
@@ -1309,51 +1578,44 @@ fun MsBoardScreen() {
                 ) {
                     IconBtnChip(onClick = {
                         val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(
-                            strokes = cur.strokes.map { s ->
+                        mutatePage { cur ->
+                            cur.copy(strokes = cur.strokes.map { s ->
                                 if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 1.15f, c.y + (it.y - c.y) * 1.15f) }) else s
-                            }
-                        )
+                            })
+                        }
                     }) { SizePlusIcon(MsColors.InkDark, 17.dp) }
                     IconBtnChip(onClick = {
                         val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(
-                            strokes = cur.strokes.map { s ->
+                        mutatePage { cur ->
+                            cur.copy(strokes = cur.strokes.map { s ->
                                 if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 0.85f, c.y + (it.y - c.y) * 0.85f) }) else s
-                            }
-                        )
+                            })
+                        }
                     }) { SizeMinusIcon(MsColors.InkDark, 17.dp) }
                     IconBtnChip(onClick = {
                         val copy = selStroke.copy(id = System.nanoTime(), points = selStroke.points.map { it + Offset(32f, 32f) })
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(strokes = cur.strokes + copy)
+                        mutatePage { cur -> cur.copy(strokes = cur.strokes + copy) }
                         selectedStrokeId = copy.id
                     }) { DuplicateIcon(MsColors.InkDark, 17.dp) }
                     IconBtnChip(selected = selStroke.isLocked, onClick = {
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(
-                            strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(isLocked = !it.isLocked) else it }
-                        )
+                        mutatePage { cur ->
+                            cur.copy(strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(isLocked = !it.isLocked) else it })
+                        }
                     }) { LockStateIcon(selStroke.isLocked, if (selStroke.isLocked) MsColors.SelectBlue else MsColors.InkDark, 17.dp) }
                     IconBtnChip(onClick = {
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(
-                            strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(color = activeColor) else it }
-                        )
+                        mutatePage { cur ->
+                            cur.copy(strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(color = activeColor) else it })
+                        }
                     }) { RecolorPaletteIcon(activeColor, 17.dp) }
                     IconBtnChip(onClick = { clipboardStroke = selStroke }) { CopyIcon(MsColors.InkDark, 17.dp) }
-                    if (clipboardStroke != null) {
+                    clipboardStroke?.let { clip ->
                         IconBtnChip(onClick = {
-                            val pasted = clipboardStroke!!.copy(id = System.nanoTime(), points = clipboardStroke!!.points.map { it + Offset(40f, 40f) })
-                            val cur = pages[currentPageIdx]
-                            pages[currentPageIdx] = cur.copy(strokes = cur.strokes + pasted)
+                            val pasted = clip.copy(id = System.nanoTime(), points = clip.points.map { it + Offset(40f, 40f) })
+                            mutatePage { cur -> cur.copy(strokes = cur.strokes + pasted) }
                         }) { PasteIcon(MsColors.SelectBlue, 17.dp) }
                     }
                     IconBtnChip(isDanger = true, onClick = {
-                        val cur = pages[currentPageIdx]
-                        pages[currentPageIdx] = cur.copy(strokes = cur.strokes.filterNot { it.id == selStroke.id })
+                        mutatePage { cur -> cur.copy(strokes = cur.strokes.filterNot { it.id == selStroke.id }) }
                         selectedStrokeId = null
                     }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
                 }
@@ -1401,19 +1663,39 @@ fun MsBoardScreen() {
                 currentCustomBgColor = currentPage.customBackgroundColor,
                 onNewBoardConfirmed = {
                     pages.clear()
-                    pages.add(BoardPage(id = 1))
+                    pages.add(BoardPage(id = 1, background = BoardBackground.DARK_SLATE))
+                    activeColor = Color.White
                     currentPageIdx = 0
                     selectedStrokeId = null
                     canvasZoom = 1f
                     canvasPan = Offset.Zero
                 },
-                onOpenProject = { openProjectLauncher.launch(arrayOf("application/json", "*/*")) },
-                onSaveProject = { saveProjectLauncher.launch("MsBoard_Project_${System.currentTimeMillis()}.msboard.json") },
+                onOpenProject = {
+                    activePopup = ActivePopup.NONE
+                    showOpenProjectDialog = true
+                },
+                onSaveProject = {
+                    activePopup = ActivePopup.NONE
+                    showSavePptxDialog = true
+                },
                 onImportFile = { universalImportLauncher.launch(arrayOf("*/*")) },
                 onExportPdfHd = { BoardExporter.exportAllPagesToPdfAndShare(context, pages.toList()) },
                 onExportPdf480p = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onExportPng = { BoardExporter.exportPageToPngAndShare(context, currentPage) },
-                onExportPptx = { PptxExporter.exportSlidesToPptxAndShare(context, pages.toList()) },
+                onExportPptx = {
+                    val snapshot = pages.toList()
+                    coroutineScope.launch {
+                        transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting Presentation.pptx")
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                PptxExporter.exportSlidesToPptxAndShare(context, snapshot) { cur, total ->
+                                    transferProgress = TransferProgressState(true, cur, total, "Exporting Presentation.pptx")
+                                }
+                            }
+                        }
+                        transferProgress = null
+                    }
+                },
                 onApplyBackground = { bg -> mutatePage { it.copy(background = bg, customBackgroundColor = null) } },
                 onSaveBackgroundWithColor = { bg, customColor ->
                     mutatePage { it.copy(background = bg, customBackgroundColor = customColor) }
@@ -1506,10 +1788,12 @@ fun MsBoardScreen() {
         if (activePopup == ActivePopup.PEN) {
             PenPopover(
                 penInputMode = penInputMode,
-            highlightBlinkEnabled = highlightBlinkEnabled,
+                highlightBlinkEnabled = highlightBlinkEnabled,
+                onHighlightBlinkChange = { highlightBlinkEnabled = it },
+                isRainbowColor = isRainbowColor,
+                onRainbowSelect = { isRainbowColor = it },
                 activeColor = activeColor,
                 strokeWidth = strokeWidth,
-                autoTextLang = autoTextLang,
                 onModeChange = { mode ->
                         penInputMode = mode
                         penStyle = when (mode) {
@@ -1523,7 +1807,6 @@ fun MsBoardScreen() {
                     if (!recentColors.contains(c)) recentColors.add(0, c)
                 },
                 onWidthChange = { strokeWidth = it },
-                onAutoTextLangChange = { autoTextLang = it },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1549,7 +1832,7 @@ fun MsBoardScreen() {
                 aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
                 aiLoading = true
                 botAnimState = BotAnimState.THINKING
-                scope.launch {
+                coroutineScope.launch {
                     val resp = AiToolRouter.runAgent(
                         baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
                         modelId = aiModelId,
@@ -1569,6 +1852,7 @@ fun MsBoardScreen() {
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
+                    .imePadding()
                     .width(330.dp)
                     .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
                     .clip(RoundedCornerShape(22.dp))
@@ -1647,41 +1931,6 @@ fun MsBoardScreen() {
                     }
                 }
 
-                // 2x2 Quick Suggestion Pills (1000391098.png style)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Explain this", "Give me ideas").forEach { q ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xF0FFFFFF))
-                                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !aiLoading) { sendPrompt(q) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(q, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = MsColors.InkDark)
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Summarize", "Fun fact").forEach { q ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xF0FFFFFF))
-                                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !aiLoading) { sendPrompt(q) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(q, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = MsColors.InkDark)
-                            }
-                        }
-                    }
-                }
 
                 // Attached Image Preview Chip
                 if (pendingAiImagePreview != null) {
@@ -1723,44 +1972,69 @@ fun MsBoardScreen() {
                     }
                 }
 
-                // Rounded Glass Input Pill + Pin Image Button + Glowing Blue Send Button
+                // Clean Transparent Liquid Glass Input Pill + Vector Attach & Send Icons (No Blue Outline)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xF2FFFFFF))
-                        .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
-                        .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0x88FFFFFF))
+                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(22.dp))
+                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = aiInput,
-                        onValueChange = { aiInput = it },
-                        placeholder = { Text("Type a message...", fontSize = 11.sp, color = MsColors.TextMuted) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // Paperclip / Pin Image Button
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (aiInput.isEmpty()) {
+                            Text(
+                                text = "Ask MSBoard Ai...",
+                                fontSize = 12.sp,
+                                color = MsColors.TextMuted.copy(alpha = 0.8f)
+                            )
+                        }
+                        BasicTextField(
+                            value = aiInput,
+                            onValueChange = { aiInput = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = MsColors.InkDark,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(MsColors.SelectBlue),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    // Clean Vector Attach Button
                     Box(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (pendingAiImageBase64 != null) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
-                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(50))
+                            .background(if (pendingAiImageBase64 != null) Color(0xFFDBEAFE) else Color(0x77E2E8F0))
+                            .border(1.dp, Color(0xAAFFFFFF), RoundedCornerShape(50))
                             .clickable(enabled = !aiLoading) {
                                 aiImagePickerLauncher.launch("image/*")
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("📎", fontSize = 14.sp)
+                        AttachClipIcon(
+                            tint = if (pendingAiImageBase64 != null) MsColors.SelectBlue else MsColors.InkDark,
+                            sizeDp = 17.dp
+                        )
                     }
                     val canSend = !aiLoading && (aiInput.isNotBlank() || pendingAiImageBase64 != null)
                     Box(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (canSend) MsColors.SelectBlue else Color(0xFF93C5FD))
+                            .background(
+                                Brush.linearGradient(
+                                    if (canSend) listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)
+                                    else listOf(Color(0xFF93C5FD), Color(0xFFA5B4FC))
+                                )
+                            )
                             .clickable(enabled = canSend) {
                                 val q = aiInput.trim().ifBlank { "Analyze this image and explain clearly." }
                                 aiInput = ""
@@ -1768,7 +2042,7 @@ fun MsBoardScreen() {
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("➤", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        SendPlaneIcon(tint = Color.White, sizeDp = 17.dp)
                     }
                 }
             }
@@ -1946,6 +2220,7 @@ fun MsBoardScreen() {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .imePadding()
                     .padding(bottom = (74f * uiScale).dp)
                     .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x330F172A))
                     .clip(RoundedCornerShape(22.dp))
@@ -2129,7 +2404,7 @@ fun MsBoardScreen() {
                                 )
                                 Button(
                                     onClick = {
-                                        scope.launch {
+                                        coroutineScope.launch {
                                             sketchfabLoading = true
                                             sketchfabError = null
                                             SketchfabRepository.searchModels(modelSearch).fold(
@@ -2146,7 +2421,7 @@ fun MsBoardScreen() {
                                 listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
                                     PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
                                         modelSearch = topic
-                                        scope.launch {
+                                        coroutineScope.launch {
                                             sketchfabLoading = true
                                             sketchfabError = null
                                             SketchfabRepository.searchModels(topic).fold(
@@ -2268,37 +2543,39 @@ fun MsBoardScreen() {
                                 IconBtnChip(onClick = { imagePickerLauncher.launch("image/*") }) { ImageFrameIcon(MsColors.InkDark, 18.dp) }
                                 IconBtnChip(onClick = { pdfImportLauncher.launch(arrayOf("application/pdf")) }) { PdfDocIcon(MsColors.InkDark, 18.dp) }
                                 IconBtnChip(onClick = {
-                                    val cur = pages[currentPageIdx]
                                     val rootC = Offset(620f, 300f)
                                     val b1 = Offset(400f, 180f)
                                     val b2 = Offset(840f, 180f)
                                     val b3 = Offset(620f, 440f)
-                                    pages[currentPageIdx] = cur.copy(
-                                        strokes = cur.strokes +
-                                            BoardStroke(System.nanoTime(), listOf(rootC, b1), MsColors.SelectBlue, 3.5f) +
-                                            BoardStroke(System.nanoTime() + 1, listOf(rootC, b2), MsColors.SelectBlue, 3.5f) +
-                                            BoardStroke(System.nanoTime() + 2, listOf(rootC, b3), MsColors.SelectBlue, 3.5f),
-                                        textItems = cur.textItems +
-                                            BoardTextItem(System.nanoTime() + 3, "Main Topic", rootC, MsColors.InkDark, 16f, true, bgColor = Color(0xFFDBEAFE)) +
-                                            BoardTextItem(System.nanoTime() + 4, "Subtopic 1", b1, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFEF08A)) +
-                                            BoardTextItem(System.nanoTime() + 5, "Subtopic 2", b2, MsColors.InkDark, 14f, true, bgColor = Color(0xFFDCFCE7)) +
-                                            BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
-                                    )
+                                    mutatePage { cur ->
+                                        cur.copy(
+                                            strokes = cur.strokes +
+                                                BoardStroke(System.nanoTime(), listOf(rootC, b1), MsColors.SelectBlue, 3.5f) +
+                                                BoardStroke(System.nanoTime() + 1, listOf(rootC, b2), MsColors.SelectBlue, 3.5f) +
+                                                BoardStroke(System.nanoTime() + 2, listOf(rootC, b3), MsColors.SelectBlue, 3.5f),
+                                            textItems = cur.textItems +
+                                                BoardTextItem(System.nanoTime() + 3, "Main Topic", rootC, MsColors.InkDark, 16f, true, bgColor = Color(0xFFDBEAFE)) +
+                                                BoardTextItem(System.nanoTime() + 4, "Subtopic 1", b1, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFEF08A)) +
+                                                BoardTextItem(System.nanoTime() + 5, "Subtopic 2", b2, MsColors.InkDark, 14f, true, bgColor = Color(0xFFDCFCE7)) +
+                                                BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
+                                        )
+                                    }
                                     activePopup = ActivePopup.NONE
                                 }) { MindMapIcon(MsColors.SelectBlue, 18.dp) }
                                 IconBtnChip(onClick = {
-                                    val cur = pages[currentPageIdx]
-                                    pages[currentPageIdx] = cur.copy(
-                                        textItems = cur.textItems + BoardTextItem(
-                                            System.nanoTime(),
-                                            "E = mc²   |   F = ma   |   a² + b² = c²",
-                                            Offset(360f, 140f),
-                                            MsColors.InkDark,
-                                            16f,
-                                            true,
-                                            bgColor = Color(0xFFE0F2FE)
+                                    mutatePage { cur ->
+                                        cur.copy(
+                                            textItems = cur.textItems + BoardTextItem(
+                                                System.nanoTime(),
+                                                "E = mc²   |   F = ma   |   a² + b² = c²",
+                                                Offset(360f, 140f),
+                                                MsColors.InkDark,
+                                                16f,
+                                                true,
+                                                bgColor = Color(0xFFE0F2FE)
+                                            )
                                         )
-                                    )
+                                    }
                                     activePopup = ActivePopup.NONE
                                 }) { FormulaIcon(MsColors.AiPurpleStart, 18.dp) }
                             }
@@ -2326,10 +2603,10 @@ fun MsBoardScreen() {
                                 Button(
                                     onClick = {
                                         if (noteInput.isNotBlank()) {
-                                            val cur = pages[currentPageIdx]
-                                            pages[currentPageIdx] = cur.copy(
-                                                textItems = cur.textItems + BoardTextItem(System.nanoTime(), noteInput.trim(), Offset(340f, 220f), activeColor)
-                                            )
+                                            val txt = noteInput.trim()
+                                            mutatePage { cur ->
+                                                cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), txt, Offset(340f, 220f), activeColor))
+                                            }
                                             noteInput = ""
                                             activePopup = ActivePopup.NONE
                                         }
@@ -2339,12 +2616,14 @@ fun MsBoardScreen() {
                                 Button(
                                     onClick = {
                                         if (noteInput.isNotBlank()) {
-                                            val cur = pages[currentPageIdx]
-                                            pages[currentPageIdx] = cur.copy(
-                                                textItems = cur.textItems + BoardTextItem(
-                                                    System.nanoTime(), noteInput.trim(), Offset(340f, 220f), bgColor = stickyBgColor
+                                            val txt = noteInput.trim()
+                                            mutatePage { cur ->
+                                                cur.copy(
+                                                    textItems = cur.textItems + BoardTextItem(
+                                                        System.nanoTime(), txt, Offset(340f, 220f), bgColor = stickyBgColor
+                                                    )
                                                 )
-                                            )
+                                            }
                                             noteInput = ""
                                             activePopup = ActivePopup.NONE
                                         }
@@ -2375,16 +2654,7 @@ fun MsBoardScreen() {
                         activePopup = ActivePopup.NONE
                         when (toolId) {
                             MoreToolId.CALCULATOR -> showCalculator = true
-                            MoreToolId.IMPORT -> universalImportLauncher.launch(
-                                arrayOf(
-                                    "image/*",
-                                    "application/pdf",
-                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                    "text/plain",
-                                    "application/json",
-                                    "*/*"
-                                )
-                            )
+                            MoreToolId.IMPORT -> universalImportLauncher.launch(arrayOf("*/*"))
                             MoreToolId.STOPWATCH -> showStopwatchWin = true
                             MoreToolId.POINTS_COUNTER -> showScoreboard = true
                             MoreToolId.MAPS -> showMapsWin = true
@@ -2651,6 +2921,337 @@ fun MsBoardScreen() {
                 .align(Alignment.TopEnd)
                 .padding(top = 10.dp, end = 14.dp)
         )
+
+        // Startup Full File Access Permission Prompt
+        if (showStoragePermissionDialog && !showRestoreSavedDialog) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(90f)
+                    .background(Color(0x550F172A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(380.dp)
+                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Allow Full Files Access",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MsColors.InkDark
+                    )
+                    Text(
+                        text = "Allow full storage access so MsBoard can save presentations directly to MsBoard/name.pptx and open saved .pptx projects.",
+                        fontSize = 12.sp,
+                        color = MsColors.TextMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { showStoragePermissionDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Choose Later", color = MsColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { requestFullStorageAccess() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Allow Full Access", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Save Presentation (.pptx) Dialog -> MsBoard/<name>.pptx or SAF location picker
+        if (showSavePptxDialog) {
+            val hasFullPerm = hasFullStoragePermission(context)
+            val safeName = savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }.replace(Regex("""[\\/:*?"<>|]"""), "_").removeSuffix(".pptx")
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(92f)
+                    .background(Color(0x550F172A))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showSavePptxDialog = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(390.dp)
+                        .imePadding()
+                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Save Presentation (.pptx)",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MsColors.InkDark
+                    )
+                    OutlinedTextField(
+                        value = savePptxNameInput,
+                        onValueChange = { savePptxNameInput = it },
+                        label = { Text("File Name (.pptx)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (hasFullPerm) {
+                        Text(
+                            text = "Saves directly to: MsBoard/$safeName.pptx",
+                            fontSize = 11.sp,
+                            color = Color(0xFF15803D),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else {
+                        Text(
+                            text = "Full file permission not granted — choose where you want to save $safeName.pptx, or grant permission.",
+                            fontSize = 11.sp,
+                            color = Color(0xFFB45309),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showSavePptxDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0))
+                        ) {
+                            Text("Cancel", color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (!hasFullPerm) {
+                            Button(
+                                onClick = { requestFullStorageAccess() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9))
+                            ) {
+                                Text("Grant", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                if (hasFullStoragePermission(context)) {
+                                    val snapshot = pages.toList()
+                                    val targetFile = File(msBoardPublicFolder(), "$safeName.pptx")
+                                    coroutineScope.launch {
+                                        showSavePptxDialog = false
+                                        transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $safeName.pptx")
+                                        val res = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                PptxExporter.exportSlidesToPptxFile(snapshot, targetFile) { cur, total ->
+                                                    transferProgress = TransferProgressState(true, cur, total, "Exporting $safeName.pptx")
+                                                }
+                                                BoardRepository.savePagesLocally(context, snapshot)
+                                            }
+                                        }
+                                        transferProgress = null
+                                        res.onSuccess {
+                                            menuStatusMsg = "Saved to MsBoard/$safeName.pptx"
+                                        }.onFailure {
+                                            menuStatusMsg = "Save failed: ${it.message}"
+                                        }
+                                    }
+                                } else {
+                                    savePptxSafLauncher.launch("$safeName.pptx")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (hasFullPerm) "Save to MsBoard" else "Choose Location",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Open Project Dialog (lists MsBoard/ .pptx & .json files + Browse Device button)
+        if (showOpenProjectDialog) {
+            val savedFiles = remember(showOpenProjectDialog) { listSavedProjects(context) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(92f)
+                    .background(Color(0x550F172A))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showOpenProjectDialog = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .heightIn(max = 380.dp)
+                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Open Project", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark)
+                        Text(
+                            text = "✕",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MsColors.TextMuted,
+                            modifier = Modifier.clickable { showOpenProjectDialog = false }.padding(4.dp)
+                        )
+                    }
+                    if (savedFiles.isEmpty()) {
+                        Text(
+                            text = "No saved .pptx or .json files found in MsBoard/ yet.",
+                            fontSize = 12.sp,
+                            color = MsColors.TextMuted
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 200.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(savedFiles) { file ->
+                                val isPptx = file.name.lowercase().endsWith(".pptx")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF1F5F9))
+                                        .border(1.dp, Color(0xFFDBEAFE), RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            if (isPptx) {
+                                                coroutineScope.launch {
+                                                    showOpenProjectDialog = false
+                                                    transferProgress = TransferProgressState(false, 0, 1, "Importing ${file.name}")
+                                                    val imported = withContext(Dispatchers.IO) {
+                                                        runCatching {
+                                                            PptxImporter.importPptxFromFile(context, file, 1) { cur, total ->
+                                                                transferProgress = TransferProgressState(false, cur, total, "Importing ${file.name}")
+                                                            }
+                                                        }.getOrDefault(emptyList())
+                                                    }
+                                                    transferProgress = null
+                                                    if (imported.isNotEmpty()) {
+                                                        pages.clear()
+                                                        pages.addAll(imported)
+                                                        currentPageIdx = 0
+                                                        menuStatusMsg = "Opened ${file.name}"
+                                                    } else {
+                                                        menuStatusMsg = "Could not open ${file.name}"
+                                                    }
+                                                }
+                                            } else {
+                                                runCatching {
+                                                    val loaded = BoardRepository.deserializePages(file.readText(Charsets.UTF_8))
+                                                    if (loaded.isNotEmpty()) {
+                                                        pages.clear()
+                                                        pages.addAll(loaded)
+                                                        currentPageIdx = 0
+                                                        showOpenProjectDialog = false
+                                                        menuStatusMsg = "Opened ${file.name}"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (isPptx) Color(0xFFEA580C) else MsColors.SelectBlue)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(if (isPptx) "PPTX" else "JSON", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = file.name,
+                                        color = MsColors.InkDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { openProjectLauncher.launch(arrayOf("*/*")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Browse Device Files (.pptx / .json)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Live Import / Export Progress Overlay ("Importing X / Total" & "Exporting X / Total")
+        transferProgress?.let { prog ->
+            val safeTotal = prog.total.coerceAtLeast(1)
+            val fraction = (prog.current.toFloat() / safeTotal.toFloat()).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(98f)
+                    .background(Color(0x550F172A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(340.dp)
+                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (prog.isExport) "Exporting ${prog.current} / $safeTotal" else "Importing ${prog.current} / $safeTotal",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MsColors.SelectBlue
+                    )
+                    Text(
+                        text = prog.label,
+                        fontSize = 12.sp,
+                        color = MsColors.InkDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
+                        color = MsColors.SelectBlue,
+                        trackColor = Color(0xFFDBEAFE)
+                    )
+                    Text(
+                        text = "${(fraction * 100).toInt()}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MsColors.TextMuted
+                    )
+                }
+            }
+        }
 
         // Startup iOS 27 3D Glass Popup: Load Saved Pages? (Red NO / Green YES)
         if (showRestoreSavedDialog && savedSessionPages != null) {

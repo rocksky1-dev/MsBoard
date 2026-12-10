@@ -142,7 +142,20 @@ object AiToolCatalog {
         ToolSpec("open_random_picker", "Open random student picker wheel", emptyMap()),
         ToolSpec("open_scoreboard", "Open classroom team scoreboard", emptyMap()),
         ToolSpec("toggle_spotlight", "Toggle focus spotlight overlay", emptyMap()),
-        ToolSpec("toggle_curtain", "Toggle screen shade curtain overlay", emptyMap())
+        ToolSpec("toggle_curtain", "Toggle screen shade curtain overlay", emptyMap()),
+        ToolSpec("insert_map", "Insert an HD country or Indian state map onto the board at x, y (or position: left, center, right)", mapOf("query" to "string", "position" to "string", "x" to "number", "y" to "number")),
+        ToolSpec("draw_outline", "Draw a glowing highlight/outline box or circle around a board region or item", mapOf("shape" to "string", "x" to "number", "y" to "number", "width" to "number", "height" to "number", "color" to "string")),
+        ToolSpec("undo_board", "Undo the last board action", emptyMap()),
+        ToolSpec("redo_board", "Redo the last undone board action", emptyMap()),
+        ToolSpec("set_tool", "Switch active toolbar tool (PEN, ERASER, SELECT, SHAPES, GEOMETRY) and optional penMode (NORMAL, STAR_PEN, HIGHLIGHTER)", mapOf("tool" to "string", "penMode" to "string")),
+        ToolSpec("open_browser", "Open the built-in Google Browser popup on the board", emptyMap()),
+        ToolSpec("open_maps", "Open the Country & Indian States Maps picker", emptyMap()),
+        ToolSpec("open_games", "Open Classroom Games hub", emptyMap()),
+        ToolSpec("open_dice", "Open 3D Dice Roller tool", emptyMap()),
+        ToolSpec("toggle_ruler", "Show or hide interactive Ruler geometry tool", emptyMap()),
+        ToolSpec("toggle_protractor", "Show or hide interactive Protractor geometry tool", emptyMap()),
+        ToolSpec("toggle_setsquare", "Show or hide interactive Set Square geometry tool", emptyMap()),
+        ToolSpec("toggle_presentation", "Toggle fullscreen Presentation mode", emptyMap())
     )
 
     fun buildOpenAiToolsJson(): JSONArray {

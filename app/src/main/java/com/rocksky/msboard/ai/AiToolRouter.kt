@@ -26,12 +26,13 @@ object AiToolRouter {
     const val DEFAULT_MODEL_ID = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     const val SYSTEM_PROMPT =
-        "You are MSBoard Ai, an ultra-accurate agentic smartboard assistant with 108 tools. " +
+        "You are MSBoard Ai, an ultra-accurate agentic smartboard assistant with full control over all board tools, themes, maps, 3D models, browser, and utilities. " +
         "Your creators are Shivam and Monu; do NOT mention them unless someone explicitly asks who created or made you. " +
         "LANGUAGE RULE: If the user writes in Hindi or Hinglish, reply naturally in clear Hindi or Hinglish; if in English, reply in English. " +
-        "ACCURACY RULE: Never guess facts or math. Use web_search / wikipedia_summary for factual lookups, evaluate_math_expr for calculations, and specialized diagram tools (draw_triangle_sss, draw_circle_radius, draw_free_body_diagram, draw_circuit_diagram, draw_plant_cell, draw_human_heart_diagram, etc.) for real scale-accurate Math (cm/m), Physics, Biology & Chemistry diagrams. " +
-        "BOARD_JSON RULE: Always inspect BOARD_JSON for exact item IDs, sizes, text, and (x,y) coordinates on the 1280x720 canvas before moving, resizing, circling, underlining, or deleting items. " +
-        "Keep chat replies short (1-3 sentences max) and write detailed solutions/steps directly onto the board."
+        "CHAT vs BOARD RULE (CRITICAL): For normal questions, doubts, or explanations, answer ONLY in chat text and do NOT call draw_text/add_heading/add_bullet_list/add_numbered_steps. ONLY write or draw on the board when the user explicitly asks to write, draw, show, plot, highlight, outline, or place something on the board (e.g. 'board pe likho', 'write on board', 'draw', 'board par dikhao', 'map daal', 'outline'). " +
+        "CLEAN TEXT RULE: Never pass JSON arrays ([\"...\"]), stray quotes, or markdown (**bold**, ##) into text tools. Pass clean, plain, readable lines. " +
+        "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, change_background for board themes, draw_outline for highlighting/outlining regions, and diagram tools for STEM diagrams. " +
+        "BOARD_JSON RULE: Inspect BOARD_JSON for exact item IDs, sizes, text, and (x,y) coordinates on the 1280x720 canvas before moving, resizing, outlining, or deleting items."
 
     suspend fun runAgent(
         baseUrl: String,
@@ -55,6 +56,7 @@ object AiToolRouter {
         val isGemini = cleanBaseOrGemini(baseUrl, cleanModel, cleanKey)
         val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
 
+        resetLayoutCursor()
         onPhaseChange(BotAnimState.THINKING)
 
         return withContext(Dispatchers.IO) {
@@ -173,6 +175,95 @@ object AiToolRouter {
         }
     }
 
+
+    private var cursorX = 110f
+    private var cursorY = 78f
+
+    fun resetLayoutCursor() {
+        cursorX = 110f
+        cursorY = 78f
+    }
+
+    private fun cleanBoardText(raw: String): String {
+        var t = raw.trim()
+        if (t.startsWith("[") && t.endsWith("]") && t.length >= 2) {
+            t = t.substring(1, t.length - 1).trim()
+        }
+        if ((t.startsWith("\"") && t.endsWith("\"")) || (t.startsWith("'") && t.endsWith("'"))) {
+            if (t.length >= 2) t = t.substring(1, t.length - 1).trim()
+        }
+        t = t.replace("**", "").replace("__", "").replace("`", "")
+        t = t.replace(Regex("^#{1,6}\\s*"), "")
+        return t.trim()
+    }
+
+    private fun parseCleanListArg(args: JSONObject, key: String, fallback: String): List<String> {
+        val jsonArr = args.optJSONArray(key)
+        if (jsonArr != null) {
+            val out = mutableListOf<String>()
+            for (i in 0 until jsonArr.length()) {
+                val item = cleanBoardText(jsonArr.optString(i, ""))
+                    .replace(Regex("^([0-9]+[.)]|[-•*])\\s+"), "")
+                    .trim()
+                if (item.isNotEmpty()) out.add(item)
+            }
+            if (out.isNotEmpty()) return out
+        }
+        val raw = args.optString(key, fallback).trim()
+        if (raw.startsWith("[")) {
+            val parsed = runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { idx ->
+                    cleanBoardText(arr.optString(idx, ""))
+                        .replace(Regex("^([0-9]+[.)]|[-•*])\\s+"), "")
+                        .trim()
+                        .ifEmpty { null }
+                }
+            }.getOrNull()
+            if (!parsed.isNullOrEmpty()) return parsed
+        }
+        val sep = when {
+            raw.contains("\n") -> "\n"
+            raw.contains("|") -> "|"
+            else -> ","
+        }
+        return raw.split(sep)
+            .map { cleanBoardText(it).replace(Regex("^([0-9]+[.)]|[-•*])\\s+"), "").trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun estimateBlockHeight(text: String, fontSizeSp: Float, maxWidthPx: Float = 960f): Float {
+        val avgCharW = fontSizeSp * 0.56f
+        val charsPerLine = (maxWidthPx / avgCharW).toInt().coerceAtLeast(18)
+        val hardLines = text.split("\n")
+        var totalLines = 0
+        for (line in hardLines) {
+            totalLines += kotlin.math.max(1, kotlin.math.ceil(line.length.toDouble() / charsPerLine).toInt())
+        }
+        return totalLines * (fontSizeSp * 1.48f) + 14f
+    }
+
+    private fun placeFlowBlock(args: JSONObject, text: String, fontSizeSp: Float): Offset {
+        val hasExplicitPos = args.has("x") || args.has("y")
+        if (hasExplicitPos) {
+            val x = args.optDouble("x", cursorX.toDouble()).toFloat()
+            val y = args.optDouble("y", cursorY.toDouble()).toFloat()
+            val h = estimateBlockHeight(text, fontSizeSp)
+            if (y >= cursorY - 24f) {
+                cursorY = (y + h).coerceAtLeast(cursorY)
+            }
+            return Offset(x, y)
+        }
+        val h = estimateBlockHeight(text, fontSizeSp)
+        if (cursorY + h > 600f && cursorX < 500f) {
+            cursorX = 660f
+            cursorY = 78f
+        }
+        val pos = Offset(cursorX, cursorY)
+        cursorY += h
+        return pos
+    }
+
     suspend fun executeToolCall(name: String, args: JSONObject, actions: AgentActions, indexOffset: Int): String {
         val defX = 180f
         val defY = 130f + indexOffset * 48f
@@ -190,54 +281,61 @@ object AiToolRouter {
                     .toString()
             }
             "add_text", "draw_text", "add_hindi_text" -> {
-                val txt = args.optString("text", "Note")
-                val x = args.optDouble("x", defX.toDouble()).toFloat()
-                val y = args.optDouble("y", defY.toDouble()).toFloat()
+                val txt = cleanBoardText(args.optString("text", "Note"))
                 val bold = args.optBoolean("bold", false)
                 val fontSize = args.optDouble("fontSizeSp", if (bold) 22.0 else 18.0).toFloat().coerceIn(12f, 48f)
+                val pos = placeFlowBlock(args, txt, fontSize)
                 val color = parseColor(args.optString("color", "black"))
                 val sticky = args.optBoolean("isStickyNote", false)
                 val bg = if (sticky) Color(0xFFFEF08A) else null
-                actions.drawText(txt, Offset(x, y), color, fontSize, bold, bg)
+                actions.drawText(txt, pos, color, fontSize, bold, bg)
                 okJson("placed", txt)
             }
             "add_heading" -> {
-                val txt = args.optString("text", "Heading")
-                val x = args.optDouble("x", 160.0).toFloat()
-                val y = args.optDouble("y", 85.0).toFloat()
+                val txt = cleanBoardText(args.optString("text", "Heading"))
+                val pos = placeFlowBlock(args, txt, 25f)
                 val color = parseColor(args.optString("color", "blue"))
-                actions.drawText(txt, Offset(x, y), color, 26f, true, null)
+                actions.drawText(txt, pos, color, 25f, true, null)
                 okJson("heading", txt)
             }
             "add_subheading" -> {
-                val txt = args.optString("text", "Subheading")
-                val x = args.optDouble("x", 160.0).toFloat()
-                val y = args.optDouble("y", 130.0).toFloat()
+                val txt = cleanBoardText(args.optString("text", "Subheading"))
+                val pos = placeFlowBlock(args, txt, 20f)
                 val color = parseColor(args.optString("color", "purple"))
-                actions.drawText(txt, Offset(x, y), color, 20f, true, null)
+                actions.drawText(txt, pos, color, 20f, true, null)
                 okJson("subheading", txt)
             }
             "add_bullet_list" -> {
-                val title = args.optString("title", "Key Points")
-                val rawItems = args.optString("items", "Point 1, Point 2, Point 3")
-                val x = args.optDouble("x", 160.0).toFloat()
-                val y = args.optDouble("y", 140.0).toFloat()
-                actions.drawText(title, Offset(x, y), Color(0xFF2563EB), 20f, true, null)
-                val list = rawItems.split(",", "|", "\n").map { it.trim() }.filter { it.isNotEmpty() }
-                list.forEachIndexed { idx, it ->
-                    actions.drawText("• $it", Offset(x + 12f, y + 38f + idx * 34f), Color(0xFF0F172A), 16f, false, null)
+                val title = cleanBoardText(args.optString("title", "Key Points"))
+                val list = parseCleanListArg(args, "items", "Point 1, Point 2, Point 3")
+                val titlePos = placeFlowBlock(args, title, 20f)
+                actions.drawText(title, titlePos, Color(0xFF2563EB), 20f, true, null)
+                list.forEach { item ->
+                    val line = "• $item"
+                    val itemPos = Offset(titlePos.x + 14f, cursorY)
+                    cursorY += estimateBlockHeight(line, 16f, 920f)
+                    if (cursorY > 610f && cursorX < 500f) {
+                        cursorX = 660f
+                        cursorY = 78f
+                    }
+                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
                 }
                 okJson("bullets", list.size.toString())
             }
             "add_numbered_steps" -> {
-                val title = args.optString("title", "Steps")
-                val rawSteps = args.optString("steps", "Step 1, Step 2")
-                val x = args.optDouble("x", 160.0).toFloat()
-                val y = args.optDouble("y", 140.0).toFloat()
-                actions.drawText(title, Offset(x, y), Color(0xFF7C3AED), 20f, true, null)
-                val list = rawSteps.split(",", "|", "\n").map { it.trim() }.filter { it.isNotEmpty() }
-                list.forEachIndexed { idx, it ->
-                    actions.drawText("${idx + 1}. $it", Offset(x + 12f, y + 38f + idx * 34f), Color(0xFF0F172A), 16f, false, null)
+                val title = cleanBoardText(args.optString("title", "Steps"))
+                val list = parseCleanListArg(args, "steps", "Step 1, Step 2")
+                val titlePos = placeFlowBlock(args, title, 20f)
+                actions.drawText(title, titlePos, Color(0xFF7C3AED), 20f, true, null)
+                list.forEachIndexed { idx, item ->
+                    val line = "${idx + 1}. $item"
+                    val itemPos = Offset(titlePos.x + 14f, cursorY)
+                    cursorY += estimateBlockHeight(line, 16f, 920f)
+                    if (cursorY > 610f && cursorX < 500f) {
+                        cursorX = 660f
+                        cursorY = 78f
+                    }
+                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
                 }
                 okJson("steps", list.size.toString())
             }
@@ -912,8 +1010,19 @@ object AiToolRouter {
                 okJson("opacity", op.toString())
             }
             "change_background", "change_canvas_background" -> {
-                val bName = args.optString("background", "WHITE").uppercase()
-                val bg = runCatching { BoardBackground.valueOf(bName) }.getOrDefault(BoardBackground.WHITE)
+                val raw = args.optString("background", "WHITE").trim().uppercase()
+                val bg = when {
+                    raw in listOf("DARK", "DARK_MODE", "DARK_SLATE", "NIGHT", "SLATE") -> BoardBackground.DARK_SLATE
+                    raw in listOf("BLACK", "BLACKBOARD", "CHALK", "CHALKBOARD") -> BoardBackground.BLACKBOARD
+                    raw in listOf("GRID", "LIGHT_GRID") -> BoardBackground.LIGHT_GRID
+                    raw in listOf("MATH", "MATH_GRID") -> BoardBackground.MATH_GRID
+                    raw in listOf("GRAPH", "GRAPH_PAPER") -> BoardBackground.GRAPH_PAPER
+                    raw in listOf("DOT", "DOTS", "DOTTED", "DOTTED_PAPER") -> BoardBackground.DOTTED
+                    raw in listOf("RULED", "LINED", "NOTEBOOK", "LINES") -> BoardBackground.RULED
+                    raw in listOf("MUSIC", "MUSIC_SHEET") -> BoardBackground.MUSIC_SHEET
+                    raw in listOf("ISO", "ISOMETRIC") -> BoardBackground.ISOMETRIC
+                    else -> runCatching { BoardBackground.valueOf(raw) }.getOrDefault(BoardBackground.WHITE)
+                }
                 actions.changeBackground(bg)
                 okJson("background", bg.name)
             }
@@ -928,13 +1037,62 @@ object AiToolRouter {
             "toggle_split_mode" -> { actions.toggleSplitMode(args.optBoolean("enabled", true)); okJson("split", "toggled") }
             "export_pptx", "create_presentation" -> { val fName = actions.exportPresentation(); okJson("file", fName) }
 
-            // === 10. CLASSROOM UTILITIES ===
+            // === 10. FULL APP FEATURES & CLASSROOM UTILITIES ===
             "start_timer" -> { actions.openUtilityTool("timer", args.optInt("seconds", 60).toString()); okJson("timer", "started") }
             "open_calculator" -> { actions.openUtilityTool("calculator"); okJson("calculator", "opened") }
             "open_random_picker" -> { actions.openUtilityTool("picker"); okJson("picker", "opened") }
             "open_scoreboard" -> { actions.openUtilityTool("scoreboard"); okJson("scoreboard", "opened") }
             "toggle_spotlight" -> { actions.openUtilityTool("spotlight"); okJson("spotlight", "toggled") }
             "toggle_curtain" -> { actions.openUtilityTool("curtain"); okJson("curtain", "toggled") }
+            "open_browser" -> { actions.openUtilityTool("browser"); okJson("browser", "opened") }
+            "open_maps" -> { actions.openUtilityTool("maps"); okJson("maps", "opened") }
+            "open_games" -> { actions.openUtilityTool("games"); okJson("games", "opened") }
+            "open_dice" -> { actions.openUtilityTool("dice"); okJson("dice", "opened") }
+            "toggle_ruler" -> { actions.openUtilityTool("ruler"); okJson("ruler", "toggled") }
+            "toggle_protractor" -> { actions.openUtilityTool("protractor"); okJson("protractor", "toggled") }
+            "toggle_setsquare" -> { actions.openUtilityTool("setsquare"); okJson("setsquare", "toggled") }
+            "toggle_presentation" -> { actions.openUtilityTool("presentation"); okJson("presentation", "toggled") }
+            "undo_board" -> { val ok = actions.undoAction(); okJson("undone", ok.toString()) }
+            "redo_board" -> { val ok = actions.redoAction(); okJson("redone", ok.toString()) }
+            "set_tool" -> {
+                val tool = args.optString("tool", "PEN")
+                val mode = args.optString("penMode", "").ifBlank { null }
+                actions.setActiveDockTool(tool, mode)
+                okJson("tool", tool)
+            }
+            "insert_map" -> {
+                val q = args.optString("query", "India")
+                val posStr = args.optString("position", "center").lowercase()
+                val defaultX = when (posStr) {
+                    "left" -> 80f
+                    "right" -> 620f
+                    else -> 260f
+                }
+                val x = args.optDouble("x", defaultX.toDouble()).toFloat()
+                val y = args.optDouble("y", 85.0).toFloat()
+                val inserted = actions.insertMap(q, x, y)
+                if (inserted != null) okJson("map", inserted) else "{\"status\":\"not_found\",\"query\":\"$q\"}"
+            }
+            "draw_outline" -> {
+                val shape = args.optString("shape", "box").lowercase()
+                val x = args.optDouble("x", 180.0).toFloat()
+                val y = args.optDouble("y", 140.0).toFloat()
+                val w = args.optDouble("width", 320.0).toFloat().coerceIn(40f, 1100f)
+                val h = args.optDouble("height", 180.0).toFloat().coerceIn(40f, 620f)
+                val col = parseColor(args.optString("color", "blue"))
+                val pts = if (shape == "circle" || shape == "oval") {
+                    val cxO = x + w / 2f
+                    val cyO = y + h / 2f
+                    (0..36).map { i ->
+                        val a = i * 2.0 * kotlin.math.PI / 36.0
+                        Offset(cxO + (w / 2f) * kotlin.math.cos(a).toFloat(), cyO + (h / 2f) * kotlin.math.sin(a).toFloat())
+                    }
+                } else {
+                    listOf(Offset(x, y), Offset(x + w, y), Offset(x + w, y + h), Offset(x, y + h), Offset(x, y))
+                }
+                actions.drawStroke(BoardStroke(System.nanoTime(), pts, col, 4.5f, isGeometric = true))
+                okJson("outline", shape)
+            }
 
             else -> "{\"status\":\"unknown_tool\"}"
         }

@@ -255,16 +255,30 @@ object BoardExporter {
                 continue
             }
             if (stroke.penStyle == PenStyle.LASER || stroke.points.isEmpty()) continue
-            paint.color = stroke.color.toArgb()
             val baseAlpha = if (stroke.penStyle == PenStyle.HIGHLIGHTER) 0.35f else stroke.opacity
-            paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
             paint.strokeWidth = stroke.width
-            val path = Path()
-            path.moveTo(stroke.points.first().x, stroke.points.first().y)
-            for (i in 1 until stroke.points.size) {
-                path.lineTo(stroke.points[i].x, stroke.points[i].y)
+            if (stroke.isRainbow && stroke.points.size > 1) {
+                val vibgyor = intArrayOf(
+                    0xFFFF1744.toInt(), 0xFFFF9100.toInt(), 0xFFFFEA00.toInt(),
+                    0xFF00E676.toInt(), 0xFF00B0FF.toInt(), 0xFF3D5AFE.toInt(), 0xFFD500F9.toInt()
+                )
+                for (i in 1 until stroke.points.size) {
+                    val p0 = stroke.points[i - 1]
+                    val p1 = stroke.points[i]
+                    paint.color = vibgyor[(i / 3) % vibgyor.size]
+                    paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
+                    canvas.drawLine(p0.x, p0.y, p1.x, p1.y, paint)
+                }
+            } else {
+                paint.color = stroke.color.toArgb()
+                paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
+                val path = Path()
+                path.moveTo(stroke.points.first().x, stroke.points.first().y)
+                for (i in 1 until stroke.points.size) {
+                    path.lineTo(stroke.points[i].x, stroke.points[i].y)
+                }
+                canvas.drawPath(path, paint)
             }
-            canvas.drawPath(path, paint)
         }
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f }

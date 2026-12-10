@@ -71,13 +71,13 @@ fun PenPopover(
     penInputMode: PenInputMode,
     activeColor: Color,
     strokeWidth: Float,
-    autoTextLang: String,
     highlightBlinkEnabled: Boolean = true,
     onHighlightBlinkChange: (Boolean) -> Unit = {},
+    isRainbowColor: Boolean = false,
+    onRainbowSelect: (Boolean) -> Unit = {},
     onModeChange: (PenInputMode) -> Unit,
     onColorChange: (Color) -> Unit,
     onWidthChange: (Float) -> Unit,
-    onAutoTextLangChange: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -123,7 +123,7 @@ fun PenPopover(
                 }
             }
 
-            // Three Pen Modes: Pen | Auto Text | Shape Pen
+            // Pen Modes: Pen | Star Pen | Highlight
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -135,26 +135,6 @@ fun PenPopover(
                     onClick = { onModeChange(PenInputMode.NORMAL) }
                 ) { tint -> PenToolIcon(tint, sizeDp = 18.dp) }
 
-                PenModeCard(
-                    label = "Auto Text",
-                    selected = penInputMode == PenInputMode.AUTO_TEXT,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onModeChange(PenInputMode.AUTO_TEXT) }
-                ) { tint -> AutoTextLangIcon(tint) }
-
-                PenModeCard(
-                    label = "Shape Pen",
-                    selected = penInputMode == PenInputMode.SHAPE_DETECTION,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onModeChange(PenInputMode.SHAPE_DETECTION) }
-                ) { tint -> Cube3DIcon(tint, sizeDp = 18.dp) }
-            }
-
-            // Two Extra Pen Modes: Star Pen | Highlight
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
                 PenModeCard(
                     label = "Star Pen",
                     selected = penInputMode == PenInputMode.STAR_PEN,
@@ -190,31 +170,6 @@ fun PenPopover(
                                 .background(if (sel) Color(0xFFE0EAFF) else Color(0xFFF1F5F9))
                                 .border(1.dp, if (sel) PenBlue.copy(alpha = 0.45f) else Color(0xFFE2E8F0), RoundedCornerShape(7.dp))
                                 .clickable { onHighlightBlinkChange(isOn) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // Language switcher when Auto Text is active
-            if (penInputMode == PenInputMode.AUTO_TEXT) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Lang:", fontSize = 10.sp, color = MsColors.TextMuted, fontWeight = FontWeight.SemiBold)
-                    listOf("English", "Hindi").forEach { lang ->
-                        val sel = autoTextLang == lang
-                        Text(
-                            text = lang,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (sel) PenBlue else PenNavy,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (sel) Color(0xFFE0EAFF) else Color(0xFFF1F5F9))
-                                .clickable { onAutoTextLangChange(lang) }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -259,7 +214,7 @@ fun PenPopover(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 QuickColors.forEach { c ->
-                    val isSel = c == activeColor
+                    val isSel = !isRainbowColor && c == activeColor
                     Box(
                         modifier = Modifier
                             .size(24.dp)
@@ -270,8 +225,39 @@ fun PenPopover(
                                 color = if (isSel) PenBlue else Color(0xFFCBD5E1),
                                 shape = CircleShape
                             )
-                            .clickable { onColorChange(c) }
+                            .clickable {
+                                onRainbowSelect(false)
+                                onColorChange(c)
+                            }
                     )
+                }
+                // 7-Color Rainbow Ink Swatch
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xFFEF4444),
+                                    Color(0xFFF97316),
+                                    Color(0xFFEAB308),
+                                    Color(0xFF22C55E),
+                                    Color(0xFF3B82F6),
+                                    Color(0xFF6366F1),
+                                    Color(0xFFA855F7)
+                                )
+                            )
+                        )
+                        .border(
+                            width = if (isRainbowColor) 2.5.dp else 1.dp,
+                            color = if (isRainbowColor) PenBlue else Color.White,
+                            shape = CircleShape
+                        )
+                        .clickable { onRainbowSelect(true) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("7", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 // Rainbow Advanced Picker Button
                 Box(
@@ -444,15 +430,6 @@ private fun PenCloseX(tint: Color) {
         val w = size.width; val h = size.height; val sw = w * 0.13f
         drawLine(tint, Offset(w * 0.2f, h * 0.2f), Offset(w * 0.8f, h * 0.8f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.8f, h * 0.2f), Offset(w * 0.2f, h * 0.8f), sw, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun AutoTextLangIcon(tint: Color) {
-    val measurer = rememberTextMeasurer()
-    Canvas(modifier = Modifier.size(18.dp)) {
-        val layout = measurer.measure("文A", style = TextStyle(color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold))
-        drawText(layout, topLeft = Offset((size.width - layout.size.width) / 2f, (size.height - layout.size.height) / 2f))
     }
 }
 

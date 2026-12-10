@@ -32,6 +32,10 @@ interface AgentActions {
     fun clearCurrentPage()
     fun insert3DModel(kind: Model3DKind)
     fun insertSketchfabModel(uid: String, title: String, embedUrl: String)
+    fun insertMap(query: String, x: Float = 220f, y: Float = 85f): String? = null
+    fun undoAction(): Boolean = false
+    fun redoAction(): Boolean = false
+    fun setActiveDockTool(toolName: String, penModeName: String? = null) {}
     fun moveItem(itemType: String, id: Long, dx: Float, dy: Float): Boolean
     fun resizeItem(itemType: String, id: Long, scale: Float): Boolean
     fun recolorItem(itemType: String, id: Long, color: Color): Boolean

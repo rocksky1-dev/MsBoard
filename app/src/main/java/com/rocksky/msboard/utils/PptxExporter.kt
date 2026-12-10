@@ -6,43 +6,53 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardPage
+import com.rocksky.msboard.model.PenStyle
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object PptxExporter {
 
+    fun exportSlidesToPptxFile(
+        pages: List<BoardPage>,
+        outFile: File,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ): File {
+        outFile.parentFile?.mkdirs()
+        FileOutputStream(outFile).use { fos ->
+            exportSlidesToPptxStream(pages, fos, onProgress)
+        }
+        return outFile
+    }
+
+    fun exportSlidesToPptxUri(
+        context: Context,
+        pages: List<BoardPage>,
+        uri: Uri,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ) {
+        context.contentResolver.openOutputStream(uri)?.use { os ->
+            exportSlidesToPptxStream(pages, os, onProgress)
+        }
+    }
+
     fun exportSlidesToPptxAndShare(
         context: Context,
         pages: List<BoardPage>,
-        deckTitle: String = "MsBoard_Presentation"
+        deckTitle: String = "MsBoard_Presentation",
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): File {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val outFile = File(exportDir, "${deckTitle}_${System.currentTimeMillis()}.pptx")
-
-        ZipOutputStream(FileOutputStream(outFile)).use { zos ->
-            writeEntry(zos, "[Content_Types].xml", contentTypesXml(pages.size))
-            writeEntry(zos, "_rels/.rels", rootRelsXml())
-            writeEntry(zos, "ppt/presentation.xml", presentationXml(pages.size))
-            writeEntry(zos, "ppt/_rels/presentation.xml.rels", presentationRelsXml(pages.size))
-            writeEntry(zos, "ppt/slideLayouts/slideLayout1.xml", slideLayoutXml())
-            writeEntry(zos, "ppt/slideMasters/slideMaster1.xml", slideMasterXml())
-            writeEntry(zos, "ppt/slideMasters/_rels/slideMaster1.xml.rels", slideMasterRelsXml())
-
-            pages.forEachIndexed { idx, page ->
-                val slideNum = idx + 1
-                val pngBytes = renderPageToPngBytes(page)
-                writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
-                writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
-                writeEntry(zos, "ppt/slides/_rels/slide$slideNum.xml.rels", slideRelsWithMediaXml(slideNum))
-            }
-        }
+        exportSlidesToPptxFile(pages, outFile, onProgress)
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -55,13 +65,39 @@ object PptxExporter {
         return outFile
     }
 
+    private fun exportSlidesToPptxStream(
+        pages: List<BoardPage>,
+        outputStream: OutputStream,
+        onProgress: (current: Int, total: Int) -> Unit
+    ) {
+        val total = pages.size.coerceAtLeast(1)
+        ZipOutputStream(outputStream).use { zos ->
+            writeEntry(zos, "[Content_Types].xml", contentTypesXml(pages.size))
+            writeEntry(zos, "_rels/.rels", rootRelsXml())
+            writeEntry(zos, "ppt/presentation.xml", presentationXml(pages.size))
+            writeEntry(zos, "ppt/_rels/presentation.xml.rels", presentationRelsXml(pages.size))
+            writeEntry(zos, "ppt/slideLayouts/slideLayout1.xml", slideLayoutXml())
+            writeEntry(zos, "ppt/slideMasters/slideMaster1.xml", slideMasterXml())
+            writeEntry(zos, "ppt/slideMasters/_rels/slideMaster1.xml.rels", slideMasterRelsXml())
+
+            pages.forEachIndexed { idx, page ->
+                val slideNum = idx + 1
+                onProgress(slideNum, total)
+                val pngBytes = renderPageToPngBytes(page)
+                writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
+                writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
+                writeEntry(zos, "ppt/slides/_rels/slide$slideNum.xml.rels", slideRelsWithMediaXml(slideNum))
+            }
+        }
+    }
+
     private fun renderPageToPngBytes(page: BoardPage): ByteArray {
         val w = 1280
         val h = 720
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val bgInt = when (page.background) {
+        val bgInt = page.customBackgroundColor ?: when (page.background) {
             BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
             BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
             else -> 0xFFFFFFFF.toInt()
@@ -73,20 +109,38 @@ object PptxExporter {
             canvas.drawBitmap(scaled, 0f, 0f, null)
         }
 
+        for (img in page.images) {
+            canvas.drawBitmap(img.bitmap, img.position.x, img.position.y, null)
+        }
+
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
+        val vibgyor = intArrayOf(
+            0xFFFF1744.toInt(), 0xFFFF9100.toInt(), 0xFFFFEA00.toInt(),
+            0xFF00E676.toInt(), 0xFF00B0FF.toInt(), 0xFF3D5AFE.toInt(), 0xFFD500F9.toInt()
+        )
         for (stroke in page.strokes) {
-            if (stroke.points.isEmpty()) continue
-            paint.color = stroke.color.toArgb()
+            if (stroke.penStyle == PenStyle.LASER || stroke.points.isEmpty()) continue
+            val baseAlpha = if (stroke.penStyle == PenStyle.HIGHLIGHTER) 0.35f else stroke.opacity
             paint.strokeWidth = stroke.width
-            if (stroke.points.size == 1) {
+            if (stroke.isRainbow && stroke.points.size > 1) {
+                for (i in 1 until stroke.points.size) {
+                    paint.color = vibgyor[(i / 3) % vibgyor.size]
+                    paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
+                    canvas.drawLine(stroke.points[i - 1].x, stroke.points[i - 1].y, stroke.points[i].x, stroke.points[i].y, paint)
+                }
+            } else if (stroke.points.size == 1) {
+                paint.color = stroke.color.toArgb()
+                paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(stroke.points[0].x, stroke.points[0].y, stroke.width / 2f, paint)
                 paint.style = Paint.Style.STROKE
             } else {
+                paint.color = stroke.color.toArgb()
+                paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
                 val path = Path().apply {
                     moveTo(stroke.points[0].x, stroke.points[0].y)
                     for (i in 1 until stroke.points.size) {
@@ -95,10 +149,6 @@ object PptxExporter {
                 }
                 canvas.drawPath(path, paint)
             }
-        }
-
-        for (img in page.images) {
-            canvas.drawBitmap(img.bitmap, img.position.x, img.position.y, null)
         }
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)

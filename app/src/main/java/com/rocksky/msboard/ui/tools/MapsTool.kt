@@ -387,3 +387,27 @@ fun MapsToolWindow(
         }
     }
 }
+
+
+object MapsToolHelper {
+    fun findAndDecodeMap(context: android.content.Context, query: String): Pair<String, Bitmap>? {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return null
+        val countryMatch = COUNTRY_MAPS.firstOrNull {
+            it.name.lowercase() == q || it.name.lowercase().contains(q) || q.contains(it.name.lowercase())
+        }
+        if (countryMatch != null) {
+            val bmp = BitmapFactory.decodeResource(context.resources, countryMatch.drawableRes)
+            if (bmp != null) return countryMatch.name to bmp
+        }
+        val stateMatch = INDIA_STATE_MAPS.firstOrNull {
+            it.name.lowercase() == q || it.capital.lowercase() == q ||
+                it.name.lowercase().contains(q) || q.contains(it.name.lowercase())
+        }
+        if (stateMatch != null) {
+            val bmp = BitmapFactory.decodeResource(context.resources, stateMatch.drawableRes)
+            if (bmp != null) return "${stateMatch.name} (${stateMatch.capital})" to bmp
+        }
+        return null
+    }
+}

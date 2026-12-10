@@ -295,3 +295,44 @@ fun LaserPointerIcon(tint: Color, size: Dp = 16.dp) {
         drawCircle(tint, w * 0.12f, Offset(w * 0.72f, w * 0.28f))
     }
 }
+
+@Composable
+fun AttachClipIcon(tint: Color, sizeDp: Dp = 18.dp) {
+    Canvas(modifier = Modifier.size(sizeDp)) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.11f
+        val path = Path().apply {
+            moveTo(w * 0.68f, h * 0.28f)
+            lineTo(w * 0.34f, h * 0.62f)
+            cubicTo(w * 0.22f, h * 0.74f, w * 0.38f, h * 0.90f, w * 0.50f, h * 0.78f)
+            lineTo(w * 0.80f, h * 0.48f)
+            cubicTo(w * 0.92f, h * 0.36f, w * 0.74f, h * 0.14f, w * 0.60f, h * 0.26f)
+            lineTo(w * 0.26f, h * 0.60f)
+        }
+        drawPath(path, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun SendPlaneIcon(tint: Color, sizeDp: Dp = 18.dp) {
+    Canvas(modifier = Modifier.size(sizeDp)) {
+        val w = size.width
+        val h = size.height
+        val plane = Path().apply {
+            moveTo(w * 0.14f, h * 0.18f)
+            lineTo(w * 0.88f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.82f)
+            lineTo(w * 0.30f, h * 0.50f)
+            close()
+        }
+        drawPath(plane, tint)
+        drawLine(
+            color = tint.copy(alpha = 0.55f),
+            start = Offset(w * 0.30f, h * 0.50f),
+            end = Offset(w * 0.68f, h * 0.50f),
+            strokeWidth = w * 0.08f,
+            cap = StrokeCap.Round
+        )
+    }
+}
