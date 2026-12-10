@@ -785,7 +785,7 @@ object AiToolRouter {
                 val lbl = args.optString("label", "")
                 val freeC = findFreeDiagramCenter(cx, cy, sizePx * 0.46f, sizePx * 0.46f)
                 val ok = Ai3DEngine.drawCustom3DMesh(actions, verts, edges, freeC.x, freeC.y, sizePx, yaw, pitch, col, lbl)
-                if (ok) okJson("3d_mesh", "rendered") else "{"status":"invalid_mesh"}"
+                if (ok) okJson("3d_mesh", "rendered") else "{\"status\":\"invalid_mesh\"}"
             }
             "draw_3d_solid_labeled" -> {
                 val solidName = args.optString("solid", "CUBE_3D").uppercase()

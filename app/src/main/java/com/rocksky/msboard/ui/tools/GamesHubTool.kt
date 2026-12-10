@@ -317,7 +317,7 @@ private const val MSGAME_IMMERSIVE_JS = """
     }
   } catch (e) {}
 })();
-""""""
+"""
 
 @Composable
 fun GamesHubToolWindow(onClose: () -> Unit) {

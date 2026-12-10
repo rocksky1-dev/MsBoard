@@ -26,6 +26,7 @@ object AiDiagramEngine {
     private val PURPLE = Color(0xFF7C3AED)
     private val ORANGE = Color(0xFFEA580C)
     private val CYAN = Color(0xFF0891B2)
+    private val TEAL = Color(0xFF0F766E)
     private val GRAY = Color(0xFF64748B)
 
     private fun stroke(pts: List<Offset>, color: Color = INK, width: Float = 3.5f, dashed: Boolean = false): BoardStroke {
