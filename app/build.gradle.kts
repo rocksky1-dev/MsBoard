@@ -81,7 +81,7 @@ tasks.configureEach {
                 resDir.walkTopDown().filter { it.isFile && it.extension.equals("webp", ignoreCase = true) }.forEach { webp ->
                     val stem = webp.nameWithoutExtension
                     listOf("jpg", "jpeg", "png").forEach { ext ->
-                        val dup = java.io.File(webp.parentFile, "$stem.$ext")
+                        val dup = file("${webp.parentFile.absolutePath}/$stem.$ext")
                         if (dup.exists()) dup.delete()
                     }
                 }
