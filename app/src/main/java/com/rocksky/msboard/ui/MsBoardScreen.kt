@@ -67,6 +67,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.unit.IntSize
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1530,145 +1536,20 @@ fun MsBoardScreen() {
 
         if (showSpotlight) SpotlightOverlay()
         offlineShapePicker?.let { picker ->
-            val z = canvasZoom.coerceAtLeast(0.0005f)
-            val vCx = boardViewportSize.width / 2f
-            val vCy = boardViewportSize.height / 2f
-            fun b2s(pt: Offset): Offset = Offset((pt.x - vCx) * z + vCx + canvasPan.x, (pt.y - vCy) * z + vCy + canvasPan.y)
-            val sTL = b2s(Offset(picker.minX, picker.minY))
-            val sBR = b2s(Offset(picker.maxX, picker.maxY))
-            val padPx = 14f
-            val boxL = (sTL.x - padPx).coerceIn(8f, (boardViewportSize.width - 80f).coerceAtLeast(8f))
-            val boxT = (sTL.y - padPx).coerceIn(8f, (boardViewportSize.height - 80f).coerceAtLeast(8f))
-            val boxW = ((sBR.x - sTL.x) + padPx * 2f).coerceIn(56f, 520f)
-            val boxH = ((sBR.y - sTL.y) + padPx * 2f).coerceIn(56f, 420f)
-
-            // 1. Dashed Sky-Blue Outline around the drawn sketch
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRoundRect(
-                    color = Color(0x3338BDF8),
-                    topLeft = Offset(boxL, boxT),
-                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f)
-                )
-                drawRoundRect(
-                    color = Color(0xFF0EA5E9),
-                    topLeft = Offset(boxL, boxT),
-                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
-                    style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
-                )
-            }
-
-            // 2. Anchored Side Scrollable 10-Diagram Picker Card (matching user sketch)
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val cardWidthPx = with(density) { 216.dp.toPx() }
-            val cardHeightPx = with(density) { 248.dp.toPx() }
-            val rightX = boxL + boxW + 14f
-            val placeRight = rightX + cardWidthPx <= boardViewportSize.width - 12f
-            val cardX = (if (placeRight) rightX else (boxL - cardWidthPx - 14f)).coerceIn(10f, (boardViewportSize.width - cardWidthPx - 10f).coerceAtLeast(10f))
-            val cardY = (boxT + boxH / 2f - cardHeightPx / 2f).coerceIn(10f, (boardViewportSize.height - cardHeightPx - 80f).coerceAtLeast(10f))
-
-            Column(
-                modifier = Modifier
-                    .offset { IntOffset(cardX.toInt(), cardY.toInt()) }
-                    .width(216.dp)
-                    .height(248.dp)
-                    .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x380EA5E9))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F0F7FF))))
-                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF7DD3FC))), RoundedCornerShape(18.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Pick Diagram (10)",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MsColors.InkDark
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFE2E8F0))
-                            .clickable { offlineShapePicker = null },
-                        contentAlignment = Alignment.Center
-                    ) { CloseXIcon(MsColors.InkDark, 10.dp) }
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    gridItems(picker.candidates) { cand ->
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                                .clickable {
-                                    val built = AiShapePenEngine.buildCandidateReplacement(
-                                        candidateName = cand.name,
-                                        state = picker,
-                                        activeColor = activeColor,
-                                        strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
-                                        isRainbow = isRainbowColor
-                                    )
-                                    val removeIds = picker.batchStrokes.map { it.id }.toSet()
-                                    val curP = pages[currentPageIdx]
-                                    val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
-                                    val adapted = built.map { st ->
-                                        val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
-                                        val safeC = when {
-                                            st.isRainbow -> st.color
-                                            darkBoard && lum < 0.26f -> Color.White
-                                            !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
-                                            else -> st.color
-                                        }
-                                        st.copy(color = safeC)
-                                    }
-                                    mutatePage {
-                                        it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
-                                    }
-                                    offlineShapePicker = null
-                                    shapePenToast = "✨ ${cand.name}"
-                                }
-                                .padding(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Canvas(modifier = Modifier.size(54.dp)) {
-                                val sx = size.width / 100f
-                                val sy = size.height / 100f
-                                for (st in cand.previewStrokes) {
-                                    if (st.points.size < 2) continue
-                                    val p = androidx.compose.ui.graphics.Path().apply {
-                                        moveTo(st.points.first().x * sx, st.points.first().y * sy)
-                                        for (i in 1 until st.points.size) lineTo(st.points[i].x * sx, st.points[i].y * sy)
-                                    }
-                                    val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
-                                    val previewCol = if (lum > 0.85f) Color(0xFF0284C7) else st.color
-                                    drawPath(p, previewCol, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
-                                }
-                            }
-                            Text(
-                                text = cand.name,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MsColors.InkDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
+            OfflineShapePickerOverlay(
+                picker = picker,
+                canvasZoom = canvasZoom,
+                canvasPan = canvasPan,
+                boardViewportSize = boardViewportSize,
+                activeColor = activeColor,
+                strokeWidth = strokeWidth,
+                isRainbowColor = isRainbowColor,
+                pages = pages,
+                currentPageIdx = currentPageIdx,
+                mutatePage = ::mutatePage,
+                onDismiss = { offlineShapePicker = null },
+                onToast = { shapePenToast = it }
+            )
         }
 
         shapePenToast?.let { toast ->
@@ -2113,984 +1994,99 @@ fun MsBoardScreen() {
 
         // Compact iOS 27 3D Glass MSBoard Ai Popup directly above AI button (1000391098.png style)
         if (activePopup == ActivePopup.AI) {
-            val sendPrompt: (String) -> Unit = { q ->
-                val attachedImg = pendingAiImageBase64
-                val hasBoardVisuals = currentPage.images.isNotEmpty() || currentPage.backgroundBitmap != null || currentPage.strokes.isNotEmpty()
-                val lowerQ = q.lowercase()
-                val needsBoardVision = attachedImg == null && hasBoardVisuals && (
-                    currentPage.images.isNotEmpty() ||
-                    listOf("board", "image", "png", "jpg", "photo", "diagram", "solve", "explain", "check", "read", "analyze", "kya", "dekho", "likha", "batao").any { lowerQ.contains(it) }
-                )
-                val finalImgBase64 = attachedImg ?: if (needsBoardVision) agentActions.captureBoardImageBase64() else null
-                val displayMsg = if (attachedImg != null) "📎 $q" else q
-                pendingAiImageBase64 = null
-                pendingAiImagePreview = null
-                pendingAiImageName = null
-                aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
-                aiPlanTitle = "Thinking..."
-                aiPlanDetail = AiToolRouter.buildInitialPlan(q)
-                aiLoading = true
-                botAnimState = BotAnimState.THINKING
-                scope.launch {
-                    val resp = AiToolRouter.runAgent(
-                        baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
-                        modelId = aiModelId,
-                        apiKey = aiApiKey,
-                        prompt = q,
-                        actions = agentActions,
-                        onPhaseChange = { phase -> botAnimState = phase },
-                        imageBase64 = finalImgBase64,
-                        onPlanUpdate = { title, detail ->
-                            aiPlanTitle = title
-                            aiPlanDetail = detail
-                        }
-                    )
-                    aiLoading = false
-                    val fullText = resp.text
-                    if (fullText.isNotEmpty()) {
-                        botAnimState = BotAnimState.EXECUTING
-                        aiStreamingMsgId = resp.id
-                        aiMessages.add(AgentMessage(resp.id, isUser = false, text = "", toolExecuted = null))
-                        val msgIdx = aiMessages.lastIndex
-                        val words = fullText.split(Regex("(?<=\\s)"))
-                        val stepDelay = if (words.size > 60) 10L else 18L
-                        val sb = StringBuilder()
-                        for (w in words) {
-                            if (w.isEmpty()) continue
-                            sb.append(w)
-                            if (msgIdx in aiMessages.indices) {
-                                aiMessages[msgIdx] = aiMessages[msgIdx].copy(text = sb.toString())
-                            }
-                            delay(stepDelay)
-                        }
-                        if (msgIdx in aiMessages.indices) {
-                            aiMessages[msgIdx] = resp
-                        }
-                        aiStreamingMsgId = null
-                    } else {
-                        aiMessages.add(resp)
-                    }
-                    botAnimState = BotAnimState.IDLE
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
-                    .imePadding()
-                    .width(330.dp)
-                    .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xF6FFFFFF), Color(0xEAF0F6FF))))
-                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Header: Animated M Bot Face + MSBoard Ai + Online/Thinking dot + X
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MsBotAvatar(state = if (aiAnimator.isAnimating) BotAnimState.EXECUTING else botAnimState, size = 38.dp)
-                        Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("MSBoard", fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark, fontSize = 14.sp)
-                                Text("Ai", fontWeight = FontWeight.ExtraBold, color = MsColors.SelectBlue, fontSize = 14.sp)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val dotColor = when {
-                                    aiApiKey.isBlank() -> MsColors.DangerRed
-                                    aiAnimator.isAnimating -> MsColors.LightBlue
-                                    else -> Color(0xFF22C55E)
-                                }
-                                val statusText = when {
-                                    aiApiKey.isBlank() -> "API Required"
-                                    aiAnimator.isAnimating -> "Writing..."
-                                    else -> "Online"
-                                }
-                                Box(modifier = Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(dotColor))
-                                Text(statusText, fontSize = 10.sp, color = MsColors.TextMuted, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (aiApiKey.isBlank()) {
-                            PopupChip("API", selected = true) { activePopup = ActivePopup.SETTINGS }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFF1F5F9))
-                                .border(1.dp, Color.White, RoundedCornerShape(50))
-                                .clickable { activePopup = ActivePopup.NONE },
-                            contentAlignment = Alignment.Center
-                        ) { CloseXIcon(MsColors.InkDark, 11.dp) }
-                    }
-                }
-
-                // Smooth Auto-Scroll during AI planning, typing & new messages
-                LaunchedEffect(aiMessages.size, aiMessages.lastOrNull()?.text?.length, aiLoading, aiPlanTitle, aiPlanDetail) {
-                    val targetIdx = if (aiLoading) aiMessages.size else (aiMessages.size - 1)
-                    if (targetIdx >= 0) {
-                        aiListState.animateScrollToItem(index = targetIdx, scrollOffset = 10_000)
-                    }
-                }
-
-                // Chat Bubble Feed
-                LazyColumn(
-                    state = aiListState,
-                    modifier = Modifier.heightIn(max = 185.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(aiMessages, key = { it.id }) { msg ->
-                        val isStreaming = aiStreamingMsgId == msg.id
-                        val isExpanded = msg.id in expandedThinkingIds
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFDCE8FF)))
-                                    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF4F8FAFC)))
-                                )
-                                .border(1.dp, Color.White, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 11.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (!msg.isUser && !msg.thinkingLog.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            if (isExpanded) expandedThinkingIds.remove(msg.id)
-                                            else expandedThinkingIds.add(msg.id)
-                                        }
-                                        .padding(vertical = 2.dp)
-                                ) {
-                                    SkyBlueThinkingSpinner(spinning = false, sizeDp = 14.dp)
-                                    Text(
-                                        text = if (isExpanded) "Hide thinking ⌃" else "Show thinking ⌄",
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0284C7)
-                                    )
-                                }
-                                if (isExpanded) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(IntrinsicSize.Min)
-                                            .padding(start = 6.dp, bottom = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(2.5.dp)
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
-                                        )
-                                        Text(
-                                            text = msg.thinkingLog,
-                                            fontFamily = FontFamily.SansSerif,
-                                            fontSize = 11.sp,
-                                            lineHeight = 16.sp,
-                                            color = Color(0xFF475569)
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = if (isStreaming) "${msg.text}▍" else msg.text,
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = if (msg.isUser) FontWeight.Medium else FontWeight.Normal,
-                                color = Color(0xFF1E293B)
-                            )
-                            msg.toolExecuted?.let {
-                                Text(
-                                    text = "✓ $it",
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 10.sp,
-                                    color = MsColors.SelectBlue,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(top = 1.dp)
-                                )
-                            }
-                        }
-                    }
-                    if (aiLoading) {
-                        item(key = "ai_thinking_indicator") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xF6FFFFFF))
-                                    .border(1.dp, Color(0xCCBAE6FD), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                ) {
-                                    SkyBlueThinkingSpinner(spinning = true, sizeDp = 17.dp)
-                                    Text(
-                                        text = aiPlanTitle,
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Min)
-                                        .padding(start = 7.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(2.5.dp)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9), Color(0xFF2563EB))))
-                                    )
-                                    Text(
-                                        text = aiPlanDetail,
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 16.5.sp,
-                                        color = Color(0xFF475569)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-
-                // Attached Image Preview Chip
-                if (pendingAiImagePreview != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFE0EAFF))
-                            .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        androidx.compose.foundation.Image(
-                            bitmap = pendingAiImagePreview!!.asImageBitmap(),
-                            contentDescription = "Attached Image",
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
-                        )
-                        Text(
-                            text = pendingAiImageName ?: "Image ready for AI analysis",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1E3A8A),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "×",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier
-                                .clickable {
-                                    pendingAiImageBase64 = null
-                                    pendingAiImagePreview = null
-                                    pendingAiImageName = null
-                                }
-                                .padding(horizontal = 4.dp)
-                        )
-                    }
-                }
-
-                // Clean Transparent Liquid Glass Input Pill + Vector Attach & Send Icons (No Blue Outline)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0x88FFFFFF))
-                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(22.dp))
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (aiInput.isEmpty()) {
-                            Text(
-                                text = "Ask in Hinglish or English...",
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.5.sp,
-                                color = MsColors.TextMuted.copy(alpha = 0.8f)
-                            )
-                        }
-                        BasicTextField(
-                            value = aiInput,
-                            onValueChange = { aiInput = it },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.SansSerif,
-                                color = Color(0xFF1E293B),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Normal
-                            ),
-                            cursorBrush = SolidColor(MsColors.SelectBlue),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    // Clean Vector Attach Button
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (pendingAiImageBase64 != null) Color(0xFFDBEAFE) else Color(0x77E2E8F0))
-                            .border(1.dp, Color(0xAAFFFFFF), RoundedCornerShape(50))
-                            .clickable(enabled = !aiLoading) {
-                                aiImagePickerLauncher.launch("image/*")
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AttachClipIcon(
-                            tint = if (pendingAiImageBase64 != null) MsColors.SelectBlue else MsColors.InkDark,
-                            sizeDp = 17.dp
-                        )
-                    }
-                    val canSend = !aiLoading && (aiInput.isNotBlank() || pendingAiImageBase64 != null)
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.linearGradient(
-                                    if (canSend) listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)
-                                    else listOf(Color(0xFF93C5FD), Color(0xFFA5B4FC))
-                                )
-                            )
-                            .clickable(enabled = canSend) {
-                                val q = aiInput.trim().ifBlank { "Analyze this image and explain clearly." }
-                                aiInput = ""
-                                sendPrompt(q)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SendPlaneIcon(tint = Color.White, sizeDp = 17.dp)
-                    }
-                }
-            }
+            AiAssistantChatPopup(
+                uiScale = uiScale,
+                context = context,
+                scope = scope,
+                currentPage = currentPage,
+                agentActions = agentActions,
+                aiAnimator = aiAnimator,
+                aiApiKey = aiApiKey,
+                aiModelId = aiModelId,
+                aiMessages = aiMessages,
+                aiListState = aiListState,
+                aiInput = aiInput,
+                onAiInputChange = { aiInput = it },
+                aiLoading = aiLoading,
+                onAiLoadingChange = { aiLoading = it },
+                aiStreamingMsgId = aiStreamingMsgId,
+                onAiStreamingMsgIdChange = { aiStreamingMsgId = it },
+                aiPlanTitle = aiPlanTitle,
+                onAiPlanTitleChange = { aiPlanTitle = it },
+                aiPlanDetail = aiPlanDetail,
+                onAiPlanDetailChange = { aiPlanDetail = it },
+                botAnimState = botAnimState,
+                onBotAnimStateChange = { botAnimState = it },
+                expandedThinkingIds = expandedThinkingIds,
+                pendingAiImageBase64 = pendingAiImageBase64,
+                pendingAiImagePreview = pendingAiImagePreview,
+                pendingAiImageName = pendingAiImageName,
+                onClearPendingImage = {
+                    pendingAiImageBase64 = null
+                    pendingAiImagePreview = null
+                    pendingAiImageName = null
+                },
+                onPickAiImage = { aiImagePickerLauncher.launch("image/*") },
+                onClose = { activePopup = ActivePopup.NONE }
+            )
         }
-
-        // Anchored Bottom-Right iOS 27 3D Glass Pages Drawer (1-by-1 numbered + Delete + Long-Press Drag Reorder)
         if (activePopup == ActivePopup.PAGES) {
-            var draggingIdx by remember { mutableStateOf<Int?>(null) }
-            var dragOffsetY by remember { mutableFloatStateOf(0f) }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = (10f * uiScale).dp, bottom = (78f * uiScale).dp)
-                    .width(275.dp)
-                    .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xEAF0F6FF))))
-                    .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Pages (${pages.size}) • Hold to reorder", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = MsColors.InkDark)
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFF1F5F9))
-                            .border(1.dp, Color.White, RoundedCornerShape(50))
-                            .clickable { activePopup = ActivePopup.NONE },
-                        contentAlignment = Alignment.Center
-                    ) { CloseXIcon(MsColors.InkDark, 11.dp) }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 260.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(pages.indices.toList(), key = { idx -> pages[idx].id }) { idx ->
-                        val p = pages[idx]
-                        val isDragging = draggingIdx == idx
-                        val isActive = idx == currentPageIdx
-                        val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.06f else 1f, label = "page_drag_scale")
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(if (isDragging) 10f else 0f)
-                                .graphicsLayer(
-                                    scaleX = scaleAnim,
-                                    scaleY = scaleAnim,
-                                    translationY = if (isDragging) dragOffsetY else 0f
-                                )
-                                .shadow(if (isDragging) 16.dp else if (isActive) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x302563EB))
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    when {
-                                        isDragging -> Color(0xFFDBEAFE)
-                                        isActive -> Color(0xFFE0EAFF)
-                                        else -> Color(0xF5FFFFFF)
-                                    }
-                                )
-                                .border(
-                                    width = if (isDragging || isActive) 1.5.dp else 1.dp,
-                                    color = if (isDragging || isActive) MsColors.SelectBlue else Color(0xFFDCE6F7),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .pointerInput(pages.size, idx) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggingIdx = idx
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragOffsetY += dragAmount.y
-                                            val rowStepPx = 110f
-                                            val curDrag = draggingIdx ?: return@detectDragGesturesAfterLongPress
-                                            if (dragOffsetY > rowStepPx && curDrag < pages.lastIndex) {
-                                                val moved = pages.removeAt(curDrag)
-                                                pages.add(curDrag + 1, moved)
-                                                if (currentPageIdx == curDrag) currentPageIdx = curDrag + 1
-                                                else if (currentPageIdx == curDrag + 1) currentPageIdx = curDrag
-                                                draggingIdx = curDrag + 1
-                                                dragOffsetY -= rowStepPx
-                                            } else if (dragOffsetY < -rowStepPx && curDrag > 0) {
-                                                val moved = pages.removeAt(curDrag)
-                                                pages.add(curDrag - 1, moved)
-                                                if (currentPageIdx == curDrag) currentPageIdx = curDrag - 1
-                                                else if (currentPageIdx == curDrag - 1) currentPageIdx = curDrag
-                                                draggingIdx = curDrag - 1
-                                                dragOffsetY += rowStepPx
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggingIdx = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingIdx = null
-                                            dragOffsetY = 0f
-                                        }
-                                    )
-                                }
-                                .clickable {
-                                    currentPageIdx = idx
-                                    activePopup = ActivePopup.NONE
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isActive) MsColors.SelectBlue else Color(0xFFE2E8F0)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isActive) Color.White else MsColors.InkDark
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = p.title,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isActive) MsColors.SelectBlue else MsColors.InkDark,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${p.strokes.size} strokes • ${p.textItems.size} notes",
-                                        fontSize = 9.5.sp,
-                                        color = MsColors.TextMuted
-                                    )
-                                }
-                            }
-                            if (pages.size > 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFFEE2E2))
-                                        .clickable {
-                                            pages.removeAt(idx)
-                                            currentPageIdx = currentPageIdx.coerceAtMost(pages.lastIndex)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    TrashVectorIcon(MsColors.DangerRed, 14.dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            MsPagesDrawerPopup(
+                uiScale = uiScale,
+                pages = pages,
+                currentPageIdx = currentPageIdx,
+                onSelectPage = { currentPageIdx = it },
+                onClose = { activePopup = ActivePopup.NONE }
+            )
         }
-
-        // Other Compact Floating Popovers above Dock
         if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN && activePopup != ActivePopup.AI && activePopup != ActivePopup.PAGES && activePopup != ActivePopup.MORE) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .imePadding()
-                    .padding(bottom = (74f * uiScale).dp)
-                    .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x330F172A))
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xDCF1F5F9))))
-                    .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0x66CBD5E1))), RoundedCornerShape(22.dp))
-                    .padding(12.dp)
-            ) {
-                when (activePopup) {
-                    ActivePopup.MENU, ActivePopup.SETTINGS, ActivePopup.CONTROL, ActivePopup.PEN -> Unit
-
-                    ActivePopup.ERASER -> {
-                        Column(
-                            modifier = Modifier.width(330.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Flat3DEraserPuckView(sizeDp = 32.dp)
-                                Slider(
-                                    value = eraserRadiusPx,
-                                    onValueChange = {
-                                        eraserRadiusPx = it
-                                        eraserSizePreviewActive = true
-                                    },
-                                    onValueChangeFinished = { eraserSizePreviewActive = false },
-                                    valueRange = 14f..140f,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "${eraserRadiusPx.toInt()}px",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MsColors.SelectBlue
-                                )
-                                IconBtnChip(isDanger = true, onClick = { confirmClearPage = true }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
-                            }
-                            if (confirmClearPage) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Confirm clear entire page?", fontSize = 12.sp, color = MsColors.DangerRed, fontWeight = FontWeight.Bold)
-                                    PopupChip("Yes, Clear", isDanger = true) {
-                                        mutatePage { it.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList()) }
-                                        confirmClearPage = false
-                                        activePopup = ActivePopup.NONE
-                                    }
-                                    PopupChip("Cancel") { confirmClearPage = false }
-                                }
-                            }
-                        }
-                    }
-
-                    ActivePopup.SHAPES -> {
-                        val filteredShapes = ShapeKind.entries.mapIndexed { idx, kind -> idx to kind }
-                            .filter { (_, kind) ->
-                                shapeSearchQuery.isBlank() ||
-                                    kind.label.contains(shapeSearchQuery, ignoreCase = true) ||
-                                    kind.name.contains(shapeSearchQuery, ignoreCase = true)
-                            }
-                        Column(
-                            modifier = Modifier.width(420.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Top Row: Search Bar + Dashed Toggle + Close X
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = shapeSearchQuery,
-                                    onValueChange = { shapeSearchQuery = it },
-                                    placeholder = { Text("Search ${ShapeKind.entries.size} shapes...", fontSize = 11.sp, color = MsColors.TextMuted) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconBtnChip(selected = shapeDashed, onClick = { shapeDashed = !shapeDashed }) {
-                                    Text(if (shapeDashed) "- -" else "—", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (shapeDashed) MsColors.SelectBlue else MsColors.InkDark)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFFF1F5F9))
-                                        .border(1.dp, Color.White, RoundedCornerShape(50))
-                                        .clickable { activePopup = ActivePopup.NONE },
-                                    contentAlignment = Alignment.Center
-                                ) { CloseXIcon(MsColors.InkDark, 12.dp) }
-                            }
-                            // 5-Column Scrollable Grid matching 1000391097.png
-                            LazyColumn(
-                                modifier = Modifier.heightIn(max = 240.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                val rows = filteredShapes.chunked(5)
-                                items(rows) { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                    ) {
-                                        rowItems.forEach { (sIdx, k) ->
-                                            val sel = activeShapeKind == k
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .shadow(if (sel) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x180F172A))
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(
-                                                        if (sel) Color(0xFFE0EAFF) else Color(0xF5FFFFFF)
-                                                    )
-                                                    .border(
-                                                        width = if (sel) 1.5.dp else 1.dp,
-                                                        color = if (sel) MsColors.SelectBlue else Color(0xFFDCE6F7),
-                                                        shape = RoundedCornerShape(14.dp)
-                                                    )
-                                                    .clickable {
-                                                        activeShapeKind = k
-                                                        activeTool = DockTool.SHAPES
-                                                        activePopup = ActivePopup.NONE
-                                                    }
-                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                ShapePreviewIcon(sIdx, if (sel) MsColors.SelectBlue else MsColors.InkDark, 22.dp)
-                                                Text(
-                                                    text = k.label,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (sel) MsColors.SelectBlue else MsColors.InkDark,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                        repeat(5 - rowItems.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ActivePopup.MODEL_3D -> {
-                        LaunchedEffect(Unit) {
-                            if (sketchfabResults.isEmpty() && !sketchfabLoading) {
-                                sketchfabLoading = true
-                                sketchfabError = null
-                                SketchfabRepository.searchModels(modelSearch).fold(
-                                    onSuccess = { sketchfabResults = it },
-                                    onFailure = { sketchfabError = it.message ?: "Network error" }
-                                )
-                                sketchfabLoading = false
-                            }
-                        }
-                        Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "3D",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                    Text("Sketchfab 3D Library", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MsColors.InkDark)
-                                }
-                                Text("Preview & Interactive WebGL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = modelSearch,
-                                    onValueChange = { modelSearch = it },
-                                    label = { Text("Search 3D models (Heart, DNA, Solar System, Brain...)", fontSize = 11.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            sketchfabLoading = true
-                                            sketchfabError = null
-                                            SketchfabRepository.searchModels(modelSearch).fold(
-                                                onSuccess = { sketchfabResults = it },
-                                                onFailure = { sketchfabError = it.message ?: "Network error" }
-                                            )
-                                            sketchfabLoading = false
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
-                                ) { Text("Search", fontSize = 11.sp) }
-                            }
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
-                                    PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
-                                        modelSearch = topic
-                                        scope.launch {
-                                            sketchfabLoading = true
-                                            sketchfabError = null
-                                            SketchfabRepository.searchModels(topic).fold(
-                                                onSuccess = { sketchfabResults = it },
-                                                onFailure = { sketchfabError = it.message ?: "Network error" }
-                                            )
-                                            sketchfabLoading = false
-                                        }
-                                    }
-                                }
-                            }
-                            if (sketchfabLoading) {
-                                Text("Searching Sketchfab 3D models...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
-                            } else if (sketchfabError != null) {
-                                Text("Error: $sketchfabError (Check internet)", fontSize = 11.sp, color = MsColors.DangerRed)
-                            }
-                            LazyColumn(modifier = Modifier.heightIn(max = 225.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(sketchfabResults, key = { it.uid }) { item ->
-                                    var thumbBmp by remember(item.uid, item.thumbnailUrl) { mutableStateOf<Bitmap?>(null) }
-                                    LaunchedEffect(item.uid, item.thumbnailUrl) {
-                                        if (item.thumbnailUrl.isNotBlank()) {
-                                            thumbBmp = SketchfabRepository.loadThumbnail(item.thumbnailUrl)
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5FF))))
-                                            .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                mutatePage { cur ->
-                                                    cur.copy(
-                                                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
-                                                            id = System.nanoTime(),
-                                                            uid = item.uid,
-                                                            title = item.name,
-                                                            embedUrl = item.embedUrl,
-                                                            position = Offset(240f, 100f)
-                                                        )
-                                                    )
-                                                }
-                                                activePopup = ActivePopup.NONE
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 76.dp, height = 52.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E3A8A))))
-                                                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            val bmp = thumbBmp
-                                            if (bmp != null) {
-                                                Image(
-                                                    bitmap = bmp.asImageBitmap(),
-                                                    contentDescription = item.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else {
-                                                Text("3D", color = MsColors.LightBlue, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = item.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                color = MsColors.InkDark,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "by ${item.author} • ${item.likeCount} likes • ${item.viewCount} views",
-                                                fontSize = 10.sp,
-                                                color = MsColors.TextMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Text(
-                                            text = "Open 3D",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
-                                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ActivePopup.GEOMETRY -> {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconBtnChip(selected = showRuler, onClick = { showRuler = !showRuler; activePopup = ActivePopup.NONE }) { RulerVectorIcon(if (showRuler) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showProtractor, onClick = { showProtractor = !showProtractor; activePopup = ActivePopup.NONE }) { ProtractorIcon(if (showProtractor) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showCompass, onClick = { showCompass = !showCompass; activePopup = ActivePopup.NONE }) { CompassToolIcon(if (showCompass) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showSetSquare, onClick = { showSetSquare = !showSetSquare; activePopup = ActivePopup.NONE }) { SetSquareIcon(if (showSetSquare) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = showPlotter, onClick = { showPlotter = !showPlotter; activePopup = ActivePopup.NONE }) { FunctionGraphIcon(if (showPlotter) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                            IconBtnChip(selected = currentPage.background == BoardBackground.GRAPH_PAPER, onClick = {
-                                mutatePage { cur -> cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER) }
-                                activePopup = ActivePopup.NONE
-                            }) { GridPaperIcon(if (currentPage.background == BoardBackground.GRAPH_PAPER) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
-                        }
-                    }
-
-                    ActivePopup.INSERT -> {
-                        Column(modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                IconBtnChip(onClick = { imagePickerLauncher.launch("image/*") }) { ImageFrameIcon(MsColors.InkDark, 18.dp) }
-                                IconBtnChip(onClick = { pdfImportLauncher.launch(arrayOf("application/pdf")) }) { PdfDocIcon(MsColors.InkDark, 18.dp) }
-                                IconBtnChip(onClick = {
-                                    val rootC = Offset(620f, 300f)
-                                    val b1 = Offset(400f, 180f)
-                                    val b2 = Offset(840f, 180f)
-                                    val b3 = Offset(620f, 440f)
-                                    mutatePage { cur ->
-                                        cur.copy(
-                                            strokes = cur.strokes +
-                                                BoardStroke(System.nanoTime(), listOf(rootC, b1), MsColors.SelectBlue, 3.5f) +
-                                                BoardStroke(System.nanoTime() + 1, listOf(rootC, b2), MsColors.SelectBlue, 3.5f) +
-                                                BoardStroke(System.nanoTime() + 2, listOf(rootC, b3), MsColors.SelectBlue, 3.5f),
-                                            textItems = cur.textItems +
-                                                BoardTextItem(System.nanoTime() + 3, "Main Topic", rootC, MsColors.InkDark, 16f, true, bgColor = Color(0xFFDBEAFE)) +
-                                                BoardTextItem(System.nanoTime() + 4, "Subtopic 1", b1, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFEF08A)) +
-                                                BoardTextItem(System.nanoTime() + 5, "Subtopic 2", b2, MsColors.InkDark, 14f, true, bgColor = Color(0xFFDCFCE7)) +
-                                                BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
-                                        )
-                                    }
-                                    activePopup = ActivePopup.NONE
-                                }) { MindMapIcon(MsColors.SelectBlue, 18.dp) }
-                                IconBtnChip(onClick = {
-                                    mutatePage { cur ->
-                                        cur.copy(
-                                            textItems = cur.textItems + BoardTextItem(
-                                                System.nanoTime(),
-                                                "E = mc²   |   F = ma   |   a² + b² = c²",
-                                                Offset(360f, 140f),
-                                                MsColors.InkDark,
-                                                16f,
-                                                true,
-                                                bgColor = Color(0xFFE0F2FE)
-                                            )
-                                        )
-                                    }
-                                    activePopup = ActivePopup.NONE
-                                }) { FormulaIcon(MsColors.AiPurpleStart, 18.dp) }
-                            }
-                            OutlinedTextField(
-                                value = noteInput,
-                                onValueChange = { noteInput = it },
-                                label = { Text("Text Box / Sticky Note", fontSize = 11.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Note Color:", fontSize = 10.sp, color = MsColors.TextMuted)
-                                listOf(Color(0xFFFEF08A), Color(0xFFDBEAFE), Color(0xFFDCFCE7), Color(0xFFFCE7F3)).forEach { c ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(c)
-                                            .border(if (stickyBgColor == c) 2.dp else 1.dp, if (stickyBgColor == c) MsColors.SelectBlue else Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
-                                            .clickable { stickyBgColor = c }
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        if (noteInput.isNotBlank()) {
-                                            val txt = noteInput.trim()
-                                            mutatePage { cur ->
-                                                cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), txt, Offset(340f, 220f), activeColor))
-                                            }
-                                            noteInput = ""
-                                            activePopup = ActivePopup.NONE
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
-                                ) { Text("Add Text", fontSize = 12.sp) }
-                                Button(
-                                    onClick = {
-                                        if (noteInput.isNotBlank()) {
-                                            val txt = noteInput.trim()
-                                            mutatePage { cur ->
-                                                cur.copy(
-                                                    textItems = cur.textItems + BoardTextItem(
-                                                        System.nanoTime(), txt, Offset(340f, 220f), bgColor = stickyBgColor
-                                                    )
-                                                )
-                                            }
-                                            noteInput = ""
-                                            activePopup = ActivePopup.NONE
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = stickyBgColor)
-                                ) { Text("Sticky Note", fontSize = 12.sp, color = MsColors.InkDark) }
-                            }
-                        }
-                    }
-
-                    ActivePopup.MORE -> Unit
-
-                    ActivePopup.PAGES -> Unit
-                    ActivePopup.AI -> Unit
-                    ActivePopup.NONE -> Unit
-                }
-            }
+            SharedDockPopupsOverlay(
+                uiScale = uiScale,
+                scope = scope,
+                activePopup = activePopup,
+                onActivePopupChange = { activePopup = it },
+                activeTool = activeTool,
+                onActiveToolChange = { activeTool = it },
+                activeColor = activeColor,
+                activeShapeKind = activeShapeKind,
+                onActiveShapeKindChange = { activeShapeKind = it },
+                shapeDashed = shapeDashed,
+                onShapeDashedChange = { shapeDashed = it },
+                shapeSearchQuery = shapeSearchQuery,
+                onShapeSearchQueryChange = { shapeSearchQuery = it },
+                eraserRadiusPx = eraserRadiusPx,
+                onEraserRadiusChange = { eraserRadiusPx = it },
+                eraserSizePreviewActive = eraserSizePreviewActive,
+                onEraserSizePreviewActiveChange = { eraserSizePreviewActive = it },
+                confirmClearPage = confirmClearPage,
+                onConfirmClearPageChange = { confirmClearPage = it },
+                currentPage = currentPage,
+                mutatePage = ::mutatePage,
+                noteInput = noteInput,
+                onNoteInputChange = { noteInput = it },
+                stickyBgColor = stickyBgColor,
+                onStickyBgColorChange = { stickyBgColor = it },
+                modelSearch = modelSearch,
+                onModelSearchChange = { modelSearch = it },
+                sketchfabLoading = sketchfabLoading,
+                onSketchfabLoadingChange = { sketchfabLoading = it },
+                sketchfabError = sketchfabError,
+                onSketchfabErrorChange = { sketchfabError = it },
+                sketchfabResults = sketchfabResults,
+                onSketchfabResultsChange = { sketchfabResults = it },
+                showRuler = showRuler,
+                onShowRulerChange = { showRuler = it },
+                showProtractor = showProtractor,
+                onShowProtractorChange = { showProtractor = it },
+                showSetSquare = showSetSquare,
+                onShowSetSquareChange = { showSetSquare = it },
+                showCompass = showCompass,
+                onShowCompassChange = { showCompass = it },
+                showPlotter = showPlotter,
+                onShowPlotterChange = { showPlotter = it },
+                onPickImage = { imagePickerLauncher.launch("image/*") },
+                onImportPdf = { pdfImportLauncher.launch(arrayOf("application/pdf")) }
+            )
         }
 
         if (activePopup == ActivePopup.MORE && !presentationMode) {
@@ -3425,235 +2421,33 @@ fun MsBoardScreen() {
 
         // Save Presentation (.pptx) Dialog -> MsBoard/<name>.pptx or SAF location picker
         if (showSavePptxDialog) {
-            val hasFullPerm = hasFullStoragePermission(context)
-            val safeName = savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }.replace(Regex("""[\\/:*?"<>|]"""), "_").removeSuffix(".pptx")
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(92f)
-                    .background(Color(0x550F172A))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showSavePptxDialog = false },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(390.dp)
-                        .imePadding()
-                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Save Presentation (.pptx)",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MsColors.InkDark
-                    )
-                    OutlinedTextField(
-                        value = savePptxNameInput,
-                        onValueChange = { savePptxNameInput = it },
-                        label = { Text("File Name (.pptx)", fontSize = 11.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (hasFullPerm) {
-                        Text(
-                            text = "Saves directly to: MsBoard/$safeName.pptx",
-                            fontSize = 11.sp,
-                            color = Color(0xFF15803D),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else {
-                        Text(
-                            text = "Full file permission not granted — choose where you want to save $safeName.pptx, or grant permission.",
-                            fontSize = 11.sp,
-                            color = Color(0xFFB45309),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { showSavePptxDialog = false },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0))
-                        ) {
-                            Text("Cancel", color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        if (!hasFullPerm) {
-                            Button(
-                                onClick = { requestFullStorageAccess() },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9))
-                            ) {
-                                Text("Grant", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                if (hasFullStoragePermission(context)) {
-                                    val snapshot = pages.toList()
-                                    val targetFile = File(msBoardPublicFolder(), "$safeName.pptx")
-                                    scope.launch {
-                                        showSavePptxDialog = false
-                                        transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $safeName.pptx")
-                                        val res = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                PptxExporter.exportSlidesToPptxFile(snapshot, targetFile) { cur, total ->
-                                                    transferProgress = TransferProgressState(true, cur, total, "Exporting $safeName.pptx")
-                                                }
-                                                BoardRepository.savePagesLocally(context, snapshot)
-                                            }
-                                        }
-                                        transferProgress = null
-                                        res.onSuccess {
-                                            menuStatusMsg = "Saved to MsBoard/$safeName.pptx"
-                                        }.onFailure {
-                                            menuStatusMsg = "Save failed: ${it.message}"
-                                        }
-                                    }
-                                } else {
-                                    savePptxSafLauncher.launch("$safeName.pptx")
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (hasFullPerm) "Save to MsBoard" else "Choose Location",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
+            SavePptxProjectDialog(
+                context = context,
+                scope = scope,
+                savePptxNameInput = savePptxNameInput,
+                onSavePptxNameInputChange = { savePptxNameInput = it },
+                pages = pages,
+                onDismiss = { showSavePptxDialog = false },
+                onRequestFullStorageAccess = { requestFullStorageAccess() },
+                onTransferProgress = { transferProgress = it },
+                onMenuStatusMsg = { menuStatusMsg = it },
+                onLaunchSavePptxSaf = { savePptxSafLauncher.launch(it) }
+            )
         }
 
         // Open Project Dialog (lists MsBoard/ .pptx & .json files + Browse Device button)
         if (showOpenProjectDialog) {
-            val savedFiles = remember(showOpenProjectDialog) { listSavedProjects(context) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(92f)
-                    .background(Color(0x550F172A))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showOpenProjectDialog = false },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(420.dp)
-                        .heightIn(max = 380.dp)
-                        .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Open Project", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark)
-                        Text(
-                            text = "✕",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MsColors.TextMuted,
-                            modifier = Modifier.clickable { showOpenProjectDialog = false }.padding(4.dp)
-                        )
-                    }
-                    if (savedFiles.isEmpty()) {
-                        Text(
-                            text = "No saved .pptx or .json files found in MsBoard/ yet.",
-                            fontSize = 12.sp,
-                            color = MsColors.TextMuted
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 200.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(savedFiles) { file ->
-                                val isPptx = file.name.lowercase().endsWith(".pptx")
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFF1F5F9))
-                                        .border(1.dp, Color(0xFFDBEAFE), RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            if (isPptx) {
-                                                scope.launch {
-                                                    showOpenProjectDialog = false
-                                                    transferProgress = TransferProgressState(false, 0, 1, "Importing ${file.name}")
-                                                    val imported = withContext(Dispatchers.IO) {
-                                                        runCatching {
-                                                            PptxImporter.importPptxFromFile(context, file, 1) { cur, total ->
-                                                                transferProgress = TransferProgressState(false, cur, total, "Importing ${file.name}")
-                                                            }
-                                                        }.getOrDefault(emptyList())
-                                                    }
-                                                    transferProgress = null
-                                                    if (imported.isNotEmpty()) {
-                                                        pages.clear()
-                                                        pages.addAll(imported)
-                                                        currentPageIdx = 0
-                                                        menuStatusMsg = "Opened ${file.name}"
-                                                    } else {
-                                                        menuStatusMsg = "Could not open ${file.name}"
-                                                    }
-                                                }
-                                            } else {
-                                                runCatching {
-                                                    val loaded = BoardRepository.deserializePages(file.readText(Charsets.UTF_8))
-                                                    if (loaded.isNotEmpty()) {
-                                                        pages.clear()
-                                                        pages.addAll(loaded)
-                                                        currentPageIdx = 0
-                                                        showOpenProjectDialog = false
-                                                        menuStatusMsg = "Opened ${file.name}"
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isPptx) Color(0xFFEA580C) else MsColors.SelectBlue)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(if (isPptx) "PPTX" else "JSON", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Text(
-                                        text = file.name,
-                                        color = MsColors.InkDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Button(
-                        onClick = { openProjectLauncher.launch(arrayOf("*/*")) },
-                        colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Browse Device Files (.pptx / .json)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            OpenSavedProjectDialog(
+                context = context,
+                scope = scope,
+                showOpenProjectDialog = showOpenProjectDialog,
+                pages = pages,
+                onCurrentPageIdxChange = { currentPageIdx = it },
+                onDismiss = { showOpenProjectDialog = false },
+                onTransferProgress = { transferProgress = it },
+                onMenuStatusMsg = { menuStatusMsg = it },
+                onBrowseDeviceFiles = { openProjectLauncher.launch(arrayOf("*/*")) }
+            )
         }
 
         // Live Import / Export Progress Overlay ("Importing X / Total" & "Exporting X / Total")
@@ -4002,3 +2796,1480 @@ private fun SkyBlueThinkingSpinner(spinning: Boolean = true, sizeDp: Dp = 17.dp)
         }
     }
 }
+
+@Composable
+private fun OfflineShapePickerOverlay(
+    picker: AiShapePenEngine.ShapePenOfflineState,
+    canvasZoom: Float,
+    canvasPan: Offset,
+    boardViewportSize: IntSize,
+    activeColor: Color,
+    strokeWidth: Float,
+    isRainbowColor: Boolean,
+    pages: SnapshotStateList<BoardPage>,
+    currentPageIdx: Int,
+    mutatePage: ((BoardPage) -> BoardPage) -> Unit,
+    onDismiss: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val z = canvasZoom.coerceAtLeast(0.0005f)
+    val vCx = boardViewportSize.width / 2f
+    val vCy = boardViewportSize.height / 2f
+    fun b2s(pt: Offset): Offset = Offset((pt.x - vCx) * z + vCx + canvasPan.x, (pt.y - vCy) * z + vCy + canvasPan.y)
+    val sTL = b2s(Offset(picker.minX, picker.minY))
+    val sBR = b2s(Offset(picker.maxX, picker.maxY))
+    val padPx = 14f
+    val boxL = (sTL.x - padPx).coerceIn(8f, (boardViewportSize.width - 80f).coerceAtLeast(8f))
+    val boxT = (sTL.y - padPx).coerceIn(8f, (boardViewportSize.height - 80f).coerceAtLeast(8f))
+    val boxW = ((sBR.x - sTL.x) + padPx * 2f).coerceIn(56f, 520f)
+    val boxH = ((sBR.y - sTL.y) + padPx * 2f).coerceIn(56f, 420f)
+
+    // 1. Dashed Sky-Blue Outline around the drawn sketch
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRoundRect(
+            color = Color(0x3338BDF8),
+            topLeft = Offset(boxL, boxT),
+            size = androidx.compose.ui.geometry.Size(boxW, boxH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f)
+        )
+        drawRoundRect(
+            color = Color(0xFF0EA5E9),
+            topLeft = Offset(boxL, boxT),
+            size = androidx.compose.ui.geometry.Size(boxW, boxH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
+            style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
+        )
+    }
+
+    // 2. Anchored Side Scrollable 10-Diagram Picker Card (matching user sketch)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cardWidthPx = with(density) { 216.dp.toPx() }
+    val cardHeightPx = with(density) { 248.dp.toPx() }
+    val rightX = boxL + boxW + 14f
+    val placeRight = rightX + cardWidthPx <= boardViewportSize.width - 12f
+    val cardX = (if (placeRight) rightX else (boxL - cardWidthPx - 14f)).coerceIn(10f, (boardViewportSize.width - cardWidthPx - 10f).coerceAtLeast(10f))
+    val cardY = (boxT + boxH / 2f - cardHeightPx / 2f).coerceIn(10f, (boardViewportSize.height - cardHeightPx - 80f).coerceAtLeast(10f))
+
+    Column(
+        modifier = Modifier
+            .offset { IntOffset(cardX.toInt(), cardY.toInt()) }
+            .width(216.dp)
+            .height(248.dp)
+            .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x380EA5E9))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F0F7FF))))
+            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF7DD3FC))), RoundedCornerShape(18.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Pick Diagram (10)",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MsColors.InkDark
+            )
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFE2E8F0))
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) { CloseXIcon(MsColors.InkDark, 10.dp) }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            gridItems(picker.candidates) { cand ->
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                        .clickable {
+                            val built = AiShapePenEngine.buildCandidateReplacement(
+                                candidateName = cand.name,
+                                state = picker,
+                                activeColor = activeColor,
+                                strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
+                                isRainbow = isRainbowColor
+                            )
+                            val removeIds = picker.batchStrokes.map { it.id }.toSet()
+                            val curP = pages[currentPageIdx]
+                            val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
+                            val adapted = built.map { st ->
+                                val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                                val safeC = when {
+                                    st.isRainbow -> st.color
+                                    darkBoard && lum < 0.26f -> Color.White
+                                    !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
+                                    else -> st.color
+                                }
+                                st.copy(color = safeC)
+                            }
+                            mutatePage {
+                                it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
+                            }
+                            onDismiss()
+                            onToast("✨ ${cand.name}")
+                        }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Canvas(modifier = Modifier.size(54.dp)) {
+                        val sx = size.width / 100f
+                        val sy = size.height / 100f
+                        for (st in cand.previewStrokes) {
+                            if (st.points.size < 2) continue
+                            val p = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(st.points.first().x * sx, st.points.first().y * sy)
+                                for (i in 1 until st.points.size) lineTo(st.points[i].x * sx, st.points[i].y * sy)
+                            }
+                            val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                            val previewCol = if (lum > 0.85f) Color(0xFF0284C7) else st.color
+                            drawPath(p, previewCol, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+                        }
+                    }
+                    Text(
+                        text = cand.name,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MsColors.InkDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.AiAssistantChatPopup(
+    uiScale: Float,
+    context: Context,
+    scope: CoroutineScope,
+    currentPage: BoardPage,
+    agentActions: AgentActions,
+    aiAnimator: AiBoardAnimator,
+    aiApiKey: String,
+    aiModelId: String,
+    aiMessages: SnapshotStateList<AgentMessage>,
+    aiListState: LazyListState,
+    aiInput: String,
+    onAiInputChange: (String) -> Unit,
+    aiLoading: Boolean,
+    onAiLoadingChange: (Boolean) -> Unit,
+    aiStreamingMsgId: Long?,
+    onAiStreamingMsgIdChange: (Long?) -> Unit,
+    aiPlanTitle: String,
+    onAiPlanTitleChange: (String) -> Unit,
+    aiPlanDetail: String,
+    onAiPlanDetailChange: (String) -> Unit,
+    botAnimState: BotAnimState,
+    onBotAnimStateChange: (BotAnimState) -> Unit,
+    expandedThinkingIds: SnapshotStateList<Long>,
+    pendingAiImageBase64: String?,
+    pendingAiImagePreview: Bitmap?,
+    pendingAiImageName: String?,
+    onClearPendingImage: () -> Unit,
+    onPickAiImage: () -> Unit,
+    onClose: () -> Unit
+) {
+    val sendPrompt: (String) -> Unit = { q ->
+        val attachedImg = pendingAiImageBase64
+        val hasBoardVisuals = currentPage.images.isNotEmpty() || currentPage.backgroundBitmap != null || currentPage.strokes.isNotEmpty()
+        val lowerQ = q.lowercase()
+        val needsBoardVision = attachedImg == null && hasBoardVisuals && (
+            currentPage.images.isNotEmpty() ||
+            listOf("board", "image", "png", "jpg", "photo", "diagram", "solve", "explain", "check", "read", "analyze", "kya", "dekho", "likha", "batao").any { lowerQ.contains(it) }
+        )
+        val finalImgBase64 = attachedImg ?: if (needsBoardVision) agentActions.captureBoardImageBase64() else null
+        val displayMsg = if (attachedImg != null) "📎 $q" else q
+        pendingAiImageBase64 = null
+        pendingAiImagePreview = null
+        pendingAiImageName = null
+        aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
+        onAiPlanTitleChange("Thinking...")
+        onAiPlanDetailChange(AiToolRouter.buildInitialPlan(q))
+        onAiLoadingChange(true)
+        onBotAnimStateChange(BotAnimState.THINKING)
+        scope.launch {
+            val resp = AiToolRouter.runAgent(
+                baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
+                modelId = aiModelId,
+                apiKey = aiApiKey,
+                prompt = q,
+                actions = agentActions,
+                onPhaseChange = { phase -> onBotAnimStateChange(phase) },
+                imageBase64 = finalImgBase64,
+                onPlanUpdate = { title, detail ->
+                    onAiPlanTitleChange(title)
+                    onAiPlanDetailChange(detail)
+                }
+            )
+            onAiLoadingChange(false)
+            val fullText = resp.text
+            if (fullText.isNotEmpty()) {
+                onBotAnimStateChange(BotAnimState.EXECUTING)
+                onAiStreamingMsgIdChange(resp.id)
+                aiMessages.add(AgentMessage(resp.id, isUser = false, text = "", toolExecuted = null))
+                val msgIdx = aiMessages.lastIndex
+                val words = fullText.split(Regex("(?<=\\s)"))
+                val stepDelay = if (words.size > 60) 10L else 18L
+                val sb = StringBuilder()
+                for (w in words) {
+                    if (w.isEmpty()) continue
+                    sb.append(w)
+                    if (msgIdx in aiMessages.indices) {
+                        aiMessages[msgIdx] = aiMessages[msgIdx].copy(text = sb.toString())
+                    }
+                    delay(stepDelay)
+                }
+                if (msgIdx in aiMessages.indices) {
+                    aiMessages[msgIdx] = resp
+                }
+                onAiStreamingMsgIdChange(null)
+            } else {
+                aiMessages.add(resp)
+            }
+            onBotAnimStateChange(BotAnimState.IDLE)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
+            .imePadding()
+            .width(330.dp)
+            .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF6FFFFFF), Color(0xEAF0F6FF))))
+            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Header: Animated M Bot Face + MSBoard Ai + Online/Thinking dot + X
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MsBotAvatar(state = if (aiAnimator.isAnimating) BotAnimState.EXECUTING else botAnimState, size = 38.dp)
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("MSBoard", fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark, fontSize = 14.sp)
+                        Text("Ai", fontWeight = FontWeight.ExtraBold, color = MsColors.SelectBlue, fontSize = 14.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val dotColor = when {
+                            aiApiKey.isBlank() -> MsColors.DangerRed
+                            aiAnimator.isAnimating -> MsColors.LightBlue
+                            else -> Color(0xFF22C55E)
+                        }
+                        val statusText = when {
+                            aiApiKey.isBlank() -> "API Required"
+                            aiAnimator.isAnimating -> "Writing..."
+                            else -> "Online"
+                        }
+                        Box(modifier = Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(dotColor))
+                        Text(statusText, fontSize = 10.sp, color = MsColors.TextMuted, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (aiApiKey.isBlank()) {
+                    PopupChip("API", selected = true) { activePopup = ActivePopup.SETTINGS }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFF1F5F9))
+                        .border(1.dp, Color.White, RoundedCornerShape(50))
+                        .clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) { CloseXIcon(MsColors.InkDark, 11.dp) }
+            }
+        }
+
+        // Smooth Auto-Scroll during AI planning, typing & new messages
+        LaunchedEffect(aiMessages.size, aiMessages.lastOrNull()?.text?.length, aiLoading, aiPlanTitle, aiPlanDetail) {
+            val targetIdx = if (aiLoading) aiMessages.size else (aiMessages.size - 1)
+            if (targetIdx >= 0) {
+                aiListState.animateScrollToItem(index = targetIdx, scrollOffset = 10_000)
+            }
+        }
+
+        // Chat Bubble Feed
+        LazyColumn(
+            state = aiListState,
+            modifier = Modifier.heightIn(max = 185.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(aiMessages, key = { it.id }) { msg ->
+                val isStreaming = aiStreamingMsgId == msg.id
+                val isExpanded = msg.id in expandedThinkingIds
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (msg.isUser) Brush.linearGradient(listOf(Color(0xFFE0EAFF), Color(0xFFDCE8FF)))
+                            else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF4F8FAFC)))
+                        )
+                        .border(1.dp, Color.White, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (!msg.isUser && !msg.thinkingLog.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (isExpanded) expandedThinkingIds.remove(msg.id)
+                                    else expandedThinkingIds.add(msg.id)
+                                }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            SkyBlueThinkingSpinner(spinning = false, sizeDp = 14.dp)
+                            Text(
+                                text = if (isExpanded) "Hide thinking ⌃" else "Show thinking ⌄",
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0284C7)
+                            )
+                        }
+                        if (isExpanded) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
+                                    .padding(start = 6.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.5.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
+                                )
+                                Text(
+                                    text = msg.thinkingLog,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = Color(0xFF475569)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (isStreaming) "${msg.text}▍" else msg.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = if (msg.isUser) FontWeight.Medium else FontWeight.Normal,
+                        color = Color(0xFF1E293B)
+                    )
+                    msg.toolExecuted?.let {
+                        Text(
+                            text = "✓ $it",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 10.sp,
+                            color = MsColors.SelectBlue,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 1.dp)
+                        )
+                    }
+                }
+            }
+            if (aiLoading) {
+                item(key = "ai_thinking_indicator") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xF6FFFFFF))
+                            .border(1.dp, Color(0xCCBAE6FD), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            SkyBlueThinkingSpinner(spinning = true, sizeDp = 17.dp)
+                            Text(
+                                text = aiPlanTitle,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(start = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.5.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                            )
+                            Text(
+                                text = aiPlanDetail,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.5.sp,
+                                color = Color(0xFF475569)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+
+        // Attached Image Preview Chip
+        if (pendingAiImagePreview != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFE0EAFF))
+                    .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    bitmap = pendingAiImagePreview!!.asImageBitmap(),
+                    contentDescription = "Attached Image",
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
+                )
+                Text(
+                    text = pendingAiImageName ?: "Image ready for AI analysis",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF1E3A8A),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "×",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFDC2626),
+                    modifier = Modifier
+                        .clickable {
+                            pendingAiImageBase64 = null
+                            pendingAiImagePreview = null
+                            pendingAiImageName = null
+                        }
+                        .padding(horizontal = 4.dp)
+                )
+            }
+        }
+
+        // Clean Transparent Liquid Glass Input Pill + Vector Attach & Send Icons (No Blue Outline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0x88FFFFFF))
+                .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(22.dp))
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (aiInput.isEmpty()) {
+                    Text(
+                        text = "Ask in Hinglish or English...",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.5.sp,
+                        color = MsColors.TextMuted.copy(alpha = 0.8f)
+                    )
+                }
+                BasicTextField(
+                    value = aiInput,
+                    onValueChange = { onAiInputChange(it) },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        color = Color(0xFF1E293B),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    cursorBrush = SolidColor(MsColors.SelectBlue),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            // Clean Vector Attach Button
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (pendingAiImageBase64 != null) Color(0xFFDBEAFE) else Color(0x77E2E8F0))
+                    .border(1.dp, Color(0xAAFFFFFF), RoundedCornerShape(50))
+                    .clickable(enabled = !aiLoading) {
+                        onPickAiImage()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                AttachClipIcon(
+                    tint = if (pendingAiImageBase64 != null) MsColors.SelectBlue else MsColors.InkDark,
+                    sizeDp = 17.dp
+                )
+            }
+            val canSend = !aiLoading && (aiInput.isNotBlank() || pendingAiImageBase64 != null)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.linearGradient(
+                            if (canSend) listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)
+                            else listOf(Color(0xFF93C5FD), Color(0xFFA5B4FC))
+                        )
+                    )
+                    .clickable(enabled = canSend) {
+                        val q = aiInput.trim().ifBlank { "Analyze this image and explain clearly." }
+                        onAiInputChange("")
+                        sendPrompt(q)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                SendPlaneIcon(tint = Color.White, sizeDp = 17.dp)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun BoxScope.MsPagesDrawerPopup(
+    uiScale: Float,
+    pages: SnapshotStateList<BoardPage>,
+    currentPageIdx: Int,
+    onSelectPage: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    var draggingIdx by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = (10f * uiScale).dp, bottom = (78f * uiScale).dp)
+            .width(275.dp)
+            .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xEAF0F6FF))))
+            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Pages (${pages.size}) • Hold to reorder", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = MsColors.InkDark)
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFF1F5F9))
+                    .border(1.dp, Color.White, RoundedCornerShape(50))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) { CloseXIcon(MsColors.InkDark, 11.dp) }
+        }
+
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 260.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(pages.indices.toList(), key = { idx -> pages[idx].id }) { idx ->
+                val p = pages[idx]
+                val isDragging = draggingIdx == idx
+                val isActive = idx == currentPageIdx
+                val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.06f else 1f, label = "page_drag_scale")
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (isDragging) 10f else 0f)
+                        .graphicsLayer(
+                            scaleX = scaleAnim,
+                            scaleY = scaleAnim,
+                            translationY = if (isDragging) dragOffsetY else 0f
+                        )
+                        .shadow(if (isDragging) 16.dp else if (isActive) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x302563EB))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            when {
+                                isDragging -> Color(0xFFDBEAFE)
+                                isActive -> Color(0xFFE0EAFF)
+                                else -> Color(0xF5FFFFFF)
+                            }
+                        )
+                        .border(
+                            width = if (isDragging || isActive) 1.5.dp else 1.dp,
+                            color = if (isDragging || isActive) MsColors.SelectBlue else Color(0xFFDCE6F7),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .pointerInput(pages.size, idx) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    draggingIdx = idx
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetY += dragAmount.y
+                                    val rowStepPx = 110f
+                                    val curDrag = draggingIdx ?: return@detectDragGesturesAfterLongPress
+                                    if (dragOffsetY > rowStepPx && curDrag < pages.lastIndex) {
+                                        val moved = pages.removeAt(curDrag)
+                                        pages.add(curDrag + 1, moved)
+                                        if (currentPageIdx == curDrag) onSelectPage(curDrag + 1)
+                                        else if (currentPageIdx == curDrag + 1) onSelectPage(curDrag)
+                                        draggingIdx = curDrag + 1
+                                        dragOffsetY -= rowStepPx
+                                    } else if (dragOffsetY < -rowStepPx && curDrag > 0) {
+                                        val moved = pages.removeAt(curDrag)
+                                        pages.add(curDrag - 1, moved)
+                                        if (currentPageIdx == curDrag) onSelectPage(curDrag - 1)
+                                        else if (currentPageIdx == curDrag - 1) onSelectPage(curDrag)
+                                        draggingIdx = curDrag - 1
+                                        dragOffsetY += rowStepPx
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIdx = null
+                                    dragOffsetY = 0f
+                                },
+                                onDragCancel = {
+                                    draggingIdx = null
+                                    dragOffsetY = 0f
+                                }
+                            )
+                        }
+                        .clickable {
+                            onSelectPage(idx)
+                            onClose()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isActive) MsColors.SelectBlue else Color(0xFFE2E8F0)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${idx + 1}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isActive) Color.White else MsColors.InkDark
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = p.title,
+                                fontSize = 12.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isActive) MsColors.SelectBlue else MsColors.InkDark,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${p.strokes.size} strokes • ${p.textItems.size} notes",
+                                fontSize = 9.5.sp,
+                                color = MsColors.TextMuted
+                            )
+                        }
+                    }
+                    if (pages.size > 1) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFFEE2E2))
+                                .clickable {
+                                    pages.removeAt(idx)
+                                    onSelectPage(currentPageIdx.coerceAtMost(pages.lastIndex))
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TrashVectorIcon(MsColors.DangerRed, 14.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun BoxScope.SharedDockPopupsOverlay(
+    uiScale: Float,
+    scope: CoroutineScope,
+    activePopup: ActivePopup,
+    onActivePopupChange: (ActivePopup) -> Unit,
+    activeTool: DockTool,
+    onActiveToolChange: (DockTool) -> Unit,
+    activeColor: Color,
+    activeShapeKind: ShapeKind,
+    onActiveShapeKindChange: (ShapeKind) -> Unit,
+    shapeDashed: Boolean,
+    onShapeDashedChange: (Boolean) -> Unit,
+    shapeSearchQuery: String,
+    onShapeSearchQueryChange: (String) -> Unit,
+    eraserRadiusPx: Float,
+    onEraserRadiusChange: (Float) -> Unit,
+    eraserSizePreviewActive: Boolean,
+    onEraserSizePreviewActiveChange: (Boolean) -> Unit,
+    confirmClearPage: Boolean,
+    onConfirmClearPageChange: (Boolean) -> Unit,
+    currentPage: BoardPage,
+    mutatePage: ((BoardPage) -> BoardPage) -> Unit,
+    noteInput: String,
+    onNoteInputChange: (String) -> Unit,
+    stickyBgColor: Color,
+    onStickyBgColorChange: (Color) -> Unit,
+    modelSearch: String,
+    onModelSearchChange: (String) -> Unit,
+    sketchfabLoading: Boolean,
+    onSketchfabLoadingChange: (Boolean) -> Unit,
+    sketchfabError: String?,
+    onSketchfabErrorChange: (String?) -> Unit,
+    sketchfabResults: List<SketchfabModelResult>,
+    onSketchfabResultsChange: (List<SketchfabModelResult>) -> Unit,
+    showRuler: Boolean,
+    onShowRulerChange: (Boolean) -> Unit,
+    showProtractor: Boolean,
+    onShowProtractorChange: (Boolean) -> Unit,
+    showSetSquare: Boolean,
+    onShowSetSquareChange: (Boolean) -> Unit,
+    showCompass: Boolean,
+    onShowCompassChange: (Boolean) -> Unit,
+    showPlotter: Boolean,
+    onShowPlotterChange: (Boolean) -> Unit,
+    onPickImage: () -> Unit,
+    onImportPdf: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .imePadding()
+            .padding(bottom = (74f * uiScale).dp)
+            .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x330F172A))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xDCF1F5F9))))
+            .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0x66CBD5E1))), RoundedCornerShape(22.dp))
+            .padding(12.dp)
+    ) {
+        when (activePopup) {
+            ActivePopup.MENU, ActivePopup.SETTINGS, ActivePopup.CONTROL, ActivePopup.PEN -> Unit
+
+            ActivePopup.ERASER -> {
+                Column(
+                    modifier = Modifier.width(330.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Flat3DEraserPuckView(sizeDp = 32.dp)
+                        Slider(
+                            value = eraserRadiusPx,
+                            onValueChange = {
+                                onEraserRadiusChange(it)
+                                eraserSizePreviewActive = true
+                            },
+                            onValueChangeFinished = { onEraserSizePreviewActiveChange(false )},
+                            valueRange = 14f..140f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${eraserRadiusPx.toInt()}px",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MsColors.SelectBlue
+                        )
+                        IconBtnChip(isDanger = true, onClick = { onConfirmClearPageChange(true )}) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
+                    }
+                    if (confirmClearPage) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Confirm clear entire page?", fontSize = 12.sp, color = MsColors.DangerRed, fontWeight = FontWeight.Bold)
+                            PopupChip("Yes, Clear", isDanger = true) {
+                                mutatePage { it.copy(strokes = emptyList(), textItems = emptyList(), models3D = emptyList(), sketchfabModels = emptyList(), images = emptyList()) }
+                                confirmClearPage = false
+                                activePopup = ActivePopup.NONE
+                            }
+                            PopupChip("Cancel") { onConfirmClearPageChange(false )}
+                        }
+                    }
+                }
+            }
+
+            ActivePopup.SHAPES -> {
+                val filteredShapes = ShapeKind.entries.mapIndexed { idx, kind -> idx to kind }
+                    .filter { (_, kind) ->
+                        shapeSearchQuery.isBlank() ||
+                            kind.label.contains(shapeSearchQuery, ignoreCase = true) ||
+                            kind.name.contains(shapeSearchQuery, ignoreCase = true)
+                    }
+                Column(
+                    modifier = Modifier.width(420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Top Row: Search Bar + Dashed Toggle + Close X
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = shapeSearchQuery,
+                            onValueChange = { onShapeSearchQueryChange(it )},
+                            placeholder = { Text("Search ${ShapeKind.entries.size} shapes...", fontSize = 11.sp, color = MsColors.TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconBtnChip(selected = shapeDashed, onClick = { onShapeDashedChange(!shapeDashed )}) {
+                            Text(if (shapeDashed) "- -" else "—", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (shapeDashed) MsColors.SelectBlue else MsColors.InkDark)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFF1F5F9))
+                                .border(1.dp, Color.White, RoundedCornerShape(50))
+                                .clickable { onActivePopupChange(ActivePopup.NONE )},
+                            contentAlignment = Alignment.Center
+                        ) { CloseXIcon(MsColors.InkDark, 12.dp) }
+                    }
+                    // 5-Column Scrollable Grid matching 1000391097.png
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        val rows = filteredShapes.chunked(5)
+                        items(rows) { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                rowItems.forEach { (sIdx, k) ->
+                                    val sel = activeShapeKind == k
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .shadow(if (sel) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x180F172A))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (sel) Color(0xFFE0EAFF) else Color(0xF5FFFFFF)
+                                            )
+                                            .border(
+                                                width = if (sel) 1.5.dp else 1.dp,
+                                                color = if (sel) MsColors.SelectBlue else Color(0xFFDCE6F7),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable {
+                                                onActiveShapeKindChange(k)
+                                                activeTool = DockTool.SHAPES
+                                                activePopup = ActivePopup.NONE
+                                            }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        ShapePreviewIcon(sIdx, if (sel) MsColors.SelectBlue else MsColors.InkDark, 22.dp)
+                                        Text(
+                                            text = k.label,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) MsColors.SelectBlue else MsColors.InkDark,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                repeat(5 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ActivePopup.MODEL_3D -> {
+                LaunchedEffect(Unit) {
+                    if (sketchfabResults.isEmpty() && !sketchfabLoading) {
+                        onSketchfabLoadingChange(true)
+                        sketchfabError = null
+                        SketchfabRepository.searchModels(modelSearch).fold(
+                            onSuccess = { onSketchfabResultsChange(it )},
+                            onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
+                        )
+                        sketchfabLoading = false
+                    }
+                }
+                Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "3D",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            Text("Sketchfab 3D Library", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MsColors.InkDark)
+                        }
+                        Text("Preview & Interactive WebGL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = modelSearch,
+                            onValueChange = { onModelSearchChange(it )},
+                            label = { Text("Search 3D models (Heart, DNA, Solar System, Brain...)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    onSketchfabLoadingChange(true)
+                                    sketchfabError = null
+                                    SketchfabRepository.searchModels(modelSearch).fold(
+                                        onSuccess = { onSketchfabResultsChange(it )},
+                                        onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
+                                    )
+                                    sketchfabLoading = false
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
+                        ) { Text("Search", fontSize = 11.sp) }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
+                            PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
+                                onModelSearchChange(topic)
+                                scope.launch {
+                                    onSketchfabLoadingChange(true)
+                                    sketchfabError = null
+                                    SketchfabRepository.searchModels(topic).fold(
+                                        onSuccess = { onSketchfabResultsChange(it )},
+                                        onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
+                                    )
+                                    sketchfabLoading = false
+                                }
+                            }
+                        }
+                    }
+                    if (sketchfabLoading) {
+                        Text("Searching Sketchfab 3D models...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
+                    } else if (sketchfabError != null) {
+                        Text("Error: $sketchfabError (Check internet)", fontSize = 11.sp, color = MsColors.DangerRed)
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 225.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(sketchfabResults, key = { it.uid }) { item ->
+                            var thumbBmp by remember(item.uid, item.thumbnailUrl) { mutableStateOf<Bitmap?>(null) }
+                            LaunchedEffect(item.uid, item.thumbnailUrl) {
+                                if (item.thumbnailUrl.isNotBlank()) {
+                                    thumbBmp = SketchfabRepository.loadThumbnail(item.thumbnailUrl)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5FF))))
+                                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        mutatePage { cur ->
+                                            cur.copy(
+                                                sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
+                                                    id = System.nanoTime(),
+                                                    uid = item.uid,
+                                                    title = item.name,
+                                                    embedUrl = item.embedUrl,
+                                                    position = Offset(240f, 100f)
+                                                )
+                                            )
+                                        }
+                                        activePopup = ActivePopup.NONE
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 76.dp, height = 52.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E3A8A))))
+                                        .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val bmp = thumbBmp
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = item.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text("3D", color = MsColors.LightBlue, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = item.name,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = MsColors.InkDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "by ${item.author} • ${item.likeCount} likes • ${item.viewCount} views",
+                                        fontSize = 10.sp,
+                                        color = MsColors.TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "Open 3D",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ActivePopup.GEOMETRY -> {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconBtnChip(selected = showRuler, onClick = { onShowRulerChange(!showRuler); onActivePopupChange(ActivePopup.NONE )}) { RulerVectorIcon(if (showRuler) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                    IconBtnChip(selected = showProtractor, onClick = { onShowProtractorChange(!showProtractor); onActivePopupChange(ActivePopup.NONE )}) { ProtractorIcon(if (showProtractor) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                    IconBtnChip(selected = showCompass, onClick = { onShowCompassChange(!showCompass); onActivePopupChange(ActivePopup.NONE )}) { CompassToolIcon(if (showCompass) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                    IconBtnChip(selected = showSetSquare, onClick = { onShowSetSquareChange(!showSetSquare); onActivePopupChange(ActivePopup.NONE )}) { SetSquareIcon(if (showSetSquare) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                    IconBtnChip(selected = showPlotter, onClick = { onShowPlotterChange(!showPlotter); onActivePopupChange(ActivePopup.NONE )}) { FunctionGraphIcon(if (showPlotter) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                    IconBtnChip(selected = currentPage.background == BoardBackground.GRAPH_PAPER, onClick = {
+                        mutatePage { cur -> cur.copy(background = if (cur.background == BoardBackground.GRAPH_PAPER) BoardBackground.WHITE else BoardBackground.GRAPH_PAPER) }
+                        activePopup = ActivePopup.NONE
+                    }) { GridPaperIcon(if (currentPage.background == BoardBackground.GRAPH_PAPER) MsColors.SelectBlue else MsColors.InkDark, 19.dp) }
+                }
+            }
+
+            ActivePopup.INSERT -> {
+                Column(modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconBtnChip(onClick = { onPickImage() }) { ImageFrameIcon(MsColors.InkDark, 18.dp) }
+                        IconBtnChip(onClick = { onImportPdf() }) { PdfDocIcon(MsColors.InkDark, 18.dp) }
+                        IconBtnChip(onClick = {
+                            val rootC = Offset(620f, 300f)
+                            val b1 = Offset(400f, 180f)
+                            val b2 = Offset(840f, 180f)
+                            val b3 = Offset(620f, 440f)
+                            mutatePage { cur ->
+                                cur.copy(
+                                    strokes = cur.strokes +
+                                        BoardStroke(System.nanoTime(), listOf(rootC, b1), MsColors.SelectBlue, 3.5f) +
+                                        BoardStroke(System.nanoTime() + 1, listOf(rootC, b2), MsColors.SelectBlue, 3.5f) +
+                                        BoardStroke(System.nanoTime() + 2, listOf(rootC, b3), MsColors.SelectBlue, 3.5f),
+                                    textItems = cur.textItems +
+                                        BoardTextItem(System.nanoTime() + 3, "Main Topic", rootC, MsColors.InkDark, 16f, true, bgColor = Color(0xFFDBEAFE)) +
+                                        BoardTextItem(System.nanoTime() + 4, "Subtopic 1", b1, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFEF08A)) +
+                                        BoardTextItem(System.nanoTime() + 5, "Subtopic 2", b2, MsColors.InkDark, 14f, true, bgColor = Color(0xFFDCFCE7)) +
+                                        BoardTextItem(System.nanoTime() + 6, "Subtopic 3", b3, MsColors.InkDark, 14f, true, bgColor = Color(0xFFFCE7F3))
+                                )
+                            }
+                            activePopup = ActivePopup.NONE
+                        }) { MindMapIcon(MsColors.SelectBlue, 18.dp) }
+                        IconBtnChip(onClick = {
+                            mutatePage { cur ->
+                                cur.copy(
+                                    textItems = cur.textItems + BoardTextItem(
+                                        System.nanoTime(),
+                                        "E = mc²   |   F = ma   |   a² + b² = c²",
+                                        Offset(360f, 140f),
+                                        MsColors.InkDark,
+                                        16f,
+                                        true,
+                                        bgColor = Color(0xFFE0F2FE)
+                                    )
+                                )
+                            }
+                            activePopup = ActivePopup.NONE
+                        }) { FormulaIcon(MsColors.AiPurpleStart, 18.dp) }
+                    }
+                    OutlinedTextField(
+                        value = noteInput,
+                        onValueChange = { onNoteInputChange(it )},
+                        label = { Text("Text Box / Sticky Note", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Note Color:", fontSize = 10.sp, color = MsColors.TextMuted)
+                        listOf(Color(0xFFFEF08A), Color(0xFFDBEAFE), Color(0xFFDCFCE7), Color(0xFFFCE7F3)).forEach { c ->
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(c)
+                                    .border(if (stickyBgColor == c) 2.dp else 1.dp, if (stickyBgColor == c) MsColors.SelectBlue else Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
+                                    .clickable { onStickyBgColorChange(c )}
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (noteInput.isNotBlank()) {
+                                    val txt = noteInput.trim()
+                                    mutatePage { cur ->
+                                        cur.copy(textItems = cur.textItems + BoardTextItem(System.nanoTime(), txt, Offset(340f, 220f), activeColor))
+                                    }
+                                    noteInput = ""
+                                    activePopup = ActivePopup.NONE
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
+                        ) { Text("Add Text", fontSize = 12.sp) }
+                        Button(
+                            onClick = {
+                                if (noteInput.isNotBlank()) {
+                                    val txt = noteInput.trim()
+                                    mutatePage { cur ->
+                                        cur.copy(
+                                            textItems = cur.textItems + BoardTextItem(
+                                                System.nanoTime(), txt, Offset(340f, 220f), bgColor = stickyBgColor
+                                            )
+                                        )
+                                    }
+                                    noteInput = ""
+                                    activePopup = ActivePopup.NONE
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = stickyBgColor)
+                        ) { Text("Sticky Note", fontSize = 12.sp, color = MsColors.InkDark) }
+                    }
+                }
+            }
+
+            ActivePopup.MORE -> Unit
+
+            ActivePopup.PAGES -> Unit
+            ActivePopup.AI -> Unit
+            ActivePopup.NONE -> Unit
+        }
+    }
+}
+
+@Composable
+private fun SavePptxProjectDialog(
+    context: Context,
+    scope: CoroutineScope,
+    savePptxNameInput: String,
+    onSavePptxNameInputChange: (String) -> Unit,
+    pages: SnapshotStateList<BoardPage>,
+    onDismiss: () -> Unit,
+    onRequestFullStorageAccess: () -> Unit,
+    onTransferProgress: (TransferProgressState?) -> Unit,
+    onMenuStatusMsg: (String?) -> Unit,
+    onLaunchSavePptxSaf: (String) -> Unit
+) {
+    val hasFullPerm = hasFullStoragePermission(context)
+    val safeName = savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }.replace(Regex("""[\\/:*?"<>|]"""), "_").removeSuffix(".pptx")
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(92f)
+            .background(Color(0x550F172A))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .width(390.dp)
+                .imePadding()
+                .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Save Presentation (.pptx)",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MsColors.InkDark
+            )
+            OutlinedTextField(
+                value = savePptxNameInput,
+                onValueChange = { onSavePptxNameInputChange(it) },
+                label = { Text("File Name (.pptx)", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (hasFullPerm) {
+                Text(
+                    text = "Saves directly to: MsBoard/$safeName.pptx",
+                    fontSize = 11.sp,
+                    color = Color(0xFF15803D),
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                Text(
+                    text = "Full file permission not granted — choose where you want to save $safeName.pptx, or grant permission.",
+                    fontSize = 11.sp,
+                    color = Color(0xFFB45309),
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onDismiss() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0))
+                ) {
+                    Text("Cancel", color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                if (!hasFullPerm) {
+                    Button(
+                        onClick = { onRequestFullStorageAccess() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9))
+                    ) {
+                        Text("Grant", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (hasFullStoragePermission(context)) {
+                            val snapshot = pages.toList()
+                            val targetFile = File(msBoardPublicFolder(), "$safeName.pptx")
+                            scope.launch {
+                                onDismiss()
+                                onTransferProgress(TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $safeName.pptx"))
+                                val res = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        PptxExporter.exportSlidesToPptxFile(snapshot, targetFile) { cur, total ->
+                                            onTransferProgress(TransferProgressState(true, cur, total, "Exporting $safeName.pptx"))
+                                        }
+                                        BoardRepository.savePagesLocally(context, snapshot)
+                                    }
+                                }
+                                onTransferProgress(null)
+                                res.onSuccess {
+                                    onMenuStatusMsg("Saved to MsBoard/$safeName.pptx")
+                                }.onFailure {
+                                    onMenuStatusMsg("Save failed: ${it.message}")
+                                }
+                            }
+                        } else {
+                            onLaunchSavePptxSaf("$safeName.pptx")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (hasFullPerm) "Save to MsBoard" else "Choose Location",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenSavedProjectDialog(
+    context: Context,
+    scope: CoroutineScope,
+    showOpenProjectDialog: Boolean,
+    pages: SnapshotStateList<BoardPage>,
+    onCurrentPageIdxChange: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    onTransferProgress: (TransferProgressState?) -> Unit,
+    onMenuStatusMsg: (String?) -> Unit,
+    onBrowseDeviceFiles: () -> Unit
+) {
+    val savedFiles = remember(showOpenProjectDialog) { listSavedProjects(context) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(92f)
+            .background(Color(0x550F172A))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .width(420.dp)
+                .heightIn(max = 380.dp)
+                .liquidGlass3D(cornerRadius = 24.dp, elevation = 24.dp)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Open Project", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = MsColors.InkDark)
+                Text(
+                    text = "✕",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MsColors.TextMuted,
+                    modifier = Modifier.clickable { onDismiss() }.padding(4.dp)
+                )
+            }
+            if (savedFiles.isEmpty()) {
+                Text(
+                    text = "No saved .pptx or .json files found in MsBoard/ yet.",
+                    fontSize = 12.sp,
+                    color = MsColors.TextMuted
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(savedFiles) { file ->
+                        val isPptx = file.name.lowercase().endsWith(".pptx")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF1F5F9))
+                                .border(1.dp, Color(0xFFDBEAFE), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (isPptx) {
+                                        scope.launch {
+                                            onDismiss()
+                                            onTransferProgress(TransferProgressState(false, 0, 1, "Importing ${file.name}"))
+                                            val imported = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    PptxImporter.importPptxFromFile(context, file, 1) { cur, total ->
+                                                        onTransferProgress(TransferProgressState(false, cur, total, "Importing ${file.name}"))
+                                                    }
+                                                }.getOrDefault(emptyList())
+                                            }
+                                            onTransferProgress(null)
+                                            if (imported.isNotEmpty()) {
+                                                pages.clear()
+                                                pages.addAll(imported)
+                                                onCurrentPageIdxChange(0)
+                                                onMenuStatusMsg("Opened ${file.name}")
+                                            } else {
+                                                onMenuStatusMsg("Could not open ${file.name}")
+                                            }
+                                        }
+                                    } else {
+                                        runCatching {
+                                            val loaded = BoardRepository.deserializePages(file.readText(Charsets.UTF_8))
+                                            if (loaded.isNotEmpty()) {
+                                                pages.clear()
+                                                pages.addAll(loaded)
+                                                onCurrentPageIdxChange(0)
+                                                onDismiss()
+                                                onMenuStatusMsg("Opened ${file.name}")
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isPptx) Color(0xFFEA580C) else MsColors.SelectBlue)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(if (isPptx) "PPTX" else "JSON", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = file.name,
+                                color = MsColors.InkDark,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = { onBrowseDeviceFiles() },
+                colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Browse Device Files (.pptx / .json)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
