@@ -992,6 +992,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             }
             }
         }
+        }
         if (!isFitScreen) {
             Box(
                 modifier = Modifier
@@ -1019,7 +1020,6 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
     }
 }
 
-}
 
 @Composable
 private fun MsGame3DIcon(size: Dp) {

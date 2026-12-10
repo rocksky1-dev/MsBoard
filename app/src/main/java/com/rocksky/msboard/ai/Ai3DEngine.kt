@@ -383,7 +383,7 @@ object Ai3DEngine {
                     val sub = replaced
                         .replace(Regex("""\bx\b"""), "(${String.format("%.4f", x)})")
                         .replace(Regex("""\by\b"""), "(${String.format("%.4f", y)})")
-                    MathEvaluator.evaluateRaw(sub) ?: (sin(r) / max(r, 0.35))
+                    MathEvaluator.eval(sub)
                 }.getOrElse { sin(r) / max(r, 0.35) }
                 val zf = zVal.toFloat().coerceIn(-2.5f, 2.5f)
                 zs[i][j] = zf

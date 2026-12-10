@@ -169,7 +169,6 @@ import com.rocksky.msboard.ui.components.HamburgerMenuPopup
 import com.rocksky.msboard.ui.components.SettingsPopup
 import com.rocksky.msboard.audio.SoundEffects
 import com.rocksky.msboard.ui.tools.CalculatorToolWindow
-import com.rocksky.msboard.ui.tools.CubeSolverToolWindow
 import com.rocksky.msboard.ui.tools.CaptureScreenToolWindow
 import com.rocksky.msboard.ui.tools.DiceRollerToolWindow
 import com.rocksky.msboard.ui.tools.GamesHubToolWindow
