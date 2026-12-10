@@ -64,7 +64,8 @@ enum class MoreToolId {
     RANDOM_PICKER,
     BROWSER,
     CAPTURE_SCREEN,
-    PERFECT_CIRCLE
+    PERFECT_CIRCLE,
+    CUBE_SOLVER
 }
 
 /**
@@ -382,6 +383,35 @@ fun MoreToolsMenuPopover(
                     text = "Capture",
                     color = Color(0xFF0F172A),
                     fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1.1f)
+                    .height(48.dp)
+                    .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1E2563EB))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEBF1F6FF)))
+                    )
+                    .border(1.1.dp, Color.White, RoundedCornerShape(16.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        onSelectTool(MoreToolId.CUBE_SOLVER)
+                    }
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CubeSolverBlueIcon(22.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Cube Solver",
+                    color = Color(0xFF0F172A),
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )

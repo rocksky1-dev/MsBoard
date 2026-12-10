@@ -34,19 +34,82 @@ import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.audio.SoundEffects
 import kotlinx.coroutines.delay
 
+data class StopwatchControlState(
+    val commandId: Long = 0L,
+    val action: String = "start", // start, pause, reset, lap
+    val autoStopAfterSec: Int? = null
+)
+
 @Composable
-fun StopwatchToolWindow(onClose: () -> Unit) {
+fun StopwatchToolWindow(
+    controlState: StopwatchControlState? = null,
+    onClose: () -> Unit
+) {
     var isRunning by remember { mutableStateOf(false) }
     var accumulatedMs by remember { mutableStateOf(0L) }
     var startEpochMs by remember { mutableStateOf(0L) }
     var displayMs by remember { mutableStateOf(0L) }
+    var targetAutoStopMs by remember { mutableStateOf<Long?>(null) }
     val laps = remember { mutableStateListOf<Pair<Long, Long>>() } // (lapDelta, total)
 
-    LaunchedEffect(isRunning) {
+    // Respond to AI / Agentic stopwatch commands
+    LaunchedEffect(controlState?.commandId) {
+        val cmd = controlState ?: return@LaunchedEffect
+        if (cmd.commandId == 0L) return@LaunchedEffect
+        when (cmd.action.lowercase()) {
+            "start", "restart" -> {
+                accumulatedMs = 0L
+                displayMs = 0L
+                laps.clear()
+                targetAutoStopMs = cmd.autoStopAfterSec?.takeIf { it > 0 }?.let { it * 1000L }
+                startEpochMs = System.currentTimeMillis()
+                isRunning = true
+                SoundEffects.playClick()
+            }
+            "resume" -> {
+                targetAutoStopMs = cmd.autoStopAfterSec?.takeIf { it > 0 }?.let { displayMs + it * 1000L }
+                startEpochMs = System.currentTimeMillis()
+                isRunning = true
+            }
+            "pause", "stop" -> {
+                if (isRunning) {
+                    accumulatedMs += (System.currentTimeMillis() - startEpochMs)
+                    displayMs = accumulatedMs
+                    isRunning = false
+                }
+                targetAutoStopMs = null
+            }
+            "reset" -> {
+                isRunning = false
+                accumulatedMs = 0L
+                displayMs = 0L
+                targetAutoStopMs = null
+                laps.clear()
+            }
+            "lap" -> {
+                val prevTotal = laps.firstOrNull()?.second ?: 0L
+                val currentTotal = if (isRunning) accumulatedMs + (System.currentTimeMillis() - startEpochMs) else displayMs
+                laps.add(0, (currentTotal - prevTotal).coerceAtLeast(0L) to currentTotal)
+                SoundEffects.playScore()
+            }
+        }
+    }
+
+    LaunchedEffect(isRunning, targetAutoStopMs) {
         if (isRunning) {
             startEpochMs = System.currentTimeMillis()
             while (isRunning) {
-                displayMs = accumulatedMs + (System.currentTimeMillis() - startEpochMs)
+                val nowElapsed = accumulatedMs + (System.currentTimeMillis() - startEpochMs)
+                val limit = targetAutoStopMs
+                if (limit != null && nowElapsed >= limit) {
+                    accumulatedMs = limit
+                    displayMs = limit
+                    isRunning = false
+                    targetAutoStopMs = null
+                    SoundEffects.playScore()
+                    break
+                }
+                displayMs = nowElapsed
                 delay(24L)
             }
         }
@@ -78,13 +141,23 @@ fun StopwatchToolWindow(onClose: () -> Unit) {
                 .padding(vertical = 14.dp, horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = formatMs(displayMs),
-                color = if (isRunning) Color(0xFF38BDF8) else Color.White,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = formatMs(displayMs),
+                    color = if (isRunning) Color(0xFF38BDF8) else Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                targetAutoStopMs?.let { lim ->
+                    Text(
+                        text = "Auto-stop at ${lim / 1000L}s",
+                        color = Color(0xFF93C5FD),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -116,6 +189,7 @@ fun StopwatchToolWindow(onClose: () -> Unit) {
                             accumulatedMs += (System.currentTimeMillis() - startEpochMs)
                             displayMs = accumulatedMs
                             isRunning = false
+                            targetAutoStopMs = null
                         } else {
                             isRunning = true
                         }
@@ -160,6 +234,7 @@ fun StopwatchToolWindow(onClose: () -> Unit) {
                         isRunning = false
                         accumulatedMs = 0L
                         displayMs = 0L
+                        targetAutoStopMs = null
                         laps.clear()
                     },
                 contentAlignment = Alignment.Center

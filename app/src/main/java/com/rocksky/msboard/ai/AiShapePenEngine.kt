@@ -94,7 +94,7 @@ object AiShapePenEngine {
         isRainbow: Boolean
     ): ShapePenOutcome? = withContext(Dispatchers.IO) {
         val allPts = strokes.flatMap { it.points }
-        if (allPts.size < 4) return@withContext null
+        if (allPts.size < 2) return@withContext null
 
         val minX = allPts.minOf { it.x }
         val maxX = allPts.maxOf { it.x }
@@ -308,12 +308,12 @@ object AiShapePenEngine {
                 )
             ).put(
                 "generationConfig",
-                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 20)
+                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 36)
             ).toString()
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 2000
-                readTimeout = 2500
+                connectTimeout = 5000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
@@ -331,7 +331,7 @@ object AiShapePenEngine {
             val body = JSONObject()
                 .put("model", cleanModel)
                 .put("temperature", 0.0)
-                .put("max_tokens", 20)
+                .put("max_tokens", 36)
                 .put(
                     "messages",
                     JSONArray().put(
@@ -345,8 +345,8 @@ object AiShapePenEngine {
                 ).toString()
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 2000
-                readTimeout = 2500
+                connectTimeout = 5000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Authorization", "Bearer $cleanKey")

@@ -695,6 +695,138 @@ object AiDiagramEngine {
         }
     }
 
+
+    fun drawGeometryProofDiagram(
+        actions: AgentActions,
+        figureType: String,
+        title: String,
+        labelsRaw: String,
+        cx: Float,
+        cy: Float
+    ) {
+        val fig = figureType.lowercase()
+        val customLabels = labelsRaw.split(",", " ").map { it.trim() }.filter { it.isNotEmpty() }
+        if (title.isNotBlank()) {
+            actions.drawText(title, Offset(cx - 170f, cy - 175f), BLUE, 18f, true)
+        }
+
+        when {
+            fig.contains("altitude") || fig.contains("congruent") && (fig.contains("abe") || fig.contains("acf") || labelsRaw.contains("E", true)) -> {
+                // ΔABC with equal altitudes BE ⊥ AC and CF ⊥ AB, plus shaded ΔABE & ΔACF accents
+                val vA = Offset(cx, cy - 125f)
+                val vB = Offset(cx - 135f, cy + 115f)
+                val vC = Offset(cx + 135f, cy + 115f)
+
+                // Compute foot of perpendicular E from B onto AC, and F from C onto AB
+                fun projectOnto(p: Offset, a: Offset, b: Offset): Offset {
+                    val ab = b - a
+                    val t = ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / (ab.x * ab.x + ab.y * ab.y).coerceAtLeast(1f)
+                    return Offset(a.x + ab.x * t, a.y + ab.y * t)
+                }
+                val vE = projectOnto(vB, vA, vC)
+                val vF = projectOnto(vC, vA, vB)
+
+                // Soft translucent shading inside ΔABE (sky blue) and ΔACF (purple)
+                for (k in 1..6) {
+                    val f = k / 7f
+                    val p1 = Offset(vA.x + (vB.x - vA.x) * f, vA.y + (vB.y - vA.y) * f)
+                    val p2 = Offset(vA.x + (vE.x - vA.x) * f, vA.y + (vE.y - vA.y) * f)
+                    actions.drawStroke(BoardStroke(System.nanoTime(), listOf(p1, p2), Color(0xFF38BDF8), 5f, opacity = 0.22f))
+                    val q1 = Offset(vA.x + (vC.x - vA.x) * f, vA.y + (vC.y - vA.y) * f)
+                    val q2 = Offset(vA.x + (vF.x - vA.x) * f, vA.y + (vF.y - vA.y) * f)
+                    actions.drawStroke(BoardStroke(System.nanoTime(), listOf(q1, q2), Color(0xFFA855F7), 5f, opacity = 0.22f))
+                }
+
+                // Main triangle ΔABC
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(vA, vB, vC, vA), INK, 4.2f, isGeometric = true))
+                // Altitudes BE (blue) and CF (red/orange)
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(vB, vE), BLUE, 3.6f, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(vC, vF), RED, 3.6f, isGeometric = true))
+
+                // Right-angle square markers at E and F
+                fun drawRightAngleMark(foot: Offset, towardVertex: Offset, alongSide: Offset, col: Color) {
+                    val u = (towardVertex - foot).let { d -> val l = hypot(d.x, d.y).coerceAtLeast(1f); Offset(d.x / l * 15f, d.y / l * 15f) }
+                    val v = (alongSide - foot).let { d -> val l = hypot(d.x, d.y).coerceAtLeast(1f); Offset(d.x / l * 15f, d.y / l * 15f) }
+                    actions.drawStroke(BoardStroke(System.nanoTime(), listOf(foot + u, foot + u + v, foot + v), col, 2.5f, isGeometric = true))
+                }
+                drawRightAngleMark(vE, vB, vA, BLUE)
+                drawRightAngleMark(vF, vC, vA, RED)
+
+                // Equal tick marks on BE and CF
+                fun drawEqualTick(a: Offset, b: Offset, col: Color) {
+                    val mid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+                    val dir = b - a
+                    val len = hypot(dir.x, dir.y).coerceAtLeast(1f)
+                    val perp = Offset(-dir.y / len * 8f, dir.x / len * 8f)
+                    actions.drawStroke(BoardStroke(System.nanoTime(), listOf(mid - perp, mid + perp), col, 2.6f, isGeometric = true))
+                }
+                drawEqualTick(vB, vE, GREEN)
+                drawEqualTick(vC, vF, GREEN)
+
+                // Vertex labels
+                val lA = customLabels.getOrNull(0) ?: "A"
+                val lB = customLabels.getOrNull(1) ?: "B"
+                val lC = customLabels.getOrNull(2) ?: "C"
+                val lE = customLabels.getOrNull(3) ?: "E"
+                val lF = customLabels.getOrNull(4) ?: "F"
+                actions.drawText(lA, Offset(vA.x - 8f, vA.y - 32f), INK, 17f, true)
+                actions.drawText(lB, Offset(vB.x - 24f, vB.y + 6f), INK, 17f, true)
+                actions.drawText(lC, Offset(vC.x + 12f, vC.y + 6f), INK, 17f, true)
+                actions.drawText(lE, Offset(vE.x + 12f, vE.y - 12f), BLUE, 16f, true)
+                actions.drawText(lF, Offset(vF.x - 26f, vF.y - 12f), RED, 16f, true)
+                actions.drawText("BE = CF (Altitudes, 90°)", Offset(cx - 100f, cy + 136f), GREEN, 14f, true)
+            }
+
+            fig.contains("circle") || fig.contains("tangent") || fig.contains("chord") -> {
+                val r = 105f
+                val center = Offset(cx, cy)
+                val circlePts = (0..48).map { i ->
+                    val a = i * 2.0 * PI / 48.0
+                    Offset(center.x + r * cos(a).toFloat(), center.y + r * sin(a).toFloat())
+                }
+                // Soft circle shading
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(Offset(cx - r * 0.65f, cy), Offset(cx + r * 0.65f, cy)), Color(0xFF38BDF8), r * 1.1f, opacity = 0.14f))
+                actions.drawStroke(BoardStroke(System.nanoTime(), circlePts, BLUE, 4f, isGeometric = true))
+                val ptP = Offset(cx, cy + r)
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(center, ptP), RED, 3f, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(Offset(cx - 170f, ptP.y), Offset(cx + 170f, ptP.y)), PURPLE, 3.6f, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(Offset(cx, ptP.y - 16f), Offset(cx + 16f, ptP.y - 16f), Offset(cx + 16f, ptP.y)), RED, 2.5f))
+                actions.drawText("O", Offset(cx - 8f, cy - 26f), INK, 16f, true)
+                actions.drawText("P", Offset(cx - 6f, ptP.y + 8f), PURPLE, 16f, true)
+                actions.drawText("OP ⊥ Tangent (90°)", Offset(cx - 85f, ptP.y + 34f), RED, 14f, true)
+            }
+
+            fig.contains("quad") || fig.contains("parallel") -> {
+                val pA = Offset(cx - 95f, cy - 85f)
+                val pB = Offset(cx + 125f, cy - 85f)
+                val pC = Offset(cx + 85f, cy + 85f)
+                val pD = Offset(cx - 135f, cy + 85f)
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(pA, pB, pC, pD, pA), BLUE, 4f, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(pA, pC), PURPLE, 2.6f, dashed = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(pB, pD), TEAL, 2.6f, dashed = true))
+                actions.drawText("A", Offset(pA.x - 18f, pA.y - 24f), INK, 16f, true)
+                actions.drawText("B", Offset(pB.x + 8f, pB.y - 24f), INK, 16f, true)
+                actions.drawText("C", Offset(pC.x + 10f, pC.y + 6f), INK, 16f, true)
+                actions.drawText("D", Offset(pD.x - 22f, pD.y + 6f), INK, 16f, true)
+            }
+
+            else -> {
+                // General labeled congruent triangles ΔABC & ΔPQR
+                val a1 = Offset(cx - 125f, cy - 80f); val b1 = Offset(cx - 195f, cy + 85f); val c1 = Offset(cx - 45f, cy + 85f)
+                val a2 = Offset(cx + 105f, cy - 80f); val b2 = Offset(cx + 35f, cy + 85f); val c2 = Offset(cx + 185f, cy + 85f)
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(a1, b1, c1, a1), BLUE, 3.8f, isGeometric = true))
+                actions.drawStroke(BoardStroke(System.nanoTime(), listOf(a2, b2, c2, a2), PURPLE, 3.8f, isGeometric = true))
+                actions.drawText("A", Offset(a1.x - 6f, a1.y - 26f), BLUE, 16f, true)
+                actions.drawText("B", Offset(b1.x - 18f, b1.y + 6f), BLUE, 16f, true)
+                actions.drawText("C", Offset(c1.x + 6f, c1.y + 6f), BLUE, 16f, true)
+                actions.drawText("P", Offset(a2.x - 6f, a2.y - 26f), PURPLE, 16f, true)
+                actions.drawText("Q", Offset(b2.x - 18f, b2.y + 6f), PURPLE, 16f, true)
+                actions.drawText("R", Offset(c2.x + 6f, c2.y + 6f), PURPLE, 16f, true)
+                actions.drawText("≅", Offset(cx - 14f, cy), GREEN, 24f, true)
+            }
+        }
+    }
+
     private fun formatNum(v: Float): String {
         return if (abs(v - v.toInt()) < 0.01f) v.toInt().toString() else String.format("%.2f", v).trimEnd('0').trimEnd('.')
     }

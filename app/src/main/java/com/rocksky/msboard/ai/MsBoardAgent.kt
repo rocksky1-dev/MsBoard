@@ -47,6 +47,7 @@ interface AgentActions {
     fun setZoomPan(zoom: Float, pan: Offset)
     fun toggleSplitMode(enabled: Boolean)
     fun openUtilityTool(toolName: String, arg: String = "")
+    fun controlStopwatch(action: String, autoStopAfterSec: Int? = null) {}
     fun getBoardContextJson(): String
     fun captureBoardImageBase64(): String? = null
     fun exportPresentation(): String

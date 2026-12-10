@@ -10,6 +10,18 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
+import android.webkit.CookieManager
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -273,23 +285,39 @@ private const val MSGAME_IMMERSIVE_JS = """
     if (!document.getElementById(styleId)) {
       var st = document.createElement('style');
       st.id = styleId;
-      st.innerHTML = 'header, nav, footer, aside, [class*="Header"], [class*="Footer"], [class*="Nav"], [class*="Cookie"], [class*="Banner"], [data-testid*="logo"], [aria-label*="Poki"] { display: none !important; opacity: 0 !important; pointer-events: none !important; } body, html { overflow: hidden !important; background: #0B1120 !important; margin: 0 !important; padding: 0 !important; }';
+      st.innerHTML = 'header, footer { display: none !important; } body, html { margin: 0 !important; padding: 0 !important; background: #0B1120; }';
       document.head.appendChild(st);
     }
-    var ifr = document.querySelector('iframe#game-element, iframe[src*="game"], iframe[src*="poki-gdn"], iframe');
-    if (ifr && ifr.src && ifr.src.indexOf('http') === 0) {
-      ifr.style.position = 'fixed';
-      ifr.style.top = '0';
-      ifr.style.left = '0';
-      ifr.style.width = '100vw';
-      ifr.style.height = '100vh';
-      ifr.style.border = 'none';
-      ifr.style.zIndex = '999999';
-      ifr.style.background = '#0B1120';
+    function fitGameFrame() {
+      var playBtns = document.querySelectorAll('button[data-testid="play-button"], button[id*="onetrust-accept"], button[id*="accept"]');
+      for (var i = 0; i < playBtns.length; i++) {
+        try { if (playBtns[i].offsetParent !== null) playBtns[i].click(); } catch(e) {}
+      }
+      var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="games.poki"]');
+      if (ifr && ifr.src && ifr.src.indexOf('http') === 0) {
+        ifr.style.position = 'fixed';
+        ifr.style.top = '0';
+        ifr.style.left = '0';
+        ifr.style.width = '100vw';
+        ifr.style.height = '100vh';
+        ifr.style.border = 'none';
+        ifr.style.zIndex = '2147483647';
+        ifr.style.display = 'block';
+        ifr.style.visibility = 'visible';
+        ifr.style.opacity = '1';
+      }
+    }
+    fitGameFrame();
+    if (!window.__msGameLoop) {
+      var tries = 0;
+      window.__msGameLoop = setInterval(function() {
+        fitGameFrame();
+        if (++tries > 20) { clearInterval(window.__msGameLoop); window.__msGameLoop = null; }
+      }, 650);
     }
   } catch (e) {}
 })();
-"""
+""""""
 
 @Composable
 fun GamesHubToolWindow(onClose: () -> Unit) {
@@ -333,16 +361,77 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
         triggerSearch(searchQuery, activeCategory)
     }
 
-    DraggableToolWindow(
-        title = if (playingGame != null) "MsGame • ${playingGame!!.title}" else "MsGame — 3D Arcade",
-        width = if (playingGame != null) 640.dp else 560.dp,
-        height = if (playingGame != null) 466.dp else 454.dp,
-        initialX = 100f,
-        initialY = 14f,
-        headerIcon = { MsGame3DIcon(22.dp) },
-        onClose = onClose,
-        headerExtra = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val screenWDp = config.screenWidthDp.toFloat().coerceAtLeast(600f)
+    val screenHDp = config.screenHeightDp.toFloat().coerceAtLeast(420f)
+    val screenWPx = with(density) { screenWDp.dp.toPx() }
+    val screenHPx = with(density) { screenHDp.dp.toPx() }
+
+    var isFitScreen by remember { mutableStateOf(false) }
+    var customWDp by remember { mutableFloatStateOf(if (playingGame != null) 720f else 580f) }
+    var customHDp by remember { mutableFloatStateOf(if (playingGame != null) 470f else 450f) }
+
+    val activeWDp = if (isFitScreen) (screenWDp - 20f).coerceAtLeast(420f) else customWDp.coerceIn(360f, (screenWDp - 20f).coerceAtLeast(360f))
+    val activeHDp = if (isFitScreen) (screenHDp - 86f).coerceAtLeast(300f) else customHDp.coerceIn(280f, (screenHDp - 86f).coerceAtLeast(280f))
+    val winWPx = with(density) { activeWDp.dp.toPx() }
+    val winHPx = with(density) { activeHDp.dp.toPx() }
+    val maxX = (screenWPx - winWPx - 8f).coerceAtLeast(8f)
+    val maxY = (screenHPx - winHPx - 76f).coerceAtLeast(8f)
+
+    var posX by remember { mutableFloatStateOf(((screenWPx - winWPx) / 2f).coerceIn(10f, maxX)) }
+    var posY by remember { mutableFloatStateOf(12f) }
+
+    LaunchedEffect(playingGame, webReloadTick) {
+        if (playingGame != null && webLoading) {
+            delay(4500L)
+            webLoading = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .zIndex(32f)
+            .offset {
+                if (isFitScreen) IntOffset(with(density) { 10.dp.roundToPx() }, with(density) { 8.dp.roundToPx() })
+                else IntOffset(posX.coerceIn(8f, maxX).roundToInt(), posY.coerceIn(8f, maxY).roundToInt())
+            }
+            .width(activeWDp.dp)
+            .height(activeHDp.dp)
+            .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x402563EB))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xECF0F6FF), Color(0xE8E6F0FF))))
+            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x9993C5FD))), RoundedCornerShape(22.dp))
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Draggable Top Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(Color(0xCCEEF5FF), Color(0xCCE0ECFF))))
+                    .pointerInput(screenWPx, screenHPx, winWPx, winHPx, isFitScreen) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            if (!isFitScreen) {
+                                posX = (posX + dragAmount.x).coerceIn(8f, maxX)
+                                posY = (posY + dragAmount.y).coerceIn(8f, maxY)
+                            }
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                MsGame3DIcon(21.dp)
+                Text(
+                    text = if (playingGame != null) "MsGame • ${playingGame!!.title}" else "MsGame — 3D Arcade",
+                    color = Color(0xFF0F172A),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (playingGame != null) {
                     Text(
                         text = "← MsGame",
@@ -375,6 +464,53 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                // Size − / + / Screen Fit controls
+                Text(
+                    text = "−",
+                    color = Color(0xFF1E293B),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
+                        .clickable {
+                            isFitScreen = false
+                            customWDp = (customWDp - 65f).coerceIn(360f, screenWDp - 20f)
+                            customHDp = (customHDp - 45f).coerceIn(280f, screenHDp - 86f)
+                        }
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = "+",
+                    color = Color(0xFF1E293B),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
+                        .clickable {
+                            isFitScreen = false
+                            customWDp = (customWDp + 65f).coerceIn(360f, screenWDp - 20f)
+                            customHDp = (customHDp + 45f).coerceIn(280f, screenHDp - 86f)
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = if (isFitScreen) "Restore" else "Fit",
+                    color = if (isFitScreen) Color.White else Color(0xFF1D4ED8),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (isFitScreen) Color(0xFF2563EB) else Color(0xFFE0EAFF))
+                        .clickable {
+                            SoundEffects.playClick()
+                            isFitScreen = !isFitScreen
+                        }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -396,9 +532,24 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                         fontWeight = FontWeight.Bold
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFDBEAFE), CircleShape)
+                        .clickable {
+                            SoundEffects.playClick()
+                            onClose()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseCrossIcon(Color(0xFF1E293B), 12.dp)
+                }
             }
-        }
-    ) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0x6693C5FD)))
+            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         if (!isOnline) {
             // No Internet Screen
             Box(
@@ -490,28 +641,44 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF0B1120))
-                    .border(1.dp, Color(0xFF7DD3FC), RoundedCornerShape(14.dp))
+                    .border(1.dp, Color(0xFF7DD3FC))
             ) {
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            isFocusable = true
+                            isFocusableInTouchMode = true
+                            requestFocus()
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
+                            settings.allowContentAccess = true
+                            settings.setSupportMultipleWindows(false)
+                            settings.javaScriptCanOpenWindowsAutomatically = true
                             settings.mediaPlaybackRequiresUserGesture = false
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
+                            settings.allowFileAccess = true
                             settings.cacheMode = WebSettings.LOAD_DEFAULT
-                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            webChromeClient = WebChromeClient()
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                                    request?.grant(request.resources)
+                                }
+                            }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val u = request?.url?.toString().orEmpty()
-                                    if (u.startsWith("https://poki.com/en/g/") || u.contains("poki-gdn") || u.contains("game")) {
-                                        return false
+                                    if (u.startsWith("intent:") || u.startsWith("market:") || u.contains("play.google.com") || u.contains("apps.apple.com")) {
+                                        return true
                                     }
-                                    return true
+                                    return false
                                 }
 
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -524,7 +691,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     view?.evaluateJavascript(MSGAME_IMMERSIVE_JS, null)
-                                    view?.postDelayed({ view.evaluateJavascript(MSGAME_IMMERSIVE_JS, null) }, 900L)
+                                    view?.postDelayed({ view.evaluateJavascript(MSGAME_IMMERSIVE_JS, null) }, 800L)
                                     webLoading = false
                                 }
 
@@ -821,6 +988,31 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                             }
                         }
                     }
+                }
+            }
+            }
+        }
+        if (!isFitScreen) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(topStart = 10.dp))
+                    .background(Color(0x332563EB))
+                    .pointerInput(screenWDp, screenHDp) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            val dxDp = dragAmount.x / density.density
+                            val dyDp = dragAmount.y / density.density
+                            customWDp = (customWDp + dxDp).coerceIn(360f, (screenWDp - 20f).coerceAtLeast(360f))
+                            customHDp = (customHDp + dyDp).coerceIn(280f, (screenHDp - 86f).coerceAtLeast(280f))
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(13.dp)) {
+                    drawLine(Color(0xFF2563EB), Offset(3f, size.height - 2f), Offset(size.width - 2f, 3f), strokeWidth = 2f, cap = StrokeCap.Round)
+                    drawLine(Color(0xFF0EA5E9), Offset(8f, size.height - 2f), Offset(size.width - 2f, 8f), strokeWidth = 2f, cap = StrokeCap.Round)
                 }
             }
         }

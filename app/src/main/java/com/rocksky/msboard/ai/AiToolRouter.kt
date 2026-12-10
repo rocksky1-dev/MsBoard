@@ -1,6 +1,7 @@
 package com.rocksky.msboard.ai
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import com.rocksky.msboard.data.SketchfabRepository
 import com.rocksky.msboard.model.BoardBackground
@@ -34,9 +35,13 @@ object AiToolRouter {
         "CHAT vs BOARD RULE (CRITICAL): For normal questions, doubts, or explanations, answer ONLY in chat text and do NOT call draw_text/add_heading/add_bullet_list/add_numbered_steps. ONLY write or draw on the board when the user explicitly asks to write, draw, show, plot, highlight, outline, or place something on the board (e.g. 'board pe likho', 'write on board', 'draw', 'board par dikhao', 'map daal', 'outline'). " +
         "PLAIN MATH & CLEAN FORMAT RULE (CRITICAL): NEVER output raw LaTeX (\\frac, \\sqrt, \\int, \\sum, \\times, \\cdot, $...$, \\[...\\]), markdown (**bold**, ##, ```), or raw escape characters in chat or board text. Always use clean Unicode math like d/dx, ∫, √, x², x³, π, θ, ×, ÷, ≤, ≥, ≠, →, Δ. " +
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
+        "FULL 3D DRAWING RULE: You can draw true 3D shaded, lit, depth-projected objects directly on the board! Use draw_3d_object(kind=cube|sphere|saturn|torus|dna_helix|atom|cylinder|cone|pyramid|house, ...) for 3D shapes/science, draw_3d_surface(expression=...) for 3D math graphs z=f(x,y), draw_3d_mesh(vertices=..., edges=...) for ANY custom 3D structure, OR search_and_load_3d_model for an interactive WebGL viewport. " +
+        "AGENTIC REASONING RULE: Think step-by-step like a multi-step agent. Inspect BOARD_JSON & free_space_hint, call multiple tools cleanly in sequence or parallel, verify outputs, and never leave tasks half-done (e.g. if user says run 10s stopwatch, call control_stopwatch with start + autoStopAfterSec=10). " +
         "BLUEPRINT LIBRARY RULE (1,170+ 2D DIAGRAMS): You have a built-in library of 1,170+ real 2D vector blueprints (all animals, birds, marine life, insects, dinosaurs, fruits, vegetables, plants, food, anime like Goku/Naruto/Tanjiro/Luffy/Gojo, cartoons like Motu/Patlu/Doraemon/Bheem/Dambu/Bablu, superheroes like Spider-Man/Iron Man/Thor/Batman, people like Boy/Girl/Teacher/Astronaut, scenery like Sky/Clouds/Sun/Moon/Road/Interstellar, vehicles, landmarks, human anatomy, biology, chemistry atoms, physics, electronics, tools, music, sports). Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
         "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, change_background for board themes, draw_outline for highlighting/outlining regions, and diagram/blueprint tools for STEM & 2D diagrams. " +
-        "BOARD_JSON RULE: Inspect BOARD_JSON for exact item IDs, sizes, text, and (x,y) coordinates on the 1280x720 canvas before moving, resizing, outlining, or deleting items."
+        "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
+        "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
+        "BOARD_JSON & FREE-SPACE RULE: Inspect BOARD_JSON and free_space_hint for occupied regions before drawing. NEVER draw on top of existing text/diagrams; place new content in free_space_hint or clear free area."
 
     suspend fun runAgent(
         baseUrl: String,
@@ -46,7 +51,8 @@ object AiToolRouter {
         actions: AgentActions,
         onPhaseChange: (BotAnimState) -> Unit = {},
         imageBase64: String? = null,
-        onPlanUpdate: (String, String) -> Unit = { _, _ -> }
+        onPlanUpdate: (String, String) -> Unit = { _, _ -> },
+        conversationHistory: List<AgentMessage> = emptyList()
     ): AgentMessage {
         if (apiKey.isBlank()) {
             onPhaseChange(BotAnimState.IDLE)
@@ -61,13 +67,13 @@ object AiToolRouter {
         val isGemini = cleanBaseOrGemini(baseUrl, cleanModel, cleanKey)
         val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
 
-        resetLayoutCursor()
+        resetLayoutCursor(actions.getBoardContextJson())
         onPhaseChange(BotAnimState.THINKING)
 
         return withContext(Dispatchers.IO) {
             runCatching {
                 if (isGemini) {
-                    val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64, onPlanUpdate)
+                    val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64, onPlanUpdate, conversationHistory)
                     onPhaseChange(BotAnimState.IDLE)
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
@@ -87,18 +93,33 @@ object AiToolRouter {
                 }
                 val messages = JSONArray()
                     .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-                    .put(JSONObject().put("role", "user").put("content", userContent))
+                for (hist in conversationHistory.takeLast(14)) {
+                    val hText = hist.text.trim()
+                    if (hText.isBlank()) continue
+                    val role = if (hist.isUser) "user" else "assistant"
+                    val contentWithTools = if (!hist.isUser && !hist.toolExecuted.isNullOrBlank()) {
+                        "$hText\n[Executed tools: ${hist.toolExecuted}]"
+                    } else hText
+                    messages.put(JSONObject().put("role", role).put("content", contentWithTools))
+                }
+                messages.put(JSONObject().put("role", "user").put("content", userContent))
 
                 val allExecuted = mutableListOf<String>()
                 val planSteps = mutableListOf<String>()
                 val initPlan = buildInitialPlan(prompt)
-                planSteps.add(initPlan)
-                onPlanUpdate("Thinking & Planning...", initPlan)
+                planSteps.add("• Plan: " + initPlan.replace("\n", " → "))
+                onPlanUpdate("Step 1 • Analyzing Request", initPlan)
                 var finalText = ""
 
-                // Multi-step LangChain-style agentic loop (up to 4 rounds)
-                for (step in 0 until 4) {
+                // Multi-step LangChain-style ReAct agentic loop (up to 8 rounds)
+                for (step in 0 until 8) {
                     onPhaseChange(BotAnimState.THINKING)
+                    if (step > 0) {
+                        onPlanUpdate(
+                            "Step ${step + 1} • Reasoning Next Action",
+                            planSteps.takeLast(4).joinToString("\n")
+                        )
+                    }
                     val endpoint = "$cleanBase/chat/completions"
                     var (code, respText) = postOpenAi(endpoint, cleanKey, buildOpenAiCompatiblePayload(cleanModel, messages, includeParallel = true))
                     if (code == 400 || code == 422) {
@@ -153,9 +174,18 @@ object AiToolRouter {
                         val args = runCatching { JSONObject(argsStr) }.getOrDefault(JSONObject())
 
                         val prettyTool = name.replace("_", " ")
-                        onPlanUpdate("Executing $prettyTool...", "Applying $prettyTool and syncing board state...")
-                        planSteps.add("• $prettyTool")
+                        val argPreview = args.keys().asSequence().take(2).joinToString(", ") { k -> "$k=${args.opt(k)}" }
+                        onPlanUpdate(
+                            "Step ${step + 1} • Running $prettyTool",
+                            (planSteps.takeLast(3) + "▶ $prettyTool($argPreview)").joinToString("\n")
+                        )
                         val toolResult = executeToolCall(name, args, actions, i)
+                        val obsSummary = runCatching { JSONObject(toolResult).optString("status", "ok") }.getOrDefault("ok")
+                        planSteps.add("✓ $prettyTool($argPreview) → $obsSummary")
+                        onPlanUpdate(
+                            "Step ${step + 1} • Observed $obsSummary",
+                            planSteps.takeLast(4).joinToString("\n")
+                        )
                         allExecuted.add(name)
 
                         messages.put(
@@ -194,10 +224,79 @@ object AiToolRouter {
 
     private var cursorX = 110f
     private var cursorY = 78f
+    private val occupiedRects = mutableListOf<Rect>()
 
-    fun resetLayoutCursor() {
+    fun resetLayoutCursor(boardJson: String = "") {
         cursorX = 110f
         cursorY = 78f
+        occupiedRects.clear()
+        if (boardJson.isNotBlank()) {
+            runCatching {
+                val root = JSONObject(boardJson)
+                val texts = root.optJSONArray("text_items")
+                if (texts != null) {
+                    for (i in 0 until texts.length()) {
+                        val o = texts.getJSONObject(i)
+                        val tx = o.optDouble("x", 0.0).toFloat()
+                        val ty = o.optDouble("y", 0.0).toFloat()
+                        val txt = o.optString("text", "")
+                        val fs = o.optDouble("fontSizeSp", 18.0).toFloat()
+                        val estW = (txt.length * fs * 0.56f).coerceIn(120f, 620f)
+                        val estH = estimateBlockHeight(txt, fs)
+                        occupiedRects.add(Rect(tx - 8f, ty - 6f, tx + estW + 12f, ty + estH + 8f))
+                    }
+                }
+                val strokes = root.optJSONArray("strokes")
+                if (strokes != null) {
+                    for (i in 0 until strokes.length()) {
+                        val o = strokes.getJSONObject(i)
+                        val sx = o.optDouble("minX", o.optDouble("x", 0.0)).toFloat()
+                        val sy = o.optDouble("minY", o.optDouble("y", 0.0)).toFloat()
+                        val ex = o.optDouble("maxX", (sx + 140f).toDouble()).toFloat()
+                        val ey = o.optDouble("maxY", (sy + 120f).toDouble()).toFloat()
+                        occupiedRects.add(Rect(sx - 10f, sy - 10f, ex + 10f, ey + 10f))
+                    }
+                }
+                val imgs = root.optJSONArray("images")
+                if (imgs != null) {
+                    for (i in 0 until imgs.length()) {
+                        val o = imgs.getJSONObject(i)
+                        val ix = o.optDouble("x", 0.0).toFloat()
+                        val iy = o.optDouble("y", 0.0).toFloat()
+                        val sz = o.optDouble("sizeDp", 240.0).toFloat()
+                        occupiedRects.add(Rect(ix - 8f, iy - 8f, ix + sz + 8f, iy + sz * 0.75f + 8f))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun overlapsAny(candidate: Rect): Rect? {
+        return occupiedRects.firstOrNull { r ->
+            candidate.left < r.right && candidate.right > r.left &&
+                candidate.top < r.bottom && candidate.bottom > r.top
+        }
+    }
+
+    private fun findFreeDiagramCenter(prefX: Float, prefY: Float, halfW: Float = 180f, halfH: Float = 155f): Offset {
+        val candidates = listOf(
+            Offset(prefX, prefY),
+            Offset(880f, 320f),
+            Offset(330f, 340f),
+            Offset(900f, 470f),
+            Offset(330f, 490f),
+            Offset(640f, 340f)
+        )
+        for (c in candidates) {
+            val rect = Rect(c.x - halfW, c.y - halfH, c.x + halfW, c.y + halfH)
+            if (overlapsAny(rect) == null) {
+                occupiedRects.add(rect)
+                return c
+            }
+        }
+        val fallback = Offset(prefX, prefY)
+        occupiedRects.add(Rect(fallback.x - halfW, fallback.y - halfH, fallback.x + halfW, fallback.y + halfH))
+        return fallback
     }
 
     private fun cleanBoardText(raw: String): String {
@@ -248,36 +347,44 @@ object AiToolRouter {
             .filter { it.isNotEmpty() }
     }
 
-    private fun estimateBlockHeight(text: String, fontSizeSp: Float, maxWidthPx: Float = 960f): Float {
-        val avgCharW = fontSizeSp * 0.56f
-        val charsPerLine = (maxWidthPx / avgCharW).toInt().coerceAtLeast(18)
+    private fun estimateBlockHeight(text: String, fontSizeSp: Float, maxWidthPx: Float = 600f): Float {
+        val avgCharW = fontSizeSp * 0.60f
+        val charsPerLine = (maxWidthPx / avgCharW).toInt().coerceAtLeast(16)
         val hardLines = text.split("\n")
         var totalLines = 0
         for (line in hardLines) {
             totalLines += kotlin.math.max(1, kotlin.math.ceil(line.length.toDouble() / charsPerLine).toInt())
         }
-        return totalLines * (fontSizeSp * 1.48f) + 14f
+        return totalLines * (fontSizeSp * 1.62f) + 20f
     }
 
     private fun placeFlowBlock(args: JSONObject, text: String, fontSizeSp: Float): Offset {
-        val hasExplicitPos = args.has("x") || args.has("y")
-        if (hasExplicitPos) {
-            val x = args.optDouble("x", cursorX.toDouble()).toFloat()
-            val y = args.optDouble("y", cursorY.toDouble()).toFloat()
-            val h = estimateBlockHeight(text, fontSizeSp)
-            if (y >= cursorY - 24f) {
-                cursorY = (y + h).coerceAtLeast(cursorY)
-            }
-            return Offset(x, y)
-        }
         val h = estimateBlockHeight(text, fontSizeSp)
-        if (cursorY + h > 600f && cursorX < 500f) {
-            cursorX = 660f
-            cursorY = 78f
+        val estW = (text.length * fontSizeSp * 0.58f).coerceIn(140f, 600f)
+        val hasExplicitPos = args.has("x") || args.has("y")
+        var x = if (hasExplicitPos) args.optDouble("x", cursorX.toDouble()).toFloat().coerceIn(50f, 1080f) else cursorX
+        var y = if (hasExplicitPos) args.optDouble("y", cursorY.toDouble()).toFloat().coerceIn(50f, 620f) else cursorY
+
+        // Push below any overlapping occupied rect so lines NEVER attach or collide
+        var guard = 0
+        while (guard++ < 12) {
+            val cand = Rect(x - 6f, y - 4f, x + estW + 6f, y + h)
+            val hit = overlapsAny(cand) ?: break
+            y = hit.bottom + 14f
+            if (y + h > 630f && x < 540f) {
+                x = 650f
+                y = 78f
+            }
         }
-        val pos = Offset(cursorX, cursorY)
-        cursorY += h
-        return pos
+
+        if (y + h > 630f && x < 540f) {
+            x = 650f
+            y = 78f
+        }
+        occupiedRects.add(Rect(x - 6f, y - 4f, x + estW + 6f, y + h))
+        cursorX = x
+        cursorY = y + h
+        return Offset(x, y)
     }
 
     suspend fun executeToolCall(name: String, args: JSONObject, actions: AgentActions, indexOffset: Int): String {
@@ -414,14 +521,18 @@ object AiToolRouter {
                 val q = args.optString("question", "")
                 val steps = args.optString("steps", "").split("|", "\n").map { it.trim() }.filter { it.isNotEmpty() }
                 val ans = args.optString("answer", "")
-                val x = args.optDouble("x", 140.0).toFloat()
-                val y = args.optDouble("y", 110.0).toFloat()
-                if (q.isNotBlank()) actions.drawText("Q: $q", Offset(x, y), Color(0xFF2563EB), 20f, true)
+                if (q.isNotBlank()) {
+                    val qp = placeFlowBlock(args, "Q: $q", 20f)
+                    actions.drawText("Q: $q", qp, Color(0xFF2563EB), 20f, true)
+                }
                 steps.forEachIndexed { idx, s ->
-                    actions.drawText("Step ${idx + 1}: $s", Offset(x, y + 42f + idx * 36f), Color(0xFF0F172A), 17f, false)
+                    val line = "Step ${idx + 1}: $s"
+                    val sp = placeFlowBlock(JSONObject(), line, 17f)
+                    actions.drawText(line, sp, Color(0xFF0F172A), 17f, false)
                 }
                 if (ans.isNotBlank()) {
-                    actions.drawText("Ans: $ans", Offset(x, y + 48f + steps.size * 36f), Color(0xFF16A34A), 19f, true, Color(0xFFDCFCE7))
+                    val ap = placeFlowBlock(JSONObject(), "Ans: $ans", 19f)
+                    actions.drawText("Ans: $ans", ap, Color(0xFF16A34A), 19f, true, Color(0xFFDCFCE7))
                 }
                 okJson("solved", ans)
             }
@@ -642,6 +753,40 @@ object AiToolRouter {
                 AiDiagramEngine.drawPieChart(actions, labels, vals, args.optString("title", "Pie Chart"), cx, cy)
                 okJson("pie_chart", "drawn")
             }
+            "draw_3d_object" -> {
+                val kind = args.optString("kind", "cube")
+                val sizePx = args.optDouble("sizePx", 260.0).toFloat().coerceIn(120f, 460f)
+                val yaw = args.optDouble("yawDeg", 32.0).toFloat()
+                val pitch = args.optDouble("pitchDeg", 22.0).toFloat()
+                val col = parseColor(args.optString("color", "blue"))
+                val lbl = args.optString("label", "")
+                val prefX = if (args.has("cx")) cx else 640f
+                val prefY = if (args.has("cy")) cy else 340f
+                val freeC = findFreeDiagramCenter(prefX, prefY, sizePx * 0.48f, sizePx * 0.48f)
+                val msg = Ai3DEngine.draw3DObject(actions, kind, freeC.x, freeC.y, sizePx, yaw, pitch, col, lbl)
+                okJson("3d_object", msg)
+            }
+            "draw_3d_surface" -> {
+                val expr = args.optString("expression", "sin(x)*cos(y)")
+                val sizePx = args.optDouble("sizePx", 280.0).toFloat().coerceIn(140f, 460f)
+                val yaw = args.optDouble("yawDeg", 36.0).toFloat()
+                val pitch = args.optDouble("pitchDeg", 26.0).toFloat()
+                val freeC = findFreeDiagramCenter(cx, cy, sizePx * 0.48f, sizePx * 0.48f)
+                Ai3DEngine.draw3DSurface(actions, expr, freeC.x, freeC.y, sizePx, yaw, pitch)
+                okJson("3d_surface", expr)
+            }
+            "draw_3d_mesh" -> {
+                val verts = args.optString("vertices", "")
+                val edges = args.optString("edges", "")
+                val sizePx = args.optDouble("sizePx", 240.0).toFloat().coerceIn(120f, 460f)
+                val yaw = args.optDouble("yawDeg", 30.0).toFloat()
+                val pitch = args.optDouble("pitchDeg", 20.0).toFloat()
+                val col = parseColor(args.optString("color", "blue"))
+                val lbl = args.optString("label", "")
+                val freeC = findFreeDiagramCenter(cx, cy, sizePx * 0.46f, sizePx * 0.46f)
+                val ok = Ai3DEngine.drawCustom3DMesh(actions, verts, edges, freeC.x, freeC.y, sizePx, yaw, pitch, col, lbl)
+                if (ok) okJson("3d_mesh", "rendered") else "{"status":"invalid_mesh"}"
+            }
             "draw_3d_solid_labeled" -> {
                 val solidName = args.optString("solid", "CUBE_3D").uppercase()
                 val kind = when {
@@ -788,7 +933,10 @@ object AiToolRouter {
                 val bpName = args.optString("name", "").ifBlank { args.optString("query", "Apple") }
                 val sizePx = args.optDouble("sizePx", 420.0).toFloat()
                 val showLabels = args.optBoolean("showLabels", true)
-                val drawn = AiBlueprintEngine.drawBlueprint(actions, bpName, cx, cy, sizePx, showLabels)
+                val prefX = if (args.has("x")) args.optDouble("x", cx.toDouble()).toFloat() else cx
+                val prefY = if (args.has("y")) args.optDouble("y", cy.toDouble()).toFloat() else cy
+                val freeC = findFreeDiagramCenter(prefX, prefY, sizePx * 0.45f, sizePx * 0.45f)
+                val drawn = AiBlueprintEngine.drawBlueprint(actions, bpName, freeC.x, freeC.y, sizePx, showLabels)
                 if (drawn != null) {
                     JSONObject().put("status", "drawn").put("blueprint", drawn.name).put("category", drawn.category).toString()
                 } else {
@@ -1086,7 +1234,29 @@ object AiToolRouter {
             "export_pptx", "create_presentation" -> { val fName = actions.exportPresentation(); okJson("file", fName) }
 
             // === 10. FULL APP FEATURES & CLASSROOM UTILITIES ===
-            "start_timer" -> { actions.openUtilityTool("timer", args.optInt("seconds", 60).toString()); okJson("timer", "started") }
+            "start_timer" -> {
+                val sec = args.optInt("seconds", 60)
+                actions.controlStopwatch("start", sec)
+                okJson("timer", "started_${sec}s")
+            }
+            "control_stopwatch" -> {
+                val act = args.optString("action", "start")
+                val autoSec = if (args.has("autoStopAfterSec")) args.optInt("autoStopAfterSec", 0).takeIf { it > 0 } else null
+                actions.controlStopwatch(act, autoSec)
+                okJson("stopwatch", "$act${autoSec?.let { "_${it}s" } ?: ""}")
+            }
+            "draw_geometry_proof" -> {
+                val freeC = findFreeDiagramCenter(cx, cy, 195f, 175f)
+                AiDiagramEngine.drawGeometryProofDiagram(
+                    actions = actions,
+                    figureType = args.optString("figureType", "triangle_altitudes"),
+                    title = args.optString("title", "Geometry Figure"),
+                    labelsRaw = args.optString("labels", "A,B,C,E,F"),
+                    cx = freeC.x,
+                    cy = freeC.y
+                )
+                okJson("geometry_proof", "drawn")
+            }
             "open_calculator" -> { actions.openUtilityTool("calculator"); okJson("calculator", "opened") }
             "open_random_picker" -> { actions.openUtilityTool("picker"); okJson("picker", "opened") }
             "open_scoreboard" -> { actions.openUtilityTool("scoreboard"); okJson("scoreboard", "opened") }
@@ -1099,6 +1269,10 @@ object AiToolRouter {
             "toggle_ruler" -> { actions.openUtilityTool("ruler"); okJson("ruler", "toggled") }
             "toggle_protractor" -> { actions.openUtilityTool("protractor"); okJson("protractor", "toggled") }
             "toggle_setsquare" -> { actions.openUtilityTool("setsquare"); okJson("setsquare", "toggled") }
+            "toggle_compass" -> { actions.openUtilityTool("compass"); okJson("compass", "toggled") }
+            "toggle_plotter" -> { actions.openUtilityTool("plotter"); okJson("plotter", "toggled") }
+            "open_perfect_circle" -> { actions.openUtilityTool("perfect_circle"); okJson("perfect_circle", "opened") }
+            "close_utility_tool" -> { val t = args.optString("tool", "all"); actions.openUtilityTool("close_$t"); okJson("closed", t) }
             "toggle_presentation" -> { actions.openUtilityTool("presentation"); okJson("presentation", "toggled") }
             "undo_board" -> { val ok = actions.undoAction(); okJson("undone", ok.toString()) }
             "redo_board" -> { val ok = actions.redoAction(); okJson("redone", ok.toString()) }
@@ -1147,7 +1321,11 @@ object AiToolRouter {
     }
 
     private fun okJson(k: String, v: String): String =
-        JSONObject().put("status", "ok").put(k, v).toString()
+        JSONObject()
+            .put("status", "ok")
+            .put(k, v)
+            .put("next_free_cursor", JSONObject().put("x", cursorX.toInt()).put("y", cursorY.toInt()))
+            .toString()
 
     private fun convertUnitValue(v: Double, from: String, to: String): String {
         val lenToM = mapOf("mm" to 0.001, "cm" to 0.01, "m" to 1.0, "km" to 1000.0)

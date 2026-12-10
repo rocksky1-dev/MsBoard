@@ -18,6 +18,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -86,6 +87,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -182,6 +184,8 @@ import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
 import com.rocksky.msboard.ui.tools.StopwatchToolWindow
+import com.rocksky.msboard.ui.tools.StopwatchControlState
+import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.components.InteractiveCompassOverlay
 import com.rocksky.msboard.ui.components.SpotlightOverlay
 import com.rocksky.msboard.ui.icons.AiChipIcon
@@ -381,12 +385,14 @@ fun MsBoardScreen() {
     var showPicker by remember { mutableStateOf(false) }
     var showScoreboard by remember { mutableStateOf(false) }
     var showStopwatchWin by remember { mutableStateOf(false) }
+    var stopwatchControlState by remember { mutableStateOf<StopwatchControlState?>(null) }
     var showMapsWin by remember { mutableStateOf(false) }
     var showBrowserWin by remember { mutableStateOf(false) }
     var showGamesWin by remember { mutableStateOf(false) }
     var showDiceWin by remember { mutableStateOf(false) }
     var showCaptureWin by remember { mutableStateOf(false) }
     var showPerfectCircle by remember { mutableStateOf(false) }
+    var showCubeSolver by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
@@ -1156,8 +1162,28 @@ fun MsBoardScreen() {
                     "ruler" -> showRuler = !showRuler
                     "protractor" -> showProtractor = !showProtractor
                     "setsquare" -> showSetSquare = !showSetSquare
+                    "compass" -> showCompass = !showCompass
+                    "plotter" -> showPlotter = !showPlotter
                     "presentation" -> presentationMode = !presentationMode
+                    "close_stopwatch", "close_timer" -> showStopwatchWin = false
+                    "close_calculator" -> showCalculator = false
+                    "close_picker" -> showPicker = false
+                    "close_scoreboard" -> showScoreboard = false
+                    "close_browser" -> showBrowserWin = false
+                    "close_maps" -> showMapsWin = false
+                    "close_games" -> showGamesWin = false
+                    "close_dice" -> showDiceWin = false
+                    "close_perfect_circle" -> showPerfectCircle = false
+                    "close_all" -> {
+                        showStopwatchWin = false; showCalculator = false; showPicker = false
+                        showScoreboard = false; showBrowserWin = false; showMapsWin = false
+                        showGamesWin = false; showDiceWin = false; showPerfectCircle = false
+                    }
                 }
+            }
+            override fun controlStopwatch(action: String, autoStopAfterSec: Int?) {
+                showStopwatchWin = true
+                stopwatchControlState = StopwatchControlState(System.nanoTime(), action, autoStopAfterSec)
             }
             override fun deleteItem(itemType: String, id: Long): Boolean {
                 val cur0 = pages[currentPageIdx]
@@ -1248,6 +1274,14 @@ fun MsBoardScreen() {
                     imgArr.put(imo)
                 }
                 root.put("images", imgArr)
+                val maxUsedY = maxOf(
+                    cur.textItems.maxOfOrNull { it.position.y + 48f } ?: 78f,
+                    cur.strokes.flatMap { it.points }.maxOfOrNull { it.y + 24f } ?: 78f,
+                    cur.images.maxOfOrNull { it.position.y + it.sizeDp * 0.75f } ?: 78f
+                )
+                val freeHintX = if (maxUsedY < 460f) 110 else 660
+                val freeHintY = if (maxUsedY < 460f) maxUsedY.toInt().coerceAtLeast(80) else 85
+                root.put("free_space_hint", org.json.JSONObject().put("x", freeHintX).put("y", freeHintY))
                 return root.toString()
             }
             override fun captureBoardImageBase64(): String? {
@@ -1666,7 +1700,7 @@ fun MsBoardScreen() {
             )
         }
         if (showStopwatchWin) {
-            StopwatchToolWindow(onClose = { showStopwatchWin = false })
+            StopwatchToolWindow(controlState = stopwatchControlState, onClose = { showStopwatchWin = false })
         }
         if (showScoreboard) {
             PointsCounterToolWindow(onClose = { showScoreboard = false })
@@ -1719,6 +1753,9 @@ fun MsBoardScreen() {
                 isDarkBoard = darkB,
                 onExit = { showPerfectCircle = false }
             )
+        }
+        if (showCubeSolver) {
+            CubeSolverToolWindow(onClose = { showCubeSolver = false })
         }
         if (showPlotter) {
             FunctionPlotterWidget(
@@ -2111,6 +2148,7 @@ fun MsBoardScreen() {
                             MoreToolId.RANDOM_PICKER -> showPicker = true
                             MoreToolId.CAPTURE_SCREEN -> showCaptureWin = true
                             MoreToolId.PERFECT_CIRCLE -> showPerfectCircle = true
+                            MoreToolId.CUBE_SOLVER -> showCubeSolver = true
                         }
                     },
                     onClose = { activePopup = ActivePopup.NONE }
@@ -2998,6 +3036,7 @@ private fun BoxScope.AiAssistantChatPopup(
         val finalImgBase64 = attachedImg ?: if (needsBoardVision) agentActions.captureBoardImageBase64() else null
         val displayMsg = if (attachedImg != null) "📎 $q" else q
         onClearPendingImage()
+        val historySnapshot = aiMessages.toList()
         aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
         onAiPlanTitleChange("Thinking...")
         onAiPlanDetailChange(AiToolRouter.buildInitialPlan(q))
@@ -3015,7 +3054,8 @@ private fun BoxScope.AiAssistantChatPopup(
                 onPlanUpdate = { title, detail ->
                     onAiPlanTitleChange(title)
                     onAiPlanDetailChange(detail)
-                }
+                },
+                conversationHistory = historySnapshot
             )
             onAiLoadingChange(false)
             val fullText = resp.text
@@ -3049,9 +3089,9 @@ private fun BoxScope.AiAssistantChatPopup(
     Column(
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
             .imePadding()
-            .width(330.dp)
+            .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
+            .width(340.dp)
             .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF6FFFFFF), Color(0xEAF0F6FF))))
@@ -3290,19 +3330,25 @@ private fun BoxScope.AiAssistantChatPopup(
             }
         }
 
-        // Clean Transparent Liquid Glass Input Pill + Vector Attach & Send Icons (No Blue Outline)
+        // Smooth Auto-Expanding Liquid Glass Input Pill (grows smoothly up to 5 lines, then scrolls)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(140))
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color(0x88FFFFFF))
                 .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(22.dp))
                 .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val inputScroll = rememberScrollState()
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 24.dp, max = 96.dp)
+                    .padding(vertical = 4.dp)
+                    .verticalScroll(inputScroll),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (aiInput.isEmpty()) {
@@ -3316,11 +3362,13 @@ private fun BoxScope.AiAssistantChatPopup(
                 BasicTextField(
                     value = aiInput,
                     onValueChange = { onAiInputChange(it) },
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 5,
                     textStyle = TextStyle(
                         fontFamily = FontFamily.SansSerif,
                         color = Color(0xFF1E293B),
                         fontSize = 12.5.sp,
+                        lineHeight = 17.5.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     cursorBrush = SolidColor(MsColors.SelectBlue),
@@ -3754,16 +3802,15 @@ private fun BoxScope.SharedDockPopupsOverlay(
                 Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "3D",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Cube3DIcon(Color.White, 16.dp)
+                            }
                             Text("Sketchfab 3D Library", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MsColors.InkDark)
                         }
                         Text("Preview & Interactive WebGL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)

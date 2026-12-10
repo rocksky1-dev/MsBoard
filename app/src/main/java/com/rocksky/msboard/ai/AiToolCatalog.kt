@@ -110,6 +110,9 @@ object AiToolCatalog {
         ToolSpec("evaluate_math_expr", "Calculate exact numerical result of math expression", mapOf("expression" to "string")),
         ToolSpec("convert_units", "Convert units (cm, m, km, mm, kg, g, C, F, K, deg, rad)", mapOf("value" to "number", "fromUnit" to "string", "toUnit" to "string")),
         ToolSpec("plot_function", "Plot math function like sin(x), cos(x), x^2, x^3 on X-Y axes", mapOf("expression" to "string", "centerX" to "number", "centerY" to "number")),
+        ToolSpec("draw_3d_object", "Draw true 3D perspective-projected & shaded object directly on board (cube, cuboid, sphere, globe, saturn, torus, dna_helix, atom, cylinder, cone, pyramid, house)", mapOf("kind" to "string", "cx" to "number", "cy" to "number", "sizePx" to "number", "yawDeg" to "number", "pitchDeg" to "number", "color" to "string", "label" to "string")),
+        ToolSpec("draw_3d_surface", "Plot 3D math surface z = f(x, y) with X/Y/Z 3D axes & depth colors (e.g. sin(x)*cos(y), x*x-y*y, sin(r)/r)", mapOf("expression" to "string", "cx" to "number", "cy" to "number", "sizePx" to "number", "yawDeg" to "number", "pitchDeg" to "number")),
+        ToolSpec("draw_3d_mesh", "Draw ANY custom 3D wireframe/object from 3D vertices x,y,z;... and edges 0-1,1-2,...", mapOf("vertices" to "string", "edges" to "string", "cx" to "number", "cy" to "number", "sizePx" to "number", "yawDeg" to "number", "pitchDeg" to "number", "color" to "string", "label" to "string")),
         ToolSpec("search_and_load_3d_model", "Search Sketchfab & place real interactive 3D model on board", mapOf("query" to "string")),
 
         // === 8. BOARD ITEM SIZE, POSITION, COLOR & PEN CONTROL (12) ===
@@ -137,7 +140,9 @@ object AiToolCatalog {
         ToolSpec("export_pptx", "Export all board pages as PPTX presentation", emptyMap()),
 
         // === 10. CLASSROOM UTILITIES & HUD TOOLS (6) ===
-        ToolSpec("start_timer", "Open and start classroom countdown timer in seconds", mapOf("seconds" to "number")),
+        ToolSpec("start_timer", "Open and start classroom countdown/stopwatch timer in seconds (auto-stops at target seconds)", mapOf("seconds" to "number")),
+        ToolSpec("control_stopwatch", "Full control over Stopwatch: action=start|pause|resume|reset|lap, optional autoStopAfterSec (e.g. 10 for 10-second run)", mapOf("action" to "string", "autoStopAfterSec" to "number")),
+        ToolSpec("draw_geometry_proof", "Draw shaded, labeled math geometry proof diagram (triangle_altitudes for ΔABC with BE/CF altitudes, congruent_triangles, circle_tangent, quadrilateral)", mapOf("figureType" to "string", "title" to "string", "labels" to "string", "cx" to "number", "cy" to "number")),
         ToolSpec("open_calculator", "Open scientific keypad calculator on board", emptyMap()),
         ToolSpec("open_random_picker", "Open random student picker wheel", emptyMap()),
         ToolSpec("open_scoreboard", "Open classroom team scoreboard", emptyMap()),
@@ -155,6 +160,10 @@ object AiToolCatalog {
         ToolSpec("toggle_ruler", "Show or hide interactive Ruler geometry tool", emptyMap()),
         ToolSpec("toggle_protractor", "Show or hide interactive Protractor geometry tool", emptyMap()),
         ToolSpec("toggle_setsquare", "Show or hide interactive Set Square geometry tool", emptyMap()),
+        ToolSpec("toggle_compass", "Show or hide interactive Compass geometry tool", emptyMap()),
+        ToolSpec("toggle_plotter", "Show or hide interactive Function Plotter tool", emptyMap()),
+        ToolSpec("open_perfect_circle", "Open the Perfect Circle challenge game on the board", emptyMap()),
+        ToolSpec("close_utility_tool", "Close an open utility window (stopwatch, calculator, browser, maps, games, dice, scoreboard, picker, perfect_circle, all)", mapOf("tool" to "string")),
         ToolSpec("toggle_presentation", "Toggle fullscreen Presentation mode", emptyMap()),
         ToolSpec("search_blueprints", "Search 1,170+ built-in 2D vector blueprints (animals, birds, marine, insects, dinosaurs, fruits, vegetables, plants, food, anime, cartoons, superheroes, people/characters, scenery/sky/clouds/road, vehicles, landmarks, architecture, anatomy, science, chemistry atoms, space/interstellar, electronics, tools, music, sports, everyday)", mapOf("query" to "string", "category" to "string")),
         ToolSpec("draw_blueprint", "Draw any of the 1,170+ built-in accurate 2D vector blueprints onto the board by name (e.g. Goku, Naruto, Tanjiro, Motu, Patlu, Doraemon, Spider-Man, Iron Man, Thor, Boy, Girl, Elephant, Apple, Taj Mahal, Rocket, Road, Cloud, Interstellar Black Hole)", mapOf("name" to "string", "x" to "number", "y" to "number", "sizePx" to "number", "showLabels" to "boolean"))

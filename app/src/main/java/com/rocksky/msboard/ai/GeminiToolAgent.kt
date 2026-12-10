@@ -17,17 +17,33 @@ object GeminiToolAgent {
         actions: AgentActions,
         onPhaseChange: (BotAnimState) -> Unit = {},
         imageBase64: String? = null,
-        onPlanUpdate: (String, String) -> Unit = { _, _ -> }
+        onPlanUpdate: (String, String) -> Unit = { _, _ -> },
+        conversationHistory: List<AgentMessage> = emptyList()
     ): AgentMessage {
         val cleanModel = if (modelId.startsWith("gemini", ignoreCase = true)) modelId else "gemini-3.5-flash-lite"
         val planSteps = mutableListOf<String>()
+        AiToolRouter.resetLayoutCursor(actions.getBoardContextJson())
         val initPlan = AiToolRouter.buildInitialPlan(prompt)
         planSteps.add(initPlan)
         onPlanUpdate("Thinking & Planning...", initPlan)
         return withContext(Dispatchers.IO) {
             runCatching {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}")
-                val contents = JSONArray().put(
+                val contents = JSONArray()
+                for (hist in conversationHistory.takeLast(14)) {
+                    val hText = hist.text.trim()
+                    if (hText.isBlank()) continue
+                    val role = if (hist.isUser) "user" else "model"
+                    val contentWithTools = if (!hist.isUser && !hist.toolExecuted.isNullOrBlank()) {
+                        "$hText\n[Executed tools: ${hist.toolExecuted}]"
+                    } else hText
+                    contents.put(
+                        JSONObject()
+                            .put("role", role)
+                            .put("parts", JSONArray().put(JSONObject().put("text", contentWithTools)))
+                    )
+                }
+                contents.put(
                     JSONObject()
                         .put("role", "user")
                         .put("parts", JSONArray().apply {
@@ -55,7 +71,7 @@ object GeminiToolAgent {
                 val allExecuted = mutableListOf<String>()
                 val finalReplies = mutableListOf<String>()
 
-                for (step in 0 until 4) {
+                for (step in 0 until 8) {
                     onPhaseChange(BotAnimState.THINKING)
                     val body = JSONObject().apply {
                         put("systemInstruction", sysInstr)
@@ -107,8 +123,8 @@ object GeminiToolAgent {
                             val name = fc.optString("name")
                             val args = fc.optJSONObject("args") ?: JSONObject()
                             val prettyTool = name.replace("_", " ")
-                            onPlanUpdate("Running $prettyTool...", "Executing $prettyTool on board and preparing next step...")
-                            planSteps.add("• $prettyTool")
+                            onPlanUpdate("Step ${step + 1}: $prettyTool", "Thought: Running $prettyTool\n" + planSteps.takeLast(3).joinToString("\n"))
+                            planSteps.add("✓ $prettyTool")
                             val resJson = AiToolRouter.executeToolCall(name, args, actions, i)
                             allExecuted.add(name)
                             val resObj = runCatching { JSONObject(resJson) }.getOrDefault(JSONObject().put("result", resJson))
