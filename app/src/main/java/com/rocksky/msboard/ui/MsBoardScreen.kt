@@ -66,6 +66,7 @@ import com.rocksky.msboard.ui.icons.AttachClipIcon
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -901,7 +902,8 @@ fun MsBoardScreen() {
     fun isDarkBoardPage(p: BoardPage): Boolean {
         val custom = p.customBackgroundColor
         if (custom != null) {
-            val lum = 0.299f * custom.red + 0.587f * custom.green + 0.114f * custom.blue
+            val color = Color(custom)
+            val lum = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
             return lum < 0.45f
         }
         return p.background == BoardBackground.DARK_SLATE || p.background == BoardBackground.BLACKBOARD
