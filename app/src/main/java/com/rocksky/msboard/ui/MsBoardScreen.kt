@@ -382,8 +382,8 @@ fun MsBoardScreen() {
     var showProtractor by remember { mutableStateOf(false) }
     var showSpotlight by remember { mutableStateOf(false) }
     var showCurtain by remember { mutableStateOf(false) }
-    val pageZooms = remember { mutableStateMapOf<Long, Float>() }
-    val pagePans = remember { mutableStateMapOf<Long, Offset>() }
+    val pageZooms = remember { mutableStateMapOf<Int, Float>() }
+    val pagePans = remember { mutableStateMapOf<Int, Offset>() }
     val activePageId = pages[currentPageIdx].id
     val canvasZoom = pageZooms[activePageId] ?: 1f
     val canvasPan = pagePans[activePageId] ?: Offset.Zero
@@ -4714,4 +4714,3 @@ private fun OpenSavedProjectDialog(
         }
     }
 }
-
