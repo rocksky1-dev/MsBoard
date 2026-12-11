@@ -158,7 +158,7 @@ object PptxImporter {
 
         val themeColors = parseThemeColors(themeXml)
         val defaultMasterXml = masterXmls.values.firstOrNull() ?: ""
-        val mediaCacheDir = File(context.cacheDir, "pptx_media").apply { mkdirs() }
+        val mediaCacheDir = File(context.filesDir, "pptx_media").apply { mkdirs() }
         val sessionPrefix = System.currentTimeMillis().toString()
         val pages = mutableListOf<BoardPage>()
 

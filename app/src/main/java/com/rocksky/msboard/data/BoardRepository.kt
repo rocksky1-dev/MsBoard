@@ -1,11 +1,18 @@
 package com.rocksky.msboard.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.FileOutputStream
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.rocksky.msboard.model.Board3DObject
 import com.rocksky.msboard.model.BoardBackground
+import com.rocksky.msboard.model.BoardImageItem
+import com.rocksky.msboard.model.BoardMediaItem
+import com.rocksky.msboard.model.BoardMediaType
+import com.rocksky.msboard.model.BoardSketchfabModel
 import com.rocksky.msboard.model.BoardPage
 import com.rocksky.msboard.model.BoardStroke
 import com.rocksky.msboard.model.BoardTextItem
@@ -54,7 +61,8 @@ object BoardRepository {
 
     fun savePagesLocally(context: Context, pages: List<BoardPage>) {
         runCatching {
-            val json = serializePages(pages)
+            val slidesDir = File(context.filesDir, "saved_slides").apply { mkdirs() }
+            val json = serializePages(pages, slidesDir)
             File(context.filesDir, FILE_NAME).writeText(json, Charsets.UTF_8)
         }
     }
@@ -77,7 +85,7 @@ object BoardRepository {
             .getString(key, "") ?: ""
     }
 
-    fun serializePages(pages: List<BoardPage>): String {
+    fun serializePages(pages: List<BoardPage>, slidesDir: File? = null): String {
         val arr = JSONArray()
         for (p in pages) {
             val obj = JSONObject()
@@ -85,6 +93,15 @@ object BoardRepository {
             obj.put("title", p.title)
             obj.put("background", p.background.name)
             if (p.customBackgroundColor != null) obj.put("customBgColor", p.customBackgroundColor)
+            if (p.backgroundBitmap != null && slidesDir != null) {
+                val slideFile = File(slidesDir, "slide_page_${p.id}.jpg")
+                runCatching {
+                    FileOutputStream(slideFile).use { fos ->
+                        p.backgroundBitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                    }
+                    obj.put("bgBitmapPath", slideFile.absolutePath)
+                }
+            }
 
             val sArr = JSONArray()
             for (s in p.strokes) {
@@ -121,6 +138,7 @@ object BoardRepository {
                 to.put("fontSizeSp", t.fontSizeSp.toDouble())
                 to.put("isBold", t.isBold)
                 to.put("isLocked", t.isLocked)
+                to.put("fontStyleName", t.fontStyleName)
                 t.bgColor?.let { to.put("bgColor", it.toArgb()) }
                 tArr.put(to)
             }
@@ -140,6 +158,67 @@ object BoardRepository {
                 mArr.put(mo)
             }
             obj.put("models3D", mArr)
+
+            val medArr = JSONArray()
+            for (med in p.mediaItems) {
+                val md = JSONObject()
+                md.put("id", med.id)
+                md.put("type", med.type.name)
+                md.put("filePath", med.filePath)
+                md.put("title", med.title)
+                md.put("x", med.position.x.toDouble())
+                md.put("y", med.position.y.toDouble())
+                md.put("widthDp", med.widthDp.toDouble())
+                md.put("heightDp", med.heightDp.toDouble())
+                md.put("isLocked", med.isLocked)
+                md.put("isSlideEmbedded", med.isSlideEmbedded)
+                md.put("normX", med.normX.toDouble())
+                md.put("normY", med.normY.toDouble())
+                md.put("normW", med.normW.toDouble())
+                md.put("normH", med.normH.toDouble())
+                medArr.put(md)
+            }
+            obj.put("mediaItems", medArr)
+
+            val skArr = JSONArray()
+            for (sk in p.sketchfabModels) {
+                val so = JSONObject()
+                so.put("id", sk.id)
+                so.put("uid", sk.uid)
+                so.put("name", sk.name)
+                so.put("thumbnailUrl", sk.thumbnailUrl)
+                so.put("x", sk.position.x.toDouble())
+                so.put("y", sk.position.y.toDouble())
+                so.put("widthDp", sk.widthDp.toDouble())
+                so.put("heightDp", sk.heightDp.toDouble())
+                so.put("isLocked", sk.isLocked)
+                skArr.put(so)
+            }
+            obj.put("sketchfabModels", skArr)
+
+            val imArr = JSONArray()
+            if (slidesDir != null) {
+                for (im in p.images) {
+                    val imFile = File(slidesDir, "img_${p.id}_${im.id}.png")
+                    val savedOk = runCatching {
+                        FileOutputStream(imFile).use { fos ->
+                            im.bitmap.compress(Bitmap.CompressFormat.PNG, 92, fos)
+                        }
+                        true
+                    }.getOrDefault(false)
+                    if (savedOk) {
+                        val io = JSONObject()
+                        io.put("id", im.id)
+                        io.put("path", imFile.absolutePath)
+                        io.put("x", im.position.x.toDouble())
+                        io.put("y", im.position.y.toDouble())
+                        io.put("sizeDp", im.sizeDp.toDouble())
+                        io.put("isLocked", im.isLocked)
+                        imArr.put(io)
+                    }
+                }
+            }
+            obj.put("images", imArr)
             arr.put(obj)
         }
         return arr.toString()
@@ -199,7 +278,8 @@ object BoardRepository {
                         fontSizeSp = to.optDouble("fontSizeSp", 18.0).toFloat(),
                         isBold = to.optBoolean("isBold", false),
                         bgColor = if (to.has("bgColor")) Color(to.getInt("bgColor")) else null,
-                        isLocked = to.optBoolean("isLocked", false)
+                        isLocked = to.optBoolean("isLocked", false),
+                        fontStyleName = to.optString("fontStyleName", "sans")
                     )
                 )
             }
@@ -221,15 +301,89 @@ object BoardRepository {
                 )
             }
 
+            val mediaItems = mutableListOf<BoardMediaItem>()
+            val medArr = o.optJSONArray("mediaItems") ?: JSONArray()
+            for (j in 0 until medArr.length()) {
+                val md = medArr.getJSONObject(j)
+                val fp = md.optString("filePath", "")
+                if (fp.isNotBlank()) {
+                    mediaItems.add(
+                        BoardMediaItem(
+                            id = md.getLong("id"),
+                            type = runCatching { BoardMediaType.valueOf(md.optString("type", "IMAGE")) }.getOrDefault(BoardMediaType.IMAGE),
+                            filePath = fp,
+                            title = md.optString("title", ""),
+                            position = Offset(md.optDouble("x", 0.0).toFloat(), md.optDouble("y", 0.0).toFloat()),
+                            widthDp = md.optDouble("widthDp", 420.0).toFloat(),
+                            heightDp = md.optDouble("heightDp", 260.0).toFloat(),
+                            isLocked = md.optBoolean("isLocked", false),
+                            isSlideEmbedded = md.optBoolean("isSlideEmbedded", false),
+                            normX = md.optDouble("normX", 0.0).toFloat(),
+                            normY = md.optDouble("normY", 0.0).toFloat(),
+                            normW = md.optDouble("normW", 0.0).toFloat(),
+                            normH = md.optDouble("normH", 0.0).toFloat()
+                        )
+                    )
+                }
+            }
+
+            val sketchfabModels = mutableListOf<BoardSketchfabModel>()
+            val skArr = o.optJSONArray("sketchfabModels") ?: JSONArray()
+            for (j in 0 until skArr.length()) {
+                val sk = skArr.getJSONObject(j)
+                sketchfabModels.add(
+                    BoardSketchfabModel(
+                        id = sk.getLong("id"),
+                        uid = sk.optString("uid", ""),
+                        name = sk.optString("name", "3D Model"),
+                        thumbnailUrl = sk.optString("thumbnailUrl", ""),
+                        position = Offset(sk.optDouble("x", 160.0).toFloat(), sk.optDouble("y", 100.0).toFloat()),
+                        widthDp = sk.optDouble("widthDp", 360.0).toFloat(),
+                        heightDp = sk.optDouble("heightDp", 250.0).toFloat(),
+                        isLocked = sk.optBoolean("isLocked", false)
+                    )
+                )
+            }
+
+            val bgPath = o.optString("bgBitmapPath", "")
+            val bgBmp = if (bgPath.isNotBlank() && File(bgPath).exists()) {
+                runCatching { BitmapFactory.decodeFile(bgPath) }.getOrNull()
+            } else null
+
+            val images = mutableListOf<BoardImageItem>()
+            val imArr = o.optJSONArray("images") ?: JSONArray()
+            for (j in 0 until imArr.length()) {
+                val io = imArr.getJSONObject(j)
+                val path = io.optString("path", "")
+                if (path.isNotBlank() && File(path).exists()) {
+                    val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+                    if (bmp != null) {
+                        images.add(
+                            BoardImageItem(
+                                id = io.getLong("id"),
+                                bitmap = bmp,
+                                position = Offset(io.optDouble("x", 120.0).toFloat(), io.optDouble("y", 100.0).toFloat()),
+                                sizeDp = io.optDouble("sizeDp", 240.0).toFloat(),
+                                isLocked = io.optBoolean("isLocked", false)
+                            )
+                        )
+                    }
+                }
+            }
+
             result.add(
                 BoardPage(
                     id = id,
                     title = title,
                     background = bg,
                     customBackgroundColor = if (o.has("customBgColor")) o.getInt("customBgColor") else null,
+                    backgroundBitmap = bgBmp,
                     strokes = strokes,
                     textItems = textItems,
-                    models3D = models3D
+                    models3D = models3D,
+                    sketchfabModels = sketchfabModels,
+                    images = images,
+                    mediaItems = mediaItems
                 )
             )
         }

@@ -32,7 +32,7 @@ data class AgentMessage(
 )
 
 interface AgentActions {
-    fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color? = null)
+    fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color? = null, fontStyleName: String = "sans")
     fun drawStroke(stroke: BoardStroke)
     fun editTextItem(id: Long, newText: String): Boolean
     fun changePenColor(color: Color)
@@ -46,7 +46,12 @@ interface AgentActions {
     fun createPage(title: String): Int
     fun switchPage(pageNumber1Based: Int): Boolean
     fun renamePage(title: String)
+    fun listPagesJson(): String = "[]"
     fun deleteCurrentPage(): Boolean
+    fun deletePageNumber(pageNumber1Based: Int? = null): Boolean = deleteCurrentPage()
+    fun searchScienceImages(query: String, subject: String? = null): String = "[]"
+    fun insertScienceImage(query: String, x: Float = 660f, y: Float = 110f, sizeDp: Float = 380f): String? = null
+    fun insertBlueprintImage(name: String, x: Float = 640f, y: Float = 110f, sizeDp: Float = 360f, showLabels: Boolean = true): String? = null
     fun clearCurrentPage()
     fun insert3DModel(kind: Model3DKind)
     fun insertSketchfabModel(uid: String, title: String, embedUrl: String)

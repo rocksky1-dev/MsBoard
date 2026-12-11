@@ -1,0 +1,6216 @@
+[
+  {
+    "id": "naruto",
+    "name": "Naruto Uzumaki 3D",
+    "cat": "anime",
+    "aliases": [
+      "naruto",
+      "uzumaki",
+      "naruto uzumaki",
+      "hokage"
+    ],
+    "file": "naruto.webp"
+  },
+  {
+    "id": "lion",
+    "name": "Lion 3D",
+    "cat": "animals",
+    "aliases": [
+      "lion",
+      "sher",
+      "king of jungle",
+      "asiatic lion"
+    ],
+    "file": "lion.webp"
+  },
+  {
+    "id": "taj_mahal",
+    "name": "Taj Mahal",
+    "cat": "landmarks",
+    "aliases": [
+      "taj mahal",
+      "agra",
+      "monument"
+    ],
+    "file": "taj_mahal.webp"
+  },
+  {
+    "id": "tiger",
+    "name": "Bengal Tiger 3D",
+    "cat": "animals",
+    "aliases": [
+      "tiger",
+      "bengal tiger",
+      "baagh"
+    ],
+    "file": "tiger.webp"
+  },
+  {
+    "id": "elephant",
+    "name": "African Elephant 3D",
+    "cat": "animals",
+    "aliases": [
+      "elephant",
+      "haathi",
+      "tusker"
+    ],
+    "file": "elephant.webp"
+  },
+  {
+    "id": "giraffe",
+    "name": "Giraffe 3D",
+    "cat": "animals",
+    "aliases": [
+      "giraffe",
+      "tall animal"
+    ],
+    "file": "giraffe.webp"
+  },
+  {
+    "id": "panda",
+    "name": "Giant Panda 3D",
+    "cat": "animals",
+    "aliases": [
+      "panda",
+      "giant panda",
+      "bamboo bear"
+    ],
+    "file": "panda.webp"
+  },
+  {
+    "id": "eagle",
+    "name": "Bald Eagle 3D",
+    "cat": "animals",
+    "aliases": [
+      "eagle",
+      "hawk",
+      "falcon",
+      "baaz"
+    ],
+    "file": "eagle.webp"
+  },
+  {
+    "id": "peacock",
+    "name": "Peacock 3D",
+    "cat": "animals",
+    "aliases": [
+      "peacock",
+      "mor",
+      "national bird"
+    ],
+    "file": "peacock.webp"
+  },
+  {
+    "id": "dolphin",
+    "name": "Dolphin 3D",
+    "cat": "animals",
+    "aliases": [
+      "dolphin",
+      "marine mammal"
+    ],
+    "file": "dolphin.webp"
+  },
+  {
+    "id": "butterfly",
+    "name": "Monarch Butterfly 3D",
+    "cat": "animals",
+    "aliases": [
+      "butterfly",
+      "titli"
+    ],
+    "file": "butterfly.webp"
+  },
+  {
+    "id": "clownfish",
+    "name": "Goldfish",
+    "cat": "marine",
+    "aliases": [
+      "fish",
+      "clownfish",
+      "goldfish",
+      "machli"
+    ],
+    "file": "clownfish.webp"
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "cat": "fruits",
+    "aliases": [
+      "apple",
+      "seb",
+      "red apple",
+      "fruit"
+    ],
+    "file": "apple.webp"
+  },
+  {
+    "id": "mango",
+    "name": "Mango",
+    "cat": "fruits",
+    "aliases": [
+      "mango",
+      "aam",
+      "fruit"
+    ],
+    "file": "mango.webp"
+  },
+  {
+    "id": "banana",
+    "name": "Banana",
+    "cat": "fruits",
+    "aliases": [
+      "banana",
+      "kela",
+      "bananas",
+      "fruit"
+    ],
+    "file": "banana.webp"
+  },
+  {
+    "id": "strawberry",
+    "name": "Strawberry",
+    "cat": "fruits",
+    "aliases": [
+      "strawberry",
+      "berry",
+      "fruit"
+    ],
+    "file": "strawberry.webp"
+  },
+  {
+    "id": "sunflower",
+    "name": "Sunflower",
+    "cat": "plants",
+    "aliases": [
+      "sunflower",
+      "surajmukhi",
+      "flower"
+    ],
+    "file": "sunflower.webp"
+  },
+  {
+    "id": "rose",
+    "name": "Rose",
+    "cat": "plants",
+    "aliases": [
+      "rose",
+      "gulab",
+      "flower"
+    ],
+    "file": "rose.webp"
+  },
+  {
+    "id": "oak_tree",
+    "name": "Oak Tree",
+    "cat": "plants",
+    "aliases": [
+      "tree",
+      "oak tree",
+      "ped",
+      "plant"
+    ],
+    "file": "oak_tree.webp"
+  },
+  {
+    "id": "sun",
+    "name": "Sun",
+    "cat": "nature",
+    "aliases": [
+      "sun",
+      "suraj",
+      "solar"
+    ],
+    "file": "sun.webp"
+  },
+  {
+    "id": "rain_cloud",
+    "name": "Rain Cloud",
+    "cat": "nature",
+    "aliases": [
+      "cloud",
+      "rain cloud",
+      "badal",
+      "rain"
+    ],
+    "file": "rain_cloud.webp"
+  },
+  {
+    "id": "car",
+    "name": "Car",
+    "cat": "vehicles",
+    "aliases": [
+      "car",
+      "sports car",
+      "vehicle",
+      "gadi"
+    ],
+    "file": "car.webp"
+  },
+  {
+    "id": "school_bus",
+    "name": "School Bus",
+    "cat": "vehicles",
+    "aliases": [
+      "bus",
+      "school bus",
+      "vehicle"
+    ],
+    "file": "school_bus.webp"
+  },
+  {
+    "id": "rocket",
+    "name": "Rocket",
+    "cat": "space",
+    "aliases": [
+      "rocket",
+      "spacecraft",
+      "spaceship"
+    ],
+    "file": "rocket.webp"
+  },
+  {
+    "id": "airplane",
+    "name": "Airplane",
+    "cat": "vehicles",
+    "aliases": [
+      "airplane",
+      "aeroplane",
+      "plane",
+      "jet"
+    ],
+    "file": "airplane.webp"
+  },
+  {
+    "id": "train",
+    "name": "Train",
+    "cat": "vehicles",
+    "aliases": [
+      "train",
+      "locomotive",
+      "rail"
+    ],
+    "file": "train.webp"
+  },
+  {
+    "id": "sailboat",
+    "name": "Sailboat",
+    "cat": "vehicles",
+    "aliases": [
+      "boat",
+      "sailboat",
+      "ship"
+    ],
+    "file": "sailboat.webp"
+  },
+  {
+    "id": "saturn",
+    "name": "Saturn",
+    "cat": "space",
+    "aliases": [
+      "saturn",
+      "planet",
+      "shani"
+    ],
+    "file": "saturn.webp"
+  },
+  {
+    "id": "earth",
+    "name": "Earth",
+    "cat": "space",
+    "aliases": [
+      "earth",
+      "globe",
+      "planet",
+      "world"
+    ],
+    "file": "earth.webp"
+  },
+  {
+    "id": "moon",
+    "name": "Moon",
+    "cat": "space",
+    "aliases": [
+      "moon",
+      "chand",
+      "crescent"
+    ],
+    "file": "moon.webp"
+  },
+  {
+    "id": "eiffel_tower",
+    "name": "Eiffel Tower",
+    "cat": "landmarks",
+    "aliases": [
+      "eiffel tower",
+      "paris"
+    ],
+    "file": "eiffel_tower.webp"
+  },
+  {
+    "id": "pyramid",
+    "name": "Pyramid",
+    "cat": "landmarks",
+    "aliases": [
+      "pyramid",
+      "egypt",
+      "giza"
+    ],
+    "file": "pyramid.webp"
+  },
+  {
+    "id": "india_gate",
+    "name": "India Gate",
+    "cat": "landmarks",
+    "aliases": [
+      "india gate",
+      "delhi"
+    ],
+    "file": "india_gate.webp"
+  },
+  {
+    "id": "statue_of_liberty",
+    "name": "Statue of Liberty",
+    "cat": "landmarks",
+    "aliases": [
+      "statue of liberty",
+      "new york"
+    ],
+    "file": "statue_of_liberty.webp"
+  },
+  {
+    "id": "house",
+    "name": "House",
+    "cat": "buildings",
+    "aliases": [
+      "house",
+      "home",
+      "ghar",
+      "building"
+    ],
+    "file": "house.webp"
+  },
+  {
+    "id": "colosseum",
+    "name": "Colosseum",
+    "cat": "landmarks",
+    "aliases": [
+      "colosseum",
+      "rome"
+    ],
+    "file": "colosseum.webp"
+  },
+  {
+    "id": "mount_fuji",
+    "name": "Mount Fuji",
+    "cat": "nature",
+    "aliases": [
+      "mountain",
+      "mount fuji",
+      "volcano"
+    ],
+    "file": "mount_fuji.webp"
+  },
+  {
+    "id": "golden_gate",
+    "name": "Bridge",
+    "cat": "landmarks",
+    "aliases": [
+      "bridge",
+      "golden gate bridge"
+    ],
+    "file": "golden_gate.webp"
+  },
+  {
+    "id": "castle",
+    "name": "Castle",
+    "cat": "buildings",
+    "aliases": [
+      "castle",
+      "fort",
+      "qila"
+    ],
+    "file": "castle.webp"
+  },
+  {
+    "id": "laptop",
+    "name": "Laptop",
+    "cat": "electronics",
+    "aliases": [
+      "laptop",
+      "computer",
+      "pc"
+    ],
+    "file": "laptop.webp"
+  },
+  {
+    "id": "smartphone",
+    "name": "Smartphone",
+    "cat": "electronics",
+    "aliases": [
+      "smartphone",
+      "phone",
+      "mobile"
+    ],
+    "file": "smartphone.webp"
+  },
+  {
+    "id": "open_book",
+    "name": "Open Book",
+    "cat": "school",
+    "aliases": [
+      "book",
+      "open book",
+      "kitab",
+      "notebook"
+    ],
+    "file": "open_book.webp"
+  },
+  {
+    "id": "wall_clock",
+    "name": "Wall Clock",
+    "cat": "objects",
+    "aliases": [
+      "clock",
+      "wall clock",
+      "watch",
+      "ghadi"
+    ],
+    "file": "wall_clock.webp"
+  },
+  {
+    "id": "acoustic_guitar",
+    "name": "Acoustic Guitar",
+    "cat": "music",
+    "aliases": [
+      "guitar",
+      "acoustic guitar",
+      "music"
+    ],
+    "file": "acoustic_guitar.webp"
+  },
+  {
+    "id": "trophy",
+    "name": "Trophy",
+    "cat": "sports",
+    "aliases": [
+      "trophy",
+      "cup",
+      "winner",
+      "award"
+    ],
+    "file": "trophy.webp"
+  },
+  {
+    "id": "football",
+    "name": "Football",
+    "cat": "sports",
+    "aliases": [
+      "football",
+      "soccer",
+      "ball"
+    ],
+    "file": "football.webp"
+  },
+  {
+    "id": "cricket_bat",
+    "name": "Cricket Bat",
+    "cat": "sports",
+    "aliases": [
+      "cricket",
+      "cricket bat",
+      "bat"
+    ],
+    "file": "cricket_bat.webp"
+  },
+  {
+    "id": "microscope",
+    "name": "Microscope",
+    "cat": "science",
+    "aliases": [
+      "microscope",
+      "lab"
+    ],
+    "file": "microscope.webp"
+  },
+  {
+    "id": "sci3d_human_heart",
+    "name": "Human Heart 3D",
+    "cat": "biology",
+    "aliases": [
+      "human heart",
+      "heart",
+      "dil",
+      "aorta",
+      "ventricle",
+      "atrium"
+    ],
+    "file": "sci3d_human_heart.webp"
+  },
+  {
+    "id": "sci3d_plant_cell",
+    "name": "Plant Cell 3D",
+    "cat": "biology",
+    "aliases": [
+      "plant cell",
+      "cell wall",
+      "chloroplast",
+      "vacuole"
+    ],
+    "file": "sci3d_plant_cell.webp"
+  },
+  {
+    "id": "sci3d_animal_cell",
+    "name": "Animal Cell 3D",
+    "cat": "biology",
+    "aliases": [
+      "animal cell",
+      "nucleus",
+      "organelles",
+      "cytoplasm"
+    ],
+    "file": "sci3d_animal_cell.webp"
+  },
+  {
+    "id": "sci3d_human_brain",
+    "name": "Human Brain 3D",
+    "cat": "biology",
+    "aliases": [
+      "human brain",
+      "brain",
+      "cerebrum",
+      "cerebellum",
+      "dimag"
+    ],
+    "file": "sci3d_human_brain.webp"
+  },
+  {
+    "id": "sci3d_nephron",
+    "name": "Nephron 3D",
+    "cat": "biology",
+    "aliases": [
+      "nephron",
+      "kidney",
+      "glomerulus",
+      "bowman"
+    ],
+    "file": "sci3d_nephron.webp"
+  },
+  {
+    "id": "sci3d_dna_helix",
+    "name": "DNA Double Helix 3D",
+    "cat": "biology",
+    "aliases": [
+      "dna",
+      "dna helix",
+      "double helix",
+      "gene"
+    ],
+    "file": "sci3d_dna_helix.webp"
+  },
+  {
+    "id": "sci3d_neuron",
+    "name": "Neuron 3D",
+    "cat": "biology",
+    "aliases": [
+      "neuron",
+      "nerve cell",
+      "axon",
+      "dendrite"
+    ],
+    "file": "sci3d_neuron.webp"
+  },
+  {
+    "id": "sci3d_mitochondria",
+    "name": "Mitochondria 3D",
+    "cat": "biology",
+    "aliases": [
+      "mitochondria",
+      "mitochondrion",
+      "cristae",
+      "powerhouse"
+    ],
+    "file": "sci3d_mitochondria.webp"
+  },
+  {
+    "id": "sci3d_human_lungs",
+    "name": "Human Lungs 3D",
+    "cat": "biology",
+    "aliases": [
+      "lungs",
+      "human lungs",
+      "trachea",
+      "bronchi",
+      "alveoli"
+    ],
+    "file": "sci3d_human_lungs.webp"
+  },
+  {
+    "id": "sci3d_bohr_atom",
+    "name": "Bohr Atomic Model 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "bohr",
+      "atom",
+      "bohr atom",
+      "bohr atomic model",
+      "electron shell"
+    ],
+    "file": "sci3d_bohr_atom.webp"
+  },
+  {
+    "id": "sci3d_rutherford",
+    "name": "Rutherford Gold Foil 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "rutherford",
+      "gold foil",
+      "alpha scattering"
+    ],
+    "file": "sci3d_rutherford.webp"
+  },
+  {
+    "id": "sci3d_daniell_cell",
+    "name": "Daniell Electrochemical Cell 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "daniell cell",
+      "electrochemical cell",
+      "galvanic cell",
+      "salt bridge"
+    ],
+    "file": "sci3d_daniell_cell.webp"
+  },
+  {
+    "id": "sci3d_distillation",
+    "name": "Fractional Distillation 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "fractional distillation",
+      "distillation",
+      "condenser"
+    ],
+    "file": "sci3d_distillation.webp"
+  },
+  {
+    "id": "sci3d_methane",
+    "name": "Methane CH4 Molecule 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "methane",
+      "ch4",
+      "tetrahedral molecule"
+    ],
+    "file": "sci3d_methane.webp"
+  },
+  {
+    "id": "sci3d_water_molecule",
+    "name": "Water H2O Molecule 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "water molecule",
+      "h2o",
+      "polar molecule"
+    ],
+    "file": "sci3d_water_molecule.webp"
+  },
+  {
+    "id": "sci3d_ph_scale",
+    "name": "pH Scale 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ph scale",
+      "acid base",
+      "alkaline"
+    ],
+    "file": "sci3d_ph_scale.webp"
+  },
+  {
+    "id": "sci3d_electrolysis",
+    "name": "Electrolysis of Water 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "electrolysis",
+      "electrolysis of water",
+      "cathode anode"
+    ],
+    "file": "sci3d_electrolysis.webp"
+  },
+  {
+    "id": "sci3d_nacl_lattice",
+    "name": "NaCl Crystal Lattice 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "crystal lattice",
+      "nacl",
+      "ionic crystal"
+    ],
+    "file": "sci3d_nacl_lattice.webp"
+  },
+  {
+    "id": "sci3d_prism_refraction",
+    "name": "Prism Dispersion 3D",
+    "cat": "physics",
+    "aliases": [
+      "prism",
+      "dispersion",
+      "refraction",
+      "spectrum",
+      "rainbow prism"
+    ],
+    "file": "sci3d_prism_refraction.webp"
+  },
+  {
+    "id": "sci3d_convex_lens",
+    "name": "Convex Lens Ray Diagram 3D",
+    "cat": "physics",
+    "aliases": [
+      "convex lens",
+      "lens",
+      "focal point",
+      "converging lens"
+    ],
+    "file": "sci3d_convex_lens.webp"
+  },
+  {
+    "id": "sci3d_human_eye",
+    "name": "Human Eye 3D",
+    "cat": "physics",
+    "aliases": [
+      "human eye",
+      "eye",
+      "cornea",
+      "retina",
+      "optic nerve"
+    ],
+    "file": "sci3d_human_eye.webp"
+  },
+  {
+    "id": "sci3d_dc_motor",
+    "name": "DC Electric Motor 3D",
+    "cat": "physics",
+    "aliases": [
+      "dc motor",
+      "electric motor",
+      "commutator"
+    ],
+    "file": "sci3d_dc_motor.webp"
+  },
+  {
+    "id": "sci3d_ohms_law",
+    "name": "Ohm's Law Circuit 3D",
+    "cat": "physics",
+    "aliases": [
+      "ohm",
+      "ohms law",
+      "ohm's law",
+      "circuit",
+      "resistor",
+      "ammeter",
+      "voltmeter"
+    ],
+    "file": "sci3d_ohms_law.webp"
+  },
+  {
+    "id": "sci3d_bar_magnet",
+    "name": "Bar Magnet Field Lines 3D",
+    "cat": "physics",
+    "aliases": [
+      "bar magnet",
+      "magnet",
+      "magnetic field"
+    ],
+    "file": "sci3d_bar_magnet.webp"
+  },
+  {
+    "id": "sci3d_solenoid",
+    "name": "Solenoid Electromagnet 3D",
+    "cat": "physics",
+    "aliases": [
+      "solenoid",
+      "electromagnet",
+      "copper coil"
+    ],
+    "file": "sci3d_solenoid.webp"
+  },
+  {
+    "id": "sci3d_transformer",
+    "name": "Transformer 3D",
+    "cat": "physics",
+    "aliases": [
+      "transformer",
+      "primary coil",
+      "secondary coil"
+    ],
+    "file": "sci3d_transformer.webp"
+  },
+  {
+    "id": "sci3d_vernier_caliper",
+    "name": "Vernier Caliper 3D",
+    "cat": "physics",
+    "aliases": [
+      "vernier caliper",
+      "caliper",
+      "vernier"
+    ],
+    "file": "sci3d_vernier_caliper.webp"
+  },
+  {
+    "id": "sci3d_chloroplast",
+    "name": "Chloroplast 3D",
+    "cat": "biology",
+    "aliases": [
+      "chloroplast",
+      "thylakoid",
+      "granum",
+      "stroma"
+    ],
+    "file": "sci3d_chloroplast.webp"
+  },
+  {
+    "id": "sci3d_golgi_apparatus",
+    "name": "Golgi Apparatus 3D",
+    "cat": "biology",
+    "aliases": [
+      "golgi",
+      "golgi apparatus",
+      "golgi body",
+      "cisternae"
+    ],
+    "file": "sci3d_golgi_apparatus.webp"
+  },
+  {
+    "id": "sci3d_endoplasmic_reticulum",
+    "name": "Endoplasmic Reticulum 3D",
+    "cat": "biology",
+    "aliases": [
+      "endoplasmic reticulum",
+      "rough er",
+      "smooth er",
+      "er"
+    ],
+    "file": "sci3d_endoplasmic_reticulum.webp"
+  },
+  {
+    "id": "sci3d_ribosome",
+    "name": "Ribosome 3D",
+    "cat": "biology",
+    "aliases": [
+      "ribosome",
+      "mrna",
+      "trna",
+      "translation"
+    ],
+    "file": "sci3d_ribosome.webp"
+  },
+  {
+    "id": "sci3d_lysosome",
+    "name": "Lysosome 3D",
+    "cat": "biology",
+    "aliases": [
+      "lysosome",
+      "hydrolytic enzymes",
+      "suicide bag"
+    ],
+    "file": "sci3d_lysosome.webp"
+  },
+  {
+    "id": "sci3d_prokaryotic_cell",
+    "name": "Prokaryotic Bacterial Cell 3D",
+    "cat": "biology",
+    "aliases": [
+      "prokaryotic cell",
+      "bacteria",
+      "bacterial cell",
+      "nucleoid"
+    ],
+    "file": "sci3d_prokaryotic_cell.webp"
+  },
+  {
+    "id": "sci3d_mitosis_stages",
+    "name": "Mitosis Stages 3D",
+    "cat": "biology",
+    "aliases": [
+      "mitosis",
+      "prophase",
+      "metaphase",
+      "anaphase",
+      "telophase",
+      "cell division"
+    ],
+    "file": "sci3d_mitosis_stages.webp"
+  },
+  {
+    "id": "sci3d_meiosis_division",
+    "name": "Meiosis Division 3D",
+    "cat": "biology",
+    "aliases": [
+      "meiosis",
+      "crossing over",
+      "haploid",
+      "gamete division"
+    ],
+    "file": "sci3d_meiosis_division.webp"
+  },
+  {
+    "id": "sci3d_fluid_mosaic_membrane",
+    "name": "Fluid Mosaic Cell Membrane 3D",
+    "cat": "biology",
+    "aliases": [
+      "cell membrane",
+      "plasma membrane",
+      "fluid mosaic",
+      "phospholipid bilayer"
+    ],
+    "file": "sci3d_fluid_mosaic_membrane.webp"
+  },
+  {
+    "id": "sci3d_digestive_system",
+    "name": "Human Digestive System 3D",
+    "cat": "biology",
+    "aliases": [
+      "digestive system",
+      "digestion",
+      "human digestive",
+      "alimentary canal"
+    ],
+    "file": "sci3d_digestive_system.webp"
+  },
+  {
+    "id": "sci3d_respiratory_system",
+    "name": "Human Respiratory System 3D",
+    "cat": "biology",
+    "aliases": [
+      "respiratory system",
+      "breathing",
+      "trachea",
+      "bronchi"
+    ],
+    "file": "sci3d_respiratory_system.webp"
+  },
+  {
+    "id": "sci3d_excretory_system",
+    "name": "Human Excretory System 3D",
+    "cat": "biology",
+    "aliases": [
+      "excretory system",
+      "kidney",
+      "kidneys",
+      "urinary system",
+      "ureter"
+    ],
+    "file": "sci3d_excretory_system.webp"
+  },
+  {
+    "id": "sci3d_skeletal_system",
+    "name": "Human Skeletal System 3D",
+    "cat": "biology",
+    "aliases": [
+      "skeletal system",
+      "skeleton",
+      "human bones",
+      "skull",
+      "femur"
+    ],
+    "file": "sci3d_skeletal_system.webp"
+  },
+  {
+    "id": "sci3d_muscular_system",
+    "name": "Human Muscular System 3D",
+    "cat": "biology",
+    "aliases": [
+      "muscular system",
+      "muscles",
+      "human muscles",
+      "biceps",
+      "deltoid"
+    ],
+    "file": "sci3d_muscular_system.webp"
+  },
+  {
+    "id": "sci3d_endocrine_system",
+    "name": "Human Endocrine System 3D",
+    "cat": "biology",
+    "aliases": [
+      "endocrine system",
+      "hormones",
+      "pituitary",
+      "thyroid",
+      "adrenal"
+    ],
+    "file": "sci3d_endocrine_system.webp"
+  },
+  {
+    "id": "sci3d_lymphatic_system",
+    "name": "Lymphatic System 3D",
+    "cat": "biology",
+    "aliases": [
+      "lymphatic system",
+      "lymph nodes",
+      "spleen",
+      "thymus"
+    ],
+    "file": "sci3d_lymphatic_system.webp"
+  },
+  {
+    "id": "sci3d_human_ear",
+    "name": "Human Ear Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "human ear",
+      "ear",
+      "cochlea",
+      "eardrum",
+      "tympanic membrane"
+    ],
+    "file": "sci3d_human_ear.webp"
+  },
+  {
+    "id": "sci3d_human_skin",
+    "name": "Human Skin Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "human skin",
+      "skin",
+      "epidermis",
+      "dermis",
+      "sweat gland"
+    ],
+    "file": "sci3d_human_skin.webp"
+  },
+  {
+    "id": "sci3d_liver_gallbladder",
+    "name": "Human Liver & Gallbladder 3D",
+    "cat": "biology",
+    "aliases": [
+      "liver",
+      "gallbladder",
+      "hepatic",
+      "bile duct"
+    ],
+    "file": "sci3d_liver_gallbladder.webp"
+  },
+  {
+    "id": "sci3d_stomach",
+    "name": "Stomach Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "stomach",
+      "gastric",
+      "rugae",
+      "pyloric sphincter"
+    ],
+    "file": "sci3d_stomach.webp"
+  },
+  {
+    "id": "sci3d_intestinal_villus",
+    "name": "Intestinal Villus 3D",
+    "cat": "biology",
+    "aliases": [
+      "villus",
+      "villi",
+      "small intestine",
+      "microvilli",
+      "lacteal"
+    ],
+    "file": "sci3d_intestinal_villus.webp"
+  },
+  {
+    "id": "sci3d_alveoli",
+    "name": "Alveoli Gas Exchange 3D",
+    "cat": "biology",
+    "aliases": [
+      "alveoli",
+      "alveolus",
+      "gas exchange",
+      "bronchiole"
+    ],
+    "file": "sci3d_alveoli.webp"
+  },
+  {
+    "id": "sci3d_reflex_arc",
+    "name": "Reflex Arc & Spinal Cord 3D",
+    "cat": "biology",
+    "aliases": [
+      "reflex arc",
+      "spinal cord",
+      "reflex action",
+      "motor neuron"
+    ],
+    "file": "sci3d_reflex_arc.webp"
+  },
+  {
+    "id": "sci3d_synapse",
+    "name": "Synapse Transmission 3D",
+    "cat": "biology",
+    "aliases": [
+      "synapse",
+      "neurotransmitter",
+      "synaptic cleft",
+      "axon terminal"
+    ],
+    "file": "sci3d_synapse.webp"
+  },
+  {
+    "id": "sci3d_human_tooth",
+    "name": "Human Tooth Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "tooth",
+      "teeth",
+      "enamel",
+      "dentin",
+      "pulp cavity"
+    ],
+    "file": "sci3d_human_tooth.webp"
+  },
+  {
+    "id": "sci3d_blood_cells",
+    "name": "Blood Cells (RBC, WBC, Platelets) 3D",
+    "cat": "biology",
+    "aliases": [
+      "blood cells",
+      "rbc",
+      "wbc",
+      "platelets",
+      "red blood cell"
+    ],
+    "file": "sci3d_blood_cells.webp"
+  },
+  {
+    "id": "sci3d_human_tongue",
+    "name": "Human Tongue Taste Regions 3D",
+    "cat": "biology",
+    "aliases": [
+      "tongue",
+      "taste buds",
+      "papillae",
+      "umami"
+    ],
+    "file": "sci3d_human_tongue.webp"
+  },
+  {
+    "id": "sci3d_flower_ls",
+    "name": "Flower Longitudinal Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "flower",
+      "flower ls",
+      "stamen",
+      "pistil",
+      "ovary",
+      "petal"
+    ],
+    "file": "sci3d_flower_ls.webp"
+  },
+  {
+    "id": "sci3d_stomata",
+    "name": "Stomata Open & Closed 3D",
+    "cat": "biology",
+    "aliases": [
+      "stomata",
+      "stoma",
+      "guard cells",
+      "transpiration"
+    ],
+    "file": "sci3d_stomata.webp"
+  },
+  {
+    "id": "sci3d_photosynthesis_leaf",
+    "name": "Photosynthesis in Leaf 3D",
+    "cat": "biology",
+    "aliases": [
+      "photosynthesis",
+      "leaf cross section",
+      "palisade mesophyll"
+    ],
+    "file": "sci3d_photosynthesis_leaf.webp"
+  },
+  {
+    "id": "sci3d_dicot_stem",
+    "name": "Dicot Stem Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "dicot stem",
+      "stem cross section",
+      "vascular bundle",
+      "cambium"
+    ],
+    "file": "sci3d_dicot_stem.webp"
+  },
+  {
+    "id": "sci3d_dicot_root",
+    "name": "Dicot Root Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "dicot root",
+      "root cross section",
+      "endodermis",
+      "root hair"
+    ],
+    "file": "sci3d_dicot_root.webp"
+  },
+  {
+    "id": "sci3d_xylem_phloem",
+    "name": "Xylem & Phloem Vessels 3D",
+    "cat": "biology",
+    "aliases": [
+      "xylem",
+      "phloem",
+      "sieve plate",
+      "companion cell"
+    ],
+    "file": "sci3d_xylem_phloem.webp"
+  },
+  {
+    "id": "sci3d_seed_germination",
+    "name": "Bean Seed Germination 3D",
+    "cat": "biology",
+    "aliases": [
+      "seed germination",
+      "germination",
+      "radicle",
+      "cotyledon",
+      "hypocotyl"
+    ],
+    "file": "sci3d_seed_germination.webp"
+  },
+  {
+    "id": "sci3d_pollination",
+    "name": "Pollination & Fertilization 3D",
+    "cat": "biology",
+    "aliases": [
+      "pollination",
+      "fertilization",
+      "pollen tube",
+      "ovule"
+    ],
+    "file": "sci3d_pollination.webp"
+  },
+  {
+    "id": "sci3d_phototropism",
+    "name": "Phototropism in Plant 3D",
+    "cat": "biology",
+    "aliases": [
+      "phototropism",
+      "tropism",
+      "auxin",
+      "plant growth"
+    ],
+    "file": "sci3d_phototropism.webp"
+  },
+  {
+    "id": "sci3d_rna_vs_dna",
+    "name": "RNA vs DNA Structure 3D",
+    "cat": "biology",
+    "aliases": [
+      "rna",
+      "rna vs dna",
+      "uracil",
+      "single strand"
+    ],
+    "file": "sci3d_rna_vs_dna.webp"
+  },
+  {
+    "id": "sci3d_dna_replication",
+    "name": "DNA Replication Fork 3D",
+    "cat": "biology",
+    "aliases": [
+      "dna replication",
+      "replication fork",
+      "helicase",
+      "okazaki"
+    ],
+    "file": "sci3d_dna_replication.webp"
+  },
+  {
+    "id": "sci3d_transcription_translation",
+    "name": "Transcription & Translation 3D",
+    "cat": "biology",
+    "aliases": [
+      "transcription",
+      "protein synthesis",
+      "central dogma"
+    ],
+    "file": "sci3d_transcription_translation.webp"
+  },
+  {
+    "id": "sci3d_punnett_square",
+    "name": "Punnett Square Cross 3D",
+    "cat": "biology",
+    "aliases": [
+      "punnett square",
+      "monohybrid cross",
+      "mendel",
+      "genetics"
+    ],
+    "file": "sci3d_punnett_square.webp"
+  },
+  {
+    "id": "sci3d_bacteriophage",
+    "name": "Bacteriophage Virus 3D",
+    "cat": "biology",
+    "aliases": [
+      "bacteriophage",
+      "phage",
+      "virus",
+      "capsid"
+    ],
+    "file": "sci3d_bacteriophage.webp"
+  },
+  {
+    "id": "sci3d_amoeba_fission",
+    "name": "Amoeba Binary Fission 3D",
+    "cat": "biology",
+    "aliases": [
+      "amoeba",
+      "binary fission",
+      "pseudopodia"
+    ],
+    "file": "sci3d_amoeba_fission.webp"
+  },
+  {
+    "id": "sci3d_hydra_budding",
+    "name": "Hydra Budding 3D",
+    "cat": "biology",
+    "aliases": [
+      "hydra",
+      "budding",
+      "tentacles"
+    ],
+    "file": "sci3d_hydra_budding.webp"
+  },
+  {
+    "id": "sci3d_paramecium",
+    "name": "Paramecium Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "paramecium",
+      "cilia",
+      "macronucleus",
+      "contractile vacuole"
+    ],
+    "file": "sci3d_paramecium.webp"
+  },
+  {
+    "id": "sci3d_pcr_steps",
+    "name": "PCR Polymerase Chain Reaction 3D",
+    "cat": "biology",
+    "aliases": [
+      "pcr",
+      "polymerase chain reaction",
+      "denaturation",
+      "taq polymerase"
+    ],
+    "file": "sci3d_pcr_steps.webp"
+  },
+  {
+    "id": "sci3d_nitrogen_cycle",
+    "name": "Nitrogen Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "nitrogen cycle",
+      "nitrification",
+      "nitrogen fixation",
+      "denitrification"
+    ],
+    "file": "sci3d_nitrogen_cycle.webp"
+  },
+  {
+    "id": "sci3d_carbon_cycle",
+    "name": "Carbon Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "carbon cycle",
+      "co2 cycle",
+      "fossil fuels"
+    ],
+    "file": "sci3d_carbon_cycle.webp"
+  },
+  {
+    "id": "sci3d_water_cycle",
+    "name": "Water Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "water cycle",
+      "evaporation",
+      "condensation",
+      "precipitation"
+    ],
+    "file": "sci3d_water_cycle.webp"
+  },
+  {
+    "id": "sci3d_food_web",
+    "name": "Food Web & Food Chain 3D",
+    "cat": "biology",
+    "aliases": [
+      "food web",
+      "food chain",
+      "producers",
+      "decomposers"
+    ],
+    "file": "sci3d_food_web.webp"
+  },
+  {
+    "id": "sci3d_energy_pyramid",
+    "name": "Ecological Energy Pyramid 3D",
+    "cat": "biology",
+    "aliases": [
+      "energy pyramid",
+      "trophic levels",
+      "ecological pyramid"
+    ],
+    "file": "sci3d_energy_pyramid.webp"
+  },
+  {
+    "id": "sci3d_darwin_finches",
+    "name": "Darwin's Finches Evolution 3D",
+    "cat": "biology",
+    "aliases": [
+      "darwin finches",
+      "evolution",
+      "adaptive radiation",
+      "natural selection"
+    ],
+    "file": "sci3d_darwin_finches.webp"
+  },
+  {
+    "id": "sci3d_fossil_strata",
+    "name": "Fossil Strata Layers 3D",
+    "cat": "biology",
+    "aliases": [
+      "fossil",
+      "fossils",
+      "strata",
+      "superposition"
+    ],
+    "file": "sci3d_fossil_strata.webp"
+  },
+  {
+    "id": "sci3d_biogas_plant",
+    "name": "Biogas Plant Cutaway 3D",
+    "cat": "biology",
+    "aliases": [
+      "biogas plant",
+      "gobar gas",
+      "digester",
+      "methane plant"
+    ],
+    "file": "sci3d_biogas_plant.webp"
+  },
+  {
+    "id": "sci3d_sewage_treatment",
+    "name": "Sewage Treatment Plant 3D",
+    "cat": "biology",
+    "aliases": [
+      "sewage treatment",
+      "wastewater treatment",
+      "activated sludge"
+    ],
+    "file": "sci3d_sewage_treatment.webp"
+  },
+  {
+    "id": "sci3d_male_reproductive",
+    "name": "Human Male Reproductive System 3D",
+    "cat": "biology",
+    "aliases": [
+      "male reproductive system",
+      "testis",
+      "vas deferens",
+      "prostate"
+    ],
+    "file": "sci3d_male_reproductive.webp"
+  },
+  {
+    "id": "sci3d_female_reproductive",
+    "name": "Human Female Reproductive System 3D",
+    "cat": "biology",
+    "aliases": [
+      "female reproductive system",
+      "uterus",
+      "fallopian tube",
+      "ovary"
+    ],
+    "file": "sci3d_female_reproductive.webp"
+  },
+  {
+    "id": "sci3d_sperm_ovum",
+    "name": "Human Sperm & Ovum 3D",
+    "cat": "biology",
+    "aliases": [
+      "sperm",
+      "ovum",
+      "egg cell",
+      "acrosome"
+    ],
+    "file": "sci3d_sperm_ovum.webp"
+  },
+  {
+    "id": "sci3d_placenta_fetus",
+    "name": "Placenta & Fetus in Uterus 3D",
+    "cat": "biology",
+    "aliases": [
+      "placenta",
+      "fetus",
+      "umbilical cord",
+      "amniotic sac"
+    ],
+    "file": "sci3d_placenta_fetus.webp"
+  },
+  {
+    "id": "sci3d_antibody_antigen",
+    "name": "Antibody-Antigen Binding 3D",
+    "cat": "biology",
+    "aliases": [
+      "antibody",
+      "antigen",
+      "epitope",
+      "immune"
+    ],
+    "file": "sci3d_antibody_antigen.webp"
+  },
+  {
+    "id": "sci3d_vaccine_response",
+    "name": "Vaccine Immune Response 3D",
+    "cat": "biology",
+    "aliases": [
+      "vaccine",
+      "vaccination",
+      "immunity",
+      "memory cell",
+      "b cell"
+    ],
+    "file": "sci3d_vaccine_response.webp"
+  },
+  {
+    "id": "sci3d_hiv_virus",
+    "name": "HIV Virus Cutaway 3D",
+    "cat": "biology",
+    "aliases": [
+      "hiv",
+      "hiv virus",
+      "aids",
+      "retrovirus",
+      "reverse transcriptase"
+    ],
+    "file": "sci3d_hiv_virus.webp"
+  },
+  {
+    "id": "sci3d_rhizopus_mold",
+    "name": "Rhizopus Bread Mold 3D",
+    "cat": "biology",
+    "aliases": [
+      "rhizopus",
+      "bread mold",
+      "sporangium",
+      "fungi",
+      "hyphae"
+    ],
+    "file": "sci3d_rhizopus_mold.webp"
+  },
+  {
+    "id": "sci3d_earthworm",
+    "name": "Earthworm Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "earthworm",
+      "clitellum",
+      "gizzard",
+      "annelid"
+    ],
+    "file": "sci3d_earthworm.webp"
+  },
+  {
+    "id": "sci3d_thomson_model",
+    "name": "Thomson Plum Pudding Model 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "thomson model",
+      "plum pudding",
+      "jj thomson"
+    ],
+    "file": "sci3d_thomson_model.webp"
+  },
+  {
+    "id": "sci3d_atomic_orbitals",
+    "name": "s, p, d Atomic Orbitals 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "atomic orbitals",
+      "s orbital",
+      "p orbital",
+      "d orbital"
+    ],
+    "file": "sci3d_atomic_orbitals.webp"
+  },
+  {
+    "id": "sci3d_ionic_bond",
+    "name": "Ionic Bond NaCl Formation 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ionic bond",
+      "electrovalent bond",
+      "cation",
+      "anion"
+    ],
+    "file": "sci3d_ionic_bond.webp"
+  },
+  {
+    "id": "sci3d_covalent_bond",
+    "name": "Covalent Bond Cl2 & O2 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "covalent bond",
+      "single bond",
+      "double bond",
+      "shared electrons"
+    ],
+    "file": "sci3d_covalent_bond.webp"
+  },
+  {
+    "id": "sci3d_hydrogen_bonding",
+    "name": "Hydrogen Bonding in Water 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "hydrogen bond",
+      "hydrogen bonding",
+      "polar covalent"
+    ],
+    "file": "sci3d_hydrogen_bonding.webp"
+  },
+  {
+    "id": "sci3d_metallic_bonding",
+    "name": "Metallic Bonding Electron Sea 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "metallic bond",
+      "metallic bonding",
+      "electron sea"
+    ],
+    "file": "sci3d_metallic_bonding.webp"
+  },
+  {
+    "id": "sci3d_vsepr_geometries",
+    "name": "VSEPR Molecular Geometries 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "vsepr",
+      "molecular geometry",
+      "tetrahedral",
+      "octahedral",
+      "trigonal planar"
+    ],
+    "file": "sci3d_vsepr_geometries.webp"
+  },
+  {
+    "id": "sci3d_hybridization",
+    "name": "Carbon sp3, sp2, sp Hybridization 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "hybridization",
+      "sp3",
+      "sp2",
+      "sp hybridization"
+    ],
+    "file": "sci3d_hybridization.webp"
+  },
+  {
+    "id": "sci3d_periodic_table",
+    "name": "Periodic Table Blocks (s, p, d, f) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "periodic table",
+      "s block",
+      "p block",
+      "d block",
+      "f block"
+    ],
+    "file": "sci3d_periodic_table.webp"
+  },
+  {
+    "id": "sci3d_titration_setup",
+    "name": "Titration Setup 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "titration",
+      "burette",
+      "conical flask",
+      "analyte"
+    ],
+    "file": "sci3d_titration_setup.webp"
+  },
+  {
+    "id": "sci3d_simple_distillation",
+    "name": "Simple Distillation Apparatus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "simple distillation",
+      "distillation",
+      "distillation flask"
+    ],
+    "file": "sci3d_simple_distillation.webp"
+  },
+  {
+    "id": "sci3d_sublimation",
+    "name": "Sublimation of Ammonium Chloride 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "sublimation",
+      "ammonium chloride",
+      "inverted funnel"
+    ],
+    "file": "sci3d_sublimation.webp"
+  },
+  {
+    "id": "sci3d_separating_funnel",
+    "name": "Separating Funnel (Oil & Water) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "separating funnel",
+      "immiscible liquids",
+      "oil and water"
+    ],
+    "file": "sci3d_separating_funnel.webp"
+  },
+  {
+    "id": "sci3d_paper_chromatography",
+    "name": "Paper Chromatography 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "chromatography",
+      "paper chromatography",
+      "rf value"
+    ],
+    "file": "sci3d_paper_chromatography.webp"
+  },
+  {
+    "id": "sci3d_buchner_filtration",
+    "name": "Buchner Funnel Vacuum Filtration 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "filtration",
+      "buchner funnel",
+      "vacuum filtration",
+      "suction flask"
+    ],
+    "file": "sci3d_buchner_filtration.webp"
+  },
+  {
+    "id": "sci3d_centrifugation",
+    "name": "Centrifugation Tubes 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "centrifugation",
+      "centrifuge",
+      "supernatant",
+      "pellet"
+    ],
+    "file": "sci3d_centrifugation.webp"
+  },
+  {
+    "id": "sci3d_crystallization",
+    "name": "Copper Sulfate Crystallization 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "crystallization",
+      "copper sulfate",
+      "blue crystals"
+    ],
+    "file": "sci3d_crystallization.webp"
+  },
+  {
+    "id": "sci3d_liebig_reflux",
+    "name": "Liebig Condenser Reflux 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "liebig condenser",
+      "reflux",
+      "round bottom flask"
+    ],
+    "file": "sci3d_liebig_reflux.webp"
+  },
+  {
+    "id": "sci3d_blast_furnace",
+    "name": "Blast Furnace Iron Extraction 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "blast furnace",
+      "iron extraction",
+      "pig iron",
+      "slag"
+    ],
+    "file": "sci3d_blast_furnace.webp"
+  },
+  {
+    "id": "sci3d_hall_heroult",
+    "name": "Hall-Heroult Aluminum Electrolysis 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "hall heroult",
+      "aluminum extraction",
+      "cryolite",
+      "bauxite"
+    ],
+    "file": "sci3d_hall_heroult.webp"
+  },
+  {
+    "id": "sci3d_thermite_reaction",
+    "name": "Thermite Reaction Crucible 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "thermite",
+      "thermite reaction",
+      "fe2o3",
+      "molten iron"
+    ],
+    "file": "sci3d_thermite_reaction.webp"
+  },
+  {
+    "id": "sci3d_exo_endo_graph",
+    "name": "Exothermic vs Endothermic Graph 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "exothermic",
+      "endothermic",
+      "activation energy",
+      "enthalpy"
+    ],
+    "file": "sci3d_exo_endo_graph.webp"
+  },
+  {
+    "id": "sci3d_haber_process",
+    "name": "Haber Process Ammonia 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "haber process",
+      "ammonia synthesis",
+      "nh3"
+    ],
+    "file": "sci3d_haber_process.webp"
+  },
+  {
+    "id": "sci3d_contact_process",
+    "name": "Contact Process Sulfuric Acid 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "contact process",
+      "sulfuric acid",
+      "h2so4",
+      "oleum"
+    ],
+    "file": "sci3d_contact_process.webp"
+  },
+  {
+    "id": "sci3d_neutralization",
+    "name": "Acid-Base Neutralization 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "neutralization",
+      "acid base",
+      "phenolphthalein",
+      "hcl naoh"
+    ],
+    "file": "sci3d_neutralization.webp"
+  },
+  {
+    "id": "sci3d_reactivity_series",
+    "name": "Reactivity Series of Metals 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "reactivity series",
+      "activity series",
+      "metal reactivity"
+    ],
+    "file": "sci3d_reactivity_series.webp"
+  },
+  {
+    "id": "sci3d_rusting_iron",
+    "name": "Rusting of Iron Experiment 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "rusting",
+      "rusting of iron",
+      "corrosion",
+      "anhydrous cacl2"
+    ],
+    "file": "sci3d_rusting_iron.webp"
+  },
+  {
+    "id": "sci3d_diamond_lattice",
+    "name": "Diamond Crystal Lattice 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "diamond",
+      "diamond structure",
+      "allotrope of carbon"
+    ],
+    "file": "sci3d_diamond_lattice.webp"
+  },
+  {
+    "id": "sci3d_graphite_structure",
+    "name": "Graphite Layered Structure 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "graphite",
+      "graphite structure",
+      "hexagonal layers"
+    ],
+    "file": "sci3d_graphite_structure.webp"
+  },
+  {
+    "id": "sci3d_fullerene_c60",
+    "name": "Buckminsterfullerene C60 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "fullerene",
+      "buckyball",
+      "c60",
+      "buckminsterfullerene"
+    ],
+    "file": "sci3d_fullerene_c60.webp"
+  },
+  {
+    "id": "sci3d_benzene_ring",
+    "name": "Benzene Ring Resonance 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "benzene",
+      "c6h6",
+      "aromatic ring",
+      "resonance"
+    ],
+    "file": "sci3d_benzene_ring.webp"
+  },
+  {
+    "id": "sci3d_ethene_double_bond",
+    "name": "Ethene (C2H4) Double Bond 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ethene",
+      "c2h4",
+      "double bond",
+      "pi bond"
+    ],
+    "file": "sci3d_ethene_double_bond.webp"
+  },
+  {
+    "id": "sci3d_ethyne_triple_bond",
+    "name": "Ethyne (C2H2) Triple Bond 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ethyne",
+      "acetylene",
+      "c2h2",
+      "triple bond"
+    ],
+    "file": "sci3d_ethyne_triple_bond.webp"
+  },
+  {
+    "id": "sci3d_soap_micelle",
+    "name": "Soap Micelle Cleansing Action 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "micelle",
+      "soap micelle",
+      "cleansing action of soap",
+      "hydrophobic tail"
+    ],
+    "file": "sci3d_soap_micelle.webp"
+  },
+  {
+    "id": "sci3d_esterification",
+    "name": "Esterification Reaction 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "esterification",
+      "ester",
+      "ethyl ethanoate"
+    ],
+    "file": "sci3d_esterification.webp"
+  },
+  {
+    "id": "sci3d_polythene_polymer",
+    "name": "Polythene Polymer Chain 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "polymer",
+      "polythene",
+      "polyethylene",
+      "monomer"
+    ],
+    "file": "sci3d_polythene_polymer.webp"
+  },
+  {
+    "id": "sci3d_solid_liquid_gas",
+    "name": "Solid Liquid Gas Particle Model 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "solid liquid gas",
+      "states of matter",
+      "particle model"
+    ],
+    "file": "sci3d_solid_liquid_gas.webp"
+  },
+  {
+    "id": "sci3d_phase_change",
+    "name": "Phase Change Diagram 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "phase change",
+      "melting",
+      "evaporation",
+      "deposition",
+      "freezing"
+    ],
+    "file": "sci3d_phase_change.webp"
+  },
+  {
+    "id": "sci3d_osmosis",
+    "name": "Osmosis & Semipermeable Membrane 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "osmosis",
+      "semipermeable membrane",
+      "osmotic pressure",
+      "hypotonic"
+    ],
+    "file": "sci3d_osmosis.webp"
+  },
+  {
+    "id": "sci3d_brownian_motion",
+    "name": "Brownian Motion in Colloid 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "brownian motion",
+      "zig zag motion",
+      "colloidal particle"
+    ],
+    "file": "sci3d_brownian_motion.webp"
+  },
+  {
+    "id": "sci3d_tyndall_effect",
+    "name": "Tyndall Effect 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "tyndall effect",
+      "colloid",
+      "light scattering"
+    ],
+    "file": "sci3d_tyndall_effect.webp"
+  },
+  {
+    "id": "sci3d_boyles_law",
+    "name": "Boyle's Law (Piston P vs V) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "boyles law",
+      "boyle law",
+      "pressure volume"
+    ],
+    "file": "sci3d_boyles_law.webp"
+  },
+  {
+    "id": "sci3d_charles_law",
+    "name": "Charles's Law (Balloon V vs T) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "charles law",
+      "volume temperature"
+    ],
+    "file": "sci3d_charles_law.webp"
+  },
+  {
+    "id": "sci3d_crude_oil_distillation",
+    "name": "Crude Oil Fractional Distillation 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "crude oil",
+      "petroleum refining",
+      "fractionating column"
+    ],
+    "file": "sci3d_crude_oil_distillation.webp"
+  },
+  {
+    "id": "sci3d_galvanic_vs_electrolytic",
+    "name": "Galvanic vs Electrolytic Cell 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "galvanic cell",
+      "electrolytic cell",
+      "voltaic cell",
+      "salt bridge"
+    ],
+    "file": "sci3d_galvanic_vs_electrolytic.webp"
+  },
+  {
+    "id": "sci3d_greenhouse_effect",
+    "name": "Greenhouse Effect 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "greenhouse effect",
+      "global warming",
+      "greenhouse gases"
+    ],
+    "file": "sci3d_greenhouse_effect.webp"
+  },
+  {
+    "id": "sci3d_ozone_depletion",
+    "name": "Ozone Layer Depletion 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ozone",
+      "ozone depletion",
+      "cfc",
+      "stratosphere"
+    ],
+    "file": "sci3d_ozone_depletion.webp"
+  },
+  {
+    "id": "sci3d_acid_rain",
+    "name": "Acid Rain Formation Cycle 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "acid rain",
+      "so2",
+      "nox",
+      "acidified lake"
+    ],
+    "file": "sci3d_acid_rain.webp"
+  },
+  {
+    "id": "sci3d_water_purification",
+    "name": "Water Purification Plant 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "water purification",
+      "water treatment",
+      "chlorination",
+      "sedimentation"
+    ],
+    "file": "sci3d_water_purification.webp"
+  },
+  {
+    "id": "sci3d_catalytic_converter",
+    "name": "Car Catalytic Converter 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "catalytic converter",
+      "exhaust catalyst",
+      "platinum rhodium"
+    ],
+    "file": "sci3d_catalytic_converter.webp"
+  },
+  {
+    "id": "sci3d_lithium_ion_battery",
+    "name": "Lithium-Ion Battery Cutaway 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "lithium ion battery",
+      "li-ion",
+      "battery cell"
+    ],
+    "file": "sci3d_lithium_ion_battery.webp"
+  },
+  {
+    "id": "sci3d_hydrogen_fuel_cell",
+    "name": "Hydrogen Fuel Cell 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "fuel cell",
+      "hydrogen fuel cell",
+      "pem"
+    ],
+    "file": "sci3d_hydrogen_fuel_cell.webp"
+  },
+  {
+    "id": "sci3d_lead_acid_battery",
+    "name": "Lead-Acid Car Battery 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "lead acid battery",
+      "car battery",
+      "lead storage"
+    ],
+    "file": "sci3d_lead_acid_battery.webp"
+  },
+  {
+    "id": "sci3d_dry_cell",
+    "name": "Zinc-Carbon Dry Cell Cutaway 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "dry cell",
+      "zinc carbon",
+      "leclanche cell",
+      "battery"
+    ],
+    "file": "sci3d_dry_cell.webp"
+  },
+  {
+    "id": "sci3d_concave_mirror",
+    "name": "Concave Mirror Ray Diagram 3D",
+    "cat": "physics",
+    "aliases": [
+      "concave mirror",
+      "mirror ray diagram",
+      "focal length"
+    ],
+    "file": "sci3d_concave_mirror.webp"
+  },
+  {
+    "id": "sci3d_convex_mirror",
+    "name": "Convex Mirror Ray Diagram 3D",
+    "cat": "physics",
+    "aliases": [
+      "convex mirror",
+      "virtual image",
+      "diverging mirror"
+    ],
+    "file": "sci3d_convex_mirror.webp"
+  },
+  {
+    "id": "sci3d_concave_lens",
+    "name": "Concave Lens Diverging Rays 3D",
+    "cat": "physics",
+    "aliases": [
+      "concave lens",
+      "diverging lens",
+      "virtual focus"
+    ],
+    "file": "sci3d_concave_lens.webp"
+  },
+  {
+    "id": "sci3d_optical_fiber",
+    "name": "Total Internal Reflection & Optical Fiber 3D",
+    "cat": "physics",
+    "aliases": [
+      "total internal reflection",
+      "optical fiber",
+      "critical angle"
+    ],
+    "file": "sci3d_optical_fiber.webp"
+  },
+  {
+    "id": "sci3d_compound_microscope",
+    "name": "Compound Microscope Optics 3D",
+    "cat": "physics",
+    "aliases": [
+      "microscope",
+      "compound microscope",
+      "objective lens",
+      "eyepiece"
+    ],
+    "file": "sci3d_compound_microscope.webp"
+  },
+  {
+    "id": "sci3d_astronomical_telescope",
+    "name": "Astronomical Telescope Optics 3D",
+    "cat": "physics",
+    "aliases": [
+      "telescope",
+      "astronomical telescope",
+      "refracting telescope"
+    ],
+    "file": "sci3d_astronomical_telescope.webp"
+  },
+  {
+    "id": "sci3d_newton_color_disc",
+    "name": "Newton Color Disc 3D",
+    "cat": "physics",
+    "aliases": [
+      "newton disc",
+      "newton color disc",
+      "white light"
+    ],
+    "file": "sci3d_newton_color_disc.webp"
+  },
+  {
+    "id": "sci3d_rainbow_formation",
+    "name": "Rainbow Formation in Raindrop 3D",
+    "cat": "physics",
+    "aliases": [
+      "rainbow",
+      "rainbow formation",
+      "raindrop refraction"
+    ],
+    "file": "sci3d_rainbow_formation.webp"
+  },
+  {
+    "id": "sci3d_young_double_slit",
+    "name": "Young's Double Slit Interference 3D",
+    "cat": "physics",
+    "aliases": [
+      "double slit",
+      "youngs double slit",
+      "interference",
+      "fringe"
+    ],
+    "file": "sci3d_young_double_slit.webp"
+  },
+  {
+    "id": "sci3d_series_parallel_circuits",
+    "name": "Series vs Parallel Circuits 3D",
+    "cat": "physics",
+    "aliases": [
+      "series circuit",
+      "parallel circuit",
+      "resistors"
+    ],
+    "file": "sci3d_series_parallel_circuits.webp"
+  },
+  {
+    "id": "sci3d_wheatstone_bridge",
+    "name": "Wheatstone Bridge Circuit 3D",
+    "cat": "physics",
+    "aliases": [
+      "wheatstone bridge",
+      "balanced bridge",
+      "galvanometer"
+    ],
+    "file": "sci3d_wheatstone_bridge.webp"
+  },
+  {
+    "id": "sci3d_potentiometer",
+    "name": "Potentiometer Wire Setup 3D",
+    "cat": "physics",
+    "aliases": [
+      "potentiometer",
+      "null point",
+      "jockey"
+    ],
+    "file": "sci3d_potentiometer.webp"
+  },
+  {
+    "id": "sci3d_ac_generator",
+    "name": "AC Generator (Dynamo) 3D",
+    "cat": "physics",
+    "aliases": [
+      "ac generator",
+      "dynamo",
+      "alternator",
+      "slip rings"
+    ],
+    "file": "sci3d_ac_generator.webp"
+  },
+  {
+    "id": "sci3d_electric_bell",
+    "name": "Electric Bell (Electromagnet) 3D",
+    "cat": "physics",
+    "aliases": [
+      "electric bell",
+      "doorbell",
+      "armature"
+    ],
+    "file": "sci3d_electric_bell.webp"
+  },
+  {
+    "id": "sci3d_fuse_mcb",
+    "name": "Fuse & MCB Safety Circuit 3D",
+    "cat": "physics",
+    "aliases": [
+      "electric fuse",
+      "mcb",
+      "circuit breaker",
+      "safety fuse"
+    ],
+    "file": "sci3d_fuse_mcb.webp"
+  },
+  {
+    "id": "sci3d_capacitor",
+    "name": "Parallel Plate Capacitor 3D",
+    "cat": "physics",
+    "aliases": [
+      "capacitor",
+      "parallel plate capacitor",
+      "dielectric"
+    ],
+    "file": "sci3d_capacitor.webp"
+  },
+  {
+    "id": "sci3d_van_de_graaff",
+    "name": "Van de Graaff Generator 3D",
+    "cat": "physics",
+    "aliases": [
+      "van de graaff",
+      "electrostatic generator"
+    ],
+    "file": "sci3d_van_de_graaff.webp"
+  },
+  {
+    "id": "sci3d_electroscope",
+    "name": "Gold Leaf Electroscope 3D",
+    "cat": "physics",
+    "aliases": [
+      "electroscope",
+      "gold leaf electroscope",
+      "static charge"
+    ],
+    "file": "sci3d_electroscope.webp"
+  },
+  {
+    "id": "sci3d_flemings_left_hand",
+    "name": "Fleming's Left-Hand Rule 3D",
+    "cat": "physics",
+    "aliases": [
+      "fleming left hand rule",
+      "flemings left hand",
+      "motor rule"
+    ],
+    "file": "sci3d_flemings_left_hand.webp"
+  },
+  {
+    "id": "sci3d_flemings_right_hand",
+    "name": "Fleming's Right-Hand Rule 3D",
+    "cat": "physics",
+    "aliases": [
+      "fleming right hand rule",
+      "flemings right hand",
+      "generator rule"
+    ],
+    "file": "sci3d_flemings_right_hand.webp"
+  },
+  {
+    "id": "sci3d_right_hand_thumb",
+    "name": "Right-Hand Thumb Rule 3D",
+    "cat": "physics",
+    "aliases": [
+      "right hand thumb rule",
+      "maxwell corkscrew",
+      "magnetic field around wire"
+    ],
+    "file": "sci3d_right_hand_thumb.webp"
+  },
+  {
+    "id": "sci3d_earth_magnetic_field",
+    "name": "Earth's Magnetic Field & Dip 3D",
+    "cat": "physics",
+    "aliases": [
+      "earth magnetic field",
+      "angle of dip",
+      "magnetic meridian"
+    ],
+    "file": "sci3d_earth_magnetic_field.webp"
+  },
+  {
+    "id": "sci3d_faraday_induction",
+    "name": "Faraday's Electromagnetic Induction 3D",
+    "cat": "physics",
+    "aliases": [
+      "electromagnetic induction",
+      "faraday law",
+      "induced current"
+    ],
+    "file": "sci3d_faraday_induction.webp"
+  },
+  {
+    "id": "sci3d_eddy_currents",
+    "name": "Eddy Currents & Magnetic Braking 3D",
+    "cat": "physics",
+    "aliases": [
+      "eddy currents",
+      "magnetic braking",
+      "foucault currents"
+    ],
+    "file": "sci3d_eddy_currents.webp"
+  },
+  {
+    "id": "sci3d_cathode_ray_tube",
+    "name": "Cathode Ray Tube (CRT) 3D",
+    "cat": "physics",
+    "aliases": [
+      "cathode ray tube",
+      "crt",
+      "electron gun",
+      "phosphor screen"
+    ],
+    "file": "sci3d_cathode_ray_tube.webp"
+  },
+  {
+    "id": "sci3d_loudspeaker",
+    "name": "Loudspeaker Cross-Section 3D",
+    "cat": "physics",
+    "aliases": [
+      "loudspeaker",
+      "speaker",
+      "voice coil",
+      "diaphragm"
+    ],
+    "file": "sci3d_loudspeaker.webp"
+  },
+  {
+    "id": "sci3d_galvanometer",
+    "name": "Moving Coil Galvanometer 3D",
+    "cat": "physics",
+    "aliases": [
+      "galvanometer",
+      "moving coil galvanometer",
+      "hairspring"
+    ],
+    "file": "sci3d_galvanometer.webp"
+  },
+  {
+    "id": "sci3d_newtons_cradle",
+    "name": "Newton's Cradle Momentum 3D",
+    "cat": "physics",
+    "aliases": [
+      "newtons cradle",
+      "conservation of momentum",
+      "momentum"
+    ],
+    "file": "sci3d_newtons_cradle.webp"
+  },
+  {
+    "id": "sci3d_three_levers",
+    "name": "Three Classes of Levers 3D",
+    "cat": "physics",
+    "aliases": [
+      "levers",
+      "class 1 lever",
+      "class 2 lever",
+      "class 3 lever",
+      "fulcrum"
+    ],
+    "file": "sci3d_three_levers.webp"
+  },
+  {
+    "id": "sci3d_pulley_system",
+    "name": "Pulley Block and Tackle 3D",
+    "cat": "physics",
+    "aliases": [
+      "pulley",
+      "block and tackle",
+      "mechanical advantage"
+    ],
+    "file": "sci3d_pulley_system.webp"
+  },
+  {
+    "id": "sci3d_inclined_plane",
+    "name": "Inclined Plane & Friction 3D",
+    "cat": "physics",
+    "aliases": [
+      "inclined plane",
+      "friction",
+      "normal force"
+    ],
+    "file": "sci3d_inclined_plane.webp"
+  },
+  {
+    "id": "sci3d_projectile_motion",
+    "name": "Projectile Motion 3D",
+    "cat": "physics",
+    "aliases": [
+      "projectile motion",
+      "parabolic path",
+      "trajectory",
+      "range"
+    ],
+    "file": "sci3d_projectile_motion.webp"
+  },
+  {
+    "id": "sci3d_centripetal_force",
+    "name": "Centripetal Force 3D",
+    "cat": "physics",
+    "aliases": [
+      "centripetal force",
+      "circular motion",
+      "centripetal acceleration"
+    ],
+    "file": "sci3d_centripetal_force.webp"
+  },
+  {
+    "id": "sci3d_screw_jack_wedge",
+    "name": "Screw Jack & Wedge 3D",
+    "cat": "physics",
+    "aliases": [
+      "screw jack",
+      "wedge",
+      "simple machine"
+    ],
+    "file": "sci3d_screw_jack_wedge.webp"
+  },
+  {
+    "id": "sci3d_hydraulic_press",
+    "name": "Hydraulic Press (Pascal's Law) 3D",
+    "cat": "physics",
+    "aliases": [
+      "hydraulic press",
+      "pascals law",
+      "pascal law"
+    ],
+    "file": "sci3d_hydraulic_press.webp"
+  },
+  {
+    "id": "sci3d_archimedes_principle",
+    "name": "Archimedes' Principle 3D",
+    "cat": "physics",
+    "aliases": [
+      "archimedes principle",
+      "buoyancy",
+      "buoyant force",
+      "upthrust"
+    ],
+    "file": "sci3d_archimedes_principle.webp"
+  },
+  {
+    "id": "sci3d_transverse_longitudinal",
+    "name": "Transverse vs Longitudinal Wave 3D",
+    "cat": "physics",
+    "aliases": [
+      "transverse wave",
+      "longitudinal wave",
+      "wavelength",
+      "compression"
+    ],
+    "file": "sci3d_transverse_longitudinal.webp"
+  },
+  {
+    "id": "sci3d_sound_resonance",
+    "name": "Sound Resonance in Air Column 3D",
+    "cat": "physics",
+    "aliases": [
+      "resonance",
+      "air column",
+      "tuning fork",
+      "standing wave"
+    ],
+    "file": "sci3d_sound_resonance.webp"
+  },
+  {
+    "id": "sci3d_sonar",
+    "name": "Sonar Underwater Echo 3D",
+    "cat": "physics",
+    "aliases": [
+      "sonar",
+      "echo",
+      "ultrasound",
+      "depth sounding"
+    ],
+    "file": "sci3d_sonar.webp"
+  },
+  {
+    "id": "sci3d_doppler_effect",
+    "name": "Doppler Effect: Moving Siren 3D",
+    "cat": "physics",
+    "aliases": [
+      "doppler effect",
+      "redshift",
+      "moving siren"
+    ],
+    "file": "sci3d_doppler_effect.webp"
+  },
+  {
+    "id": "sci3d_heat_transfer",
+    "name": "Conduction, Convection & Radiation 3D",
+    "cat": "physics",
+    "aliases": [
+      "conduction",
+      "convection",
+      "radiation",
+      "heat transfer"
+    ],
+    "file": "sci3d_heat_transfer.webp"
+  },
+  {
+    "id": "sci3d_thermos_flask",
+    "name": "Thermos Vacuum Flask Cutaway 3D",
+    "cat": "physics",
+    "aliases": [
+      "thermos flask",
+      "vacuum flask",
+      "dewar flask"
+    ],
+    "file": "sci3d_thermos_flask.webp"
+  },
+  {
+    "id": "sci3d_bimetallic_strip",
+    "name": "Bimetallic Strip Thermostat 3D",
+    "cat": "physics",
+    "aliases": [
+      "bimetallic strip",
+      "thermostat",
+      "thermal expansion"
+    ],
+    "file": "sci3d_bimetallic_strip.webp"
+  },
+  {
+    "id": "sci3d_steam_engine",
+    "name": "Steam Engine Piston Cycle 3D",
+    "cat": "physics",
+    "aliases": [
+      "steam engine",
+      "piston",
+      "flywheel"
+    ],
+    "file": "sci3d_steam_engine.webp"
+  },
+  {
+    "id": "sci3d_petrol_engine",
+    "name": "Four-Stroke Petrol Engine 3D",
+    "cat": "physics",
+    "aliases": [
+      "four stroke engine",
+      "petrol engine",
+      "internal combustion",
+      "spark plug"
+    ],
+    "file": "sci3d_petrol_engine.webp"
+  },
+  {
+    "id": "sci3d_nuclear_fission",
+    "name": "Nuclear Fission Chain Reaction 3D",
+    "cat": "physics",
+    "aliases": [
+      "nuclear fission",
+      "chain reaction",
+      "u-235",
+      "uranium"
+    ],
+    "file": "sci3d_nuclear_fission.webp"
+  },
+  {
+    "id": "sci3d_nuclear_fusion",
+    "name": "Nuclear Fusion in Sun 3D",
+    "cat": "physics",
+    "aliases": [
+      "nuclear fusion",
+      "proton proton chain",
+      "deuterium"
+    ],
+    "file": "sci3d_nuclear_fusion.webp"
+  },
+  {
+    "id": "sci3d_nuclear_reactor",
+    "name": "Nuclear Power Plant Reactor 3D",
+    "cat": "physics",
+    "aliases": [
+      "nuclear reactor",
+      "nuclear power plant",
+      "control rods"
+    ],
+    "file": "sci3d_nuclear_reactor.webp"
+  },
+  {
+    "id": "sci3d_photoelectric_effect",
+    "name": "Photoelectric Effect 3D",
+    "cat": "physics",
+    "aliases": [
+      "photoelectric effect",
+      "photons",
+      "work function"
+    ],
+    "file": "sci3d_photoelectric_effect.webp"
+  },
+  {
+    "id": "sci3d_xray_tube",
+    "name": "X-Ray Tube Cutaway 3D",
+    "cat": "physics",
+    "aliases": [
+      "x-ray tube",
+      "xray",
+      "tungsten anode",
+      "bremsstrahlung"
+    ],
+    "file": "sci3d_xray_tube.webp"
+  },
+  {
+    "id": "sci3d_geiger_counter",
+    "name": "Geiger-Muller Counter 3D",
+    "cat": "physics",
+    "aliases": [
+      "geiger counter",
+      "geiger muller",
+      "radiation detector"
+    ],
+    "file": "sci3d_geiger_counter.webp"
+  },
+  {
+    "id": "sci3d_pn_junction",
+    "name": "PN Junction Diode Biasing 3D",
+    "cat": "physics",
+    "aliases": [
+      "pn junction",
+      "diode",
+      "forward bias",
+      "reverse bias"
+    ],
+    "file": "sci3d_pn_junction.webp"
+  },
+  {
+    "id": "sci3d_rectifier",
+    "name": "Half-Wave & Full-Wave Rectifier 3D",
+    "cat": "physics",
+    "aliases": [
+      "rectifier",
+      "bridge rectifier",
+      "half wave rectifier"
+    ],
+    "file": "sci3d_rectifier.webp"
+  },
+  {
+    "id": "sci3d_npn_transistor",
+    "name": "NPN Transistor Amplifier 3D",
+    "cat": "physics",
+    "aliases": [
+      "transistor",
+      "npn transistor",
+      "amplifier",
+      "emitter base collector"
+    ],
+    "file": "sci3d_npn_transistor.webp"
+  },
+  {
+    "id": "sci3d_screw_gauge",
+    "name": "Micrometer Screw Gauge 3D",
+    "cat": "physics",
+    "aliases": [
+      "screw gauge",
+      "micrometer",
+      "thimble",
+      "ratchet"
+    ],
+    "file": "sci3d_screw_gauge.webp"
+  },
+  {
+    "id": "sci3d_spring_beam_balance",
+    "name": "Spring Balance & Beam Balance 3D",
+    "cat": "physics",
+    "aliases": [
+      "spring balance",
+      "beam balance",
+      "mass vs weight"
+    ],
+    "file": "sci3d_spring_beam_balance.webp"
+  },
+  {
+    "id": "sci3d_simple_pendulum",
+    "name": "Simple Pendulum Oscillation 3D",
+    "cat": "physics",
+    "aliases": [
+      "simple pendulum",
+      "pendulum",
+      "oscillation",
+      "restoring force"
+    ],
+    "file": "sci3d_simple_pendulum.webp"
+  },
+  {
+    "id": "sci3d_mercury_barometer",
+    "name": "Mercury Barometer 3D",
+    "cat": "physics",
+    "aliases": [
+      "barometer",
+      "mercury barometer",
+      "atmospheric pressure",
+      "torricelli"
+    ],
+    "file": "sci3d_mercury_barometer.webp"
+  },
+  {
+    "id": "sci3d_solar_system",
+    "name": "Solar System Planets Orbit 3D",
+    "cat": "physics",
+    "aliases": [
+      "solar system",
+      "planets",
+      "orbits",
+      "asteroid belt"
+    ],
+    "file": "sci3d_solar_system.webp"
+  },
+  {
+    "id": "sci3d_eclipses",
+    "name": "Solar and Lunar Eclipses 3D",
+    "cat": "physics",
+    "aliases": [
+      "solar eclipse",
+      "lunar eclipse",
+      "umbra",
+      "penumbra"
+    ],
+    "file": "sci3d_eclipses.webp"
+  },
+  {
+    "id": "sci3d_moon_phases",
+    "name": "Phases of the Moon 3D",
+    "cat": "physics",
+    "aliases": [
+      "moon phases",
+      "phases of moon",
+      "new moon",
+      "full moon",
+      "crescent"
+    ],
+    "file": "sci3d_moon_phases.webp"
+  },
+  {
+    "id": "sci3d_geostationary_satellite",
+    "name": "Geostationary Satellite Orbit 3D",
+    "cat": "physics",
+    "aliases": [
+      "geostationary satellite",
+      "satellite orbit",
+      "communication satellite"
+    ],
+    "file": "sci3d_geostationary_satellite.webp"
+  },
+  {
+    "id": "sci3d_rocket_propulsion",
+    "name": "Rocket Propulsion (Newton's 3rd Law) 3D",
+    "cat": "physics",
+    "aliases": [
+      "rocket propulsion",
+      "newton third law",
+      "thrust",
+      "exhaust"
+    ],
+    "file": "sci3d_rocket_propulsion.webp"
+  },
+  {
+    "id": "sci3d_compound_microscope_bio",
+    "name": "Compound Microscope Parts 3D",
+    "cat": "biology",
+    "aliases": [
+      "compound microscope parts",
+      "microscope eyepiece",
+      "objective lens"
+    ],
+    "file": "sci3d_compound_microscope_bio.webp"
+  },
+  {
+    "id": "sci3d_plant_tissues",
+    "name": "Plant Tissues (Parenchyma, Collenchyma, Sclerenchyma) 3D",
+    "cat": "biology",
+    "aliases": [
+      "parenchyma",
+      "collenchyma",
+      "sclerenchyma",
+      "plant tissues"
+    ],
+    "file": "sci3d_plant_tissues.webp"
+  },
+  {
+    "id": "sci3d_muscle_tissues",
+    "name": "Muscle Tissues (Striated, Smooth, Cardiac) 3D",
+    "cat": "biology",
+    "aliases": [
+      "muscle tissue",
+      "striated muscle",
+      "smooth muscle",
+      "cardiac muscle"
+    ],
+    "file": "sci3d_muscle_tissues.webp"
+  },
+  {
+    "id": "sci3d_epithelial_tissue",
+    "name": "Epithelial Tissue Types 3D",
+    "cat": "biology",
+    "aliases": [
+      "epithelial tissue",
+      "squamous",
+      "cuboidal",
+      "columnar"
+    ],
+    "file": "sci3d_epithelial_tissue.webp"
+  },
+  {
+    "id": "sci3d_bone_osteon",
+    "name": "Bone Haversian Osteon System 3D",
+    "cat": "biology",
+    "aliases": [
+      "bone",
+      "osteon",
+      "haversian canal",
+      "osteocyte"
+    ],
+    "file": "sci3d_bone_osteon.webp"
+  },
+  {
+    "id": "sci3d_cartilage_tendon_ligament",
+    "name": "Cartilage, Tendon & Ligament 3D",
+    "cat": "biology",
+    "aliases": [
+      "cartilage",
+      "tendon",
+      "ligament",
+      "chondrocyte"
+    ],
+    "file": "sci3d_cartilage_tendon_ligament.webp"
+  },
+  {
+    "id": "sci3d_myelinated_axon",
+    "name": "Myelinated Axon & Schwann Cell 3D",
+    "cat": "biology",
+    "aliases": [
+      "myelin sheath",
+      "schwann cell",
+      "node of ranvier",
+      "axon"
+    ],
+    "file": "sci3d_myelinated_axon.webp"
+  },
+  {
+    "id": "sci3d_connective_tissue",
+    "name": "Connective Tissues (Areolar & Adipose) 3D",
+    "cat": "biology",
+    "aliases": [
+      "connective tissue",
+      "areolar",
+      "adipose tissue"
+    ],
+    "file": "sci3d_connective_tissue.webp"
+  },
+  {
+    "id": "sci3d_guard_cell_turgor",
+    "name": "Guard Cells & Turgor Mechanism 3D",
+    "cat": "biology",
+    "aliases": [
+      "guard cell turgor",
+      "turgid",
+      "flaccid",
+      "stomatal opening"
+    ],
+    "file": "sci3d_guard_cell_turgor.webp"
+  },
+  {
+    "id": "sci3d_cardiac_cycle",
+    "name": "Cardiac Cycle (Systole & Diastole) 3D",
+    "cat": "biology",
+    "aliases": [
+      "cardiac cycle",
+      "systole",
+      "diastole",
+      "heartbeat"
+    ],
+    "file": "sci3d_cardiac_cycle.webp"
+  },
+  {
+    "id": "sci3d_ecg_waveform",
+    "name": "ECG Waveform & Heart Conduction 3D",
+    "cat": "biology",
+    "aliases": [
+      "ecg",
+      "ekg",
+      "pqrst",
+      "sa node",
+      "purkinje fibers"
+    ],
+    "file": "sci3d_ecg_waveform.webp"
+  },
+  {
+    "id": "sci3d_blood_vessels",
+    "name": "Artery, Vein & Capillary Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "artery",
+      "vein",
+      "capillary",
+      "blood vessels"
+    ],
+    "file": "sci3d_blood_vessels.webp"
+  },
+  {
+    "id": "sci3d_double_circulation",
+    "name": "Human Double Circulation 3D",
+    "cat": "biology",
+    "aliases": [
+      "double circulation",
+      "pulmonary circulation",
+      "systemic circulation"
+    ],
+    "file": "sci3d_double_circulation.webp"
+  },
+  {
+    "id": "sci3d_fetal_circulation",
+    "name": "Fetal Circulation & Placenta 3D",
+    "cat": "biology",
+    "aliases": [
+      "fetal circulation",
+      "ductus arteriosus",
+      "foramen ovale"
+    ],
+    "file": "sci3d_fetal_circulation.webp"
+  },
+  {
+    "id": "sci3d_hemoglobin_o2",
+    "name": "Hemoglobin & Oxygen Binding 3D",
+    "cat": "biology",
+    "aliases": [
+      "hemoglobin",
+      "oxyhemoglobin",
+      "heme group"
+    ],
+    "file": "sci3d_hemoglobin_o2.webp"
+  },
+  {
+    "id": "sci3d_blood_clotting",
+    "name": "Blood Clotting Cascade & Fibrin 3D",
+    "cat": "biology",
+    "aliases": [
+      "blood clotting",
+      "coagulation",
+      "fibrin",
+      "thrombin"
+    ],
+    "file": "sci3d_blood_clotting.webp"
+  },
+  {
+    "id": "sci3d_lymph_node",
+    "name": "Lymph Node Cutaway 3D",
+    "cat": "biology",
+    "aliases": [
+      "lymph node",
+      "germinal center",
+      "cortex",
+      "medulla"
+    ],
+    "file": "sci3d_lymph_node.webp"
+  },
+  {
+    "id": "sci3d_spleen_anatomy",
+    "name": "Human Spleen Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "spleen",
+      "white pulp",
+      "red pulp"
+    ],
+    "file": "sci3d_spleen_anatomy.webp"
+  },
+  {
+    "id": "sci3d_retina_rods_cones",
+    "name": "Retina Rods and Cones 3D",
+    "cat": "biology",
+    "aliases": [
+      "retina",
+      "rods and cones",
+      "photoreceptors",
+      "bipolar cell"
+    ],
+    "file": "sci3d_retina_rods_cones.webp"
+  },
+  {
+    "id": "sci3d_autonomic_ns",
+    "name": "Sympathetic vs Parasympathetic Nervous System 3D",
+    "cat": "biology",
+    "aliases": [
+      "sympathetic",
+      "parasympathetic",
+      "autonomic nervous system"
+    ],
+    "file": "sci3d_autonomic_ns.webp"
+  },
+  {
+    "id": "sci3d_hypothalamus_pituitary",
+    "name": "Hypothalamus-Pituitary Axis 3D",
+    "cat": "biology",
+    "aliases": [
+      "hypothalamus",
+      "pituitary gland",
+      "anterior pituitary"
+    ],
+    "file": "sci3d_hypothalamus_pituitary.webp"
+  },
+  {
+    "id": "sci3d_neuromuscular_junction",
+    "name": "Neuromuscular Junction 3D",
+    "cat": "biology",
+    "aliases": [
+      "neuromuscular junction",
+      "acetylcholine",
+      "sarcolemma"
+    ],
+    "file": "sci3d_neuromuscular_junction.webp"
+  },
+  {
+    "id": "sci3d_cerebellum_brainstem",
+    "name": "Cerebellum & Brainstem Cutaway 3D",
+    "cat": "biology",
+    "aliases": [
+      "cerebellum",
+      "brainstem",
+      "pons",
+      "medulla oblongata"
+    ],
+    "file": "sci3d_cerebellum_brainstem.webp"
+  },
+  {
+    "id": "sci3d_olfactory_epithelium",
+    "name": "Olfactory Epithelium (Smell) 3D",
+    "cat": "biology",
+    "aliases": [
+      "olfactory",
+      "smell receptor",
+      "olfactory bulb"
+    ],
+    "file": "sci3d_olfactory_epithelium.webp"
+  },
+  {
+    "id": "sci3d_cochlea_organ_corti",
+    "name": "Cochlea & Organ of Corti 3D",
+    "cat": "biology",
+    "aliases": [
+      "cochlea",
+      "organ of corti",
+      "basilar membrane",
+      "hair cells"
+    ],
+    "file": "sci3d_cochlea_organ_corti.webp"
+  },
+  {
+    "id": "sci3d_skin_receptors",
+    "name": "Skin Touch & Pain Receptors 3D",
+    "cat": "biology",
+    "aliases": [
+      "skin receptors",
+      "pacinian corpuscle",
+      "meissner"
+    ],
+    "file": "sci3d_skin_receptors.webp"
+  },
+  {
+    "id": "sci3d_action_potential",
+    "name": "Action Potential Graph & Ion Channels 3D",
+    "cat": "biology",
+    "aliases": [
+      "action potential",
+      "depolarization",
+      "repolarization",
+      "sodium potassium"
+    ],
+    "file": "sci3d_action_potential.webp"
+  },
+  {
+    "id": "sci3d_enzyme_lock_key",
+    "name": "Enzyme Lock & Key / Induced Fit 3D",
+    "cat": "biology",
+    "aliases": [
+      "enzyme",
+      "lock and key",
+      "induced fit",
+      "active site"
+    ],
+    "file": "sci3d_enzyme_lock_key.webp"
+  },
+  {
+    "id": "sci3d_glycolysis",
+    "name": "Glycolysis Pathway 3D",
+    "cat": "biology",
+    "aliases": [
+      "glycolysis",
+      "pyruvate",
+      "glucose breakdown"
+    ],
+    "file": "sci3d_glycolysis.webp"
+  },
+  {
+    "id": "sci3d_krebs_cycle",
+    "name": "Krebs Citric Acid Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "krebs cycle",
+      "citric acid cycle",
+      "tca cycle",
+      "acetyl coa"
+    ],
+    "file": "sci3d_krebs_cycle.webp"
+  },
+  {
+    "id": "sci3d_electron_transport_chain",
+    "name": "Electron Transport Chain 3D",
+    "cat": "biology",
+    "aliases": [
+      "electron transport chain",
+      "oxidative phosphorylation",
+      "atp synthase"
+    ],
+    "file": "sci3d_electron_transport_chain.webp"
+  },
+  {
+    "id": "sci3d_atp_adp_cycle",
+    "name": "ATP-ADP Energy Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "atp",
+      "adp",
+      "atp cycle",
+      "adenosine triphosphate"
+    ],
+    "file": "sci3d_atp_adp_cycle.webp"
+  },
+  {
+    "id": "sci3d_calvin_cycle",
+    "name": "Calvin Cycle (Dark Reaction) 3D",
+    "cat": "biology",
+    "aliases": [
+      "calvin cycle",
+      "dark reaction",
+      "rubisco",
+      "c3 cycle"
+    ],
+    "file": "sci3d_calvin_cycle.webp"
+  },
+  {
+    "id": "sci3d_photosystems",
+    "name": "Photosystems I & II Light Reaction 3D",
+    "cat": "biology",
+    "aliases": [
+      "light reaction",
+      "photosystem",
+      "thylakoid"
+    ],
+    "file": "sci3d_photosystems.webp"
+  },
+  {
+    "id": "sci3d_peptide_bond",
+    "name": "Amino Acid & Peptide Bond 3D",
+    "cat": "biology",
+    "aliases": [
+      "peptide bond",
+      "dipeptide",
+      "condensation reaction"
+    ],
+    "file": "sci3d_peptide_bond.webp"
+  },
+  {
+    "id": "sci3d_phospholipid_triglyceride",
+    "name": "Phospholipid & Triglyceride 3D",
+    "cat": "biology",
+    "aliases": [
+      "phospholipid",
+      "triglyceride",
+      "fatty acid"
+    ],
+    "file": "sci3d_phospholipid_triglyceride.webp"
+  },
+  {
+    "id": "sci3d_lac_operon",
+    "name": "Lac Operon Gene Regulation 3D",
+    "cat": "biology",
+    "aliases": [
+      "lac operon",
+      "operon",
+      "repressor",
+      "promoter"
+    ],
+    "file": "sci3d_lac_operon.webp"
+  },
+  {
+    "id": "sci3d_gel_electrophoresis",
+    "name": "Gel Electrophoresis 3D",
+    "cat": "biology",
+    "aliases": [
+      "gel electrophoresis",
+      "agarose gel",
+      "dna bands"
+    ],
+    "file": "sci3d_gel_electrophoresis.webp"
+  },
+  {
+    "id": "sci3d_recombinant_dna",
+    "name": "Recombinant DNA Plasmid 3D",
+    "cat": "biology",
+    "aliases": [
+      "recombinant dna",
+      "plasmid",
+      "restriction enzyme",
+      "dna ligase"
+    ],
+    "file": "sci3d_recombinant_dna.webp"
+  },
+  {
+    "id": "sci3d_crispr_cas9",
+    "name": "CRISPR-Cas9 Gene Editing 3D",
+    "cat": "biology",
+    "aliases": [
+      "crispr",
+      "cas9",
+      "gene editing",
+      "guide rna"
+    ],
+    "file": "sci3d_crispr_cas9.webp"
+  },
+  {
+    "id": "sci3d_karyotype",
+    "name": "Human Karyotype (46, XY) 3D",
+    "cat": "biology",
+    "aliases": [
+      "karyotype",
+      "chromosomes",
+      "autosomes",
+      "sex chromosomes"
+    ],
+    "file": "sci3d_karyotype.webp"
+  },
+  {
+    "id": "sci3d_pedigree_chart",
+    "name": "Pedigree Chart Inheritance 3D",
+    "cat": "biology",
+    "aliases": [
+      "pedigree",
+      "pedigree chart",
+      "autosomal recessive"
+    ],
+    "file": "sci3d_pedigree_chart.webp"
+  },
+  {
+    "id": "sci3d_miller_urey",
+    "name": "Miller-Urey Origin of Life 3D",
+    "cat": "biology",
+    "aliases": [
+      "miller urey",
+      "origin of life",
+      "chemical evolution"
+    ],
+    "file": "sci3d_miller_urey.webp"
+  },
+  {
+    "id": "sci3d_homologous_analogous",
+    "name": "Homologous vs Analogous Organs 3D",
+    "cat": "biology",
+    "aliases": [
+      "homologous organs",
+      "analogous organs",
+      "convergent evolution"
+    ],
+    "file": "sci3d_homologous_analogous.webp"
+  },
+  {
+    "id": "sci3d_speciation",
+    "name": "Allopatric & Sympatric Speciation 3D",
+    "cat": "biology",
+    "aliases": [
+      "speciation",
+      "allopatric",
+      "sympatric"
+    ],
+    "file": "sci3d_speciation.webp"
+  },
+  {
+    "id": "sci3d_cockroach_anatomy",
+    "name": "Cockroach Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "cockroach",
+      "periplaneta",
+      "malpighian tubules"
+    ],
+    "file": "sci3d_cockroach_anatomy.webp"
+  },
+  {
+    "id": "sci3d_frog_anatomy",
+    "name": "Frog Internal Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "frog",
+      "frog anatomy",
+      "rana tigrina"
+    ],
+    "file": "sci3d_frog_anatomy.webp"
+  },
+  {
+    "id": "sci3d_obelia_lifecycle",
+    "name": "Obelia Cnidaria Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "obelia",
+      "cnidaria",
+      "polyp",
+      "medusa"
+    ],
+    "file": "sci3d_obelia_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_tapeworm",
+    "name": "Tapeworm (Taenia solium) 3D",
+    "cat": "biology",
+    "aliases": [
+      "tapeworm",
+      "taenia",
+      "scolex",
+      "proglottid"
+    ],
+    "file": "sci3d_tapeworm.webp"
+  },
+  {
+    "id": "sci3d_ascaris",
+    "name": "Ascaris Roundworm 3D",
+    "cat": "biology",
+    "aliases": [
+      "ascaris",
+      "roundworm",
+      "nematode"
+    ],
+    "file": "sci3d_ascaris.webp"
+  },
+  {
+    "id": "sci3d_grasshopper",
+    "name": "Grasshopper Insect Anatomy 3D",
+    "cat": "biology",
+    "aliases": [
+      "grasshopper",
+      "insect anatomy",
+      "compound eye"
+    ],
+    "file": "sci3d_grasshopper.webp"
+  },
+  {
+    "id": "sci3d_starfish",
+    "name": "Starfish Water Vascular System 3D",
+    "cat": "biology",
+    "aliases": [
+      "starfish",
+      "echinoderm",
+      "water vascular system",
+      "tube feet"
+    ],
+    "file": "sci3d_starfish.webp"
+  },
+  {
+    "id": "sci3d_amphioxus",
+    "name": "Amphioxus (Lancelet) 3D",
+    "cat": "biology",
+    "aliases": [
+      "amphioxus",
+      "lancelet",
+      "notochord"
+    ],
+    "file": "sci3d_amphioxus.webp"
+  },
+  {
+    "id": "sci3d_sponge_canal",
+    "name": "Sponge (Porifera) Canal System 3D",
+    "cat": "biology",
+    "aliases": [
+      "sponge",
+      "porifera",
+      "spongocoel",
+      "choanocytes",
+      "osculum"
+    ],
+    "file": "sci3d_sponge_canal.webp"
+  },
+  {
+    "id": "sci3d_bony_fish",
+    "name": "Bony Fish Anatomy & Gills 3D",
+    "cat": "biology",
+    "aliases": [
+      "fish",
+      "bony fish",
+      "gills",
+      "operculum"
+    ],
+    "file": "sci3d_bony_fish.webp"
+  },
+  {
+    "id": "sci3d_bird_wing",
+    "name": "Bird Wing & Pneumatic Bone 3D",
+    "cat": "biology",
+    "aliases": [
+      "bird wing",
+      "pneumatic bone",
+      "feathers"
+    ],
+    "file": "sci3d_bird_wing.webp"
+  },
+  {
+    "id": "sci3d_moss_lifecycle",
+    "name": "Moss (Bryophyta) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "moss",
+      "bryophyta",
+      "protonema",
+      "archegonium"
+    ],
+    "file": "sci3d_moss_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_fern_lifecycle",
+    "name": "Fern (Pteridophyta) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "fern",
+      "pteridophyta",
+      "prothallus",
+      "sorus"
+    ],
+    "file": "sci3d_fern_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_pine_lifecycle",
+    "name": "Pine Cone (Gymnosperm) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "pine cone",
+      "gymnosperm",
+      "conifer"
+    ],
+    "file": "sci3d_pine_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_spirogyra_chlamydomonas",
+    "name": "Spirogyra & Chlamydomonas Algae 3D",
+    "cat": "biology",
+    "aliases": [
+      "spirogyra",
+      "chlamydomonas",
+      "algae"
+    ],
+    "file": "sci3d_spirogyra_chlamydomonas.webp"
+  },
+  {
+    "id": "sci3d_mushroom_lifecycle",
+    "name": "Mushroom (Basidiomycota) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "mushroom",
+      "basidiomycota",
+      "basidiospores"
+    ],
+    "file": "sci3d_mushroom_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_lichen_symbiosis",
+    "name": "Lichen Symbiosis Cross-Section 3D",
+    "cat": "biology",
+    "aliases": [
+      "lichen",
+      "symbiosis",
+      "photobiont",
+      "mycobiont"
+    ],
+    "file": "sci3d_lichen_symbiosis.webp"
+  },
+  {
+    "id": "sci3d_carnivorous_plants",
+    "name": "Pitcher Plant & Venus Flytrap 3D",
+    "cat": "biology",
+    "aliases": [
+      "pitcher plant",
+      "venus flytrap",
+      "insectivorous plant"
+    ],
+    "file": "sci3d_carnivorous_plants.webp"
+  },
+  {
+    "id": "sci3d_breathing_mechanism",
+    "name": "Breathing Mechanism (Inhalation & Exhalation) 3D",
+    "cat": "biology",
+    "aliases": [
+      "breathing mechanism",
+      "inhalation",
+      "exhalation",
+      "diaphragm"
+    ],
+    "file": "sci3d_breathing_mechanism.webp"
+  },
+  {
+    "id": "sci3d_o2_dissociation",
+    "name": "Oxygen-Hemoglobin Dissociation Curve 3D",
+    "cat": "biology",
+    "aliases": [
+      "oxygen dissociation curve",
+      "bohr effect",
+      "p50"
+    ],
+    "file": "sci3d_o2_dissociation.webp"
+  },
+  {
+    "id": "sci3d_loop_of_henle",
+    "name": "Loop of Henle Countercurrent Multiplier 3D",
+    "cat": "biology",
+    "aliases": [
+      "loop of henle",
+      "countercurrent",
+      "osmolarity gradient"
+    ],
+    "file": "sci3d_loop_of_henle.webp"
+  },
+  {
+    "id": "sci3d_dialysis_machine",
+    "name": "Dialysis Machine & Artificial Kidney 3D",
+    "cat": "biology",
+    "aliases": [
+      "dialysis",
+      "hemodialysis",
+      "artificial kidney"
+    ],
+    "file": "sci3d_dialysis_machine.webp"
+  },
+  {
+    "id": "sci3d_menstrual_cycle",
+    "name": "Menstrual Cycle & Hormones 3D",
+    "cat": "biology",
+    "aliases": [
+      "menstrual cycle",
+      "ovulation",
+      "lh",
+      "fsh",
+      "estrogen",
+      "progesterone"
+    ],
+    "file": "sci3d_menstrual_cycle.webp"
+  },
+  {
+    "id": "sci3d_blood_sugar_homeostasis",
+    "name": "Insulin, Glucagon & Blood Sugar Homeostasis 3D",
+    "cat": "biology",
+    "aliases": [
+      "insulin",
+      "glucagon",
+      "blood sugar",
+      "glycogen"
+    ],
+    "file": "sci3d_blood_sugar_homeostasis.webp"
+  },
+  {
+    "id": "sci3d_thyroid_feedback",
+    "name": "Thyroid Negative Feedback Loop 3D",
+    "cat": "biology",
+    "aliases": [
+      "thyroid",
+      "trh",
+      "tsh",
+      "t3 t4",
+      "negative feedback"
+    ],
+    "file": "sci3d_thyroid_feedback.webp"
+  },
+  {
+    "id": "sci3d_malaria_lifecycle",
+    "name": "Malaria (Plasmodium) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "malaria",
+      "plasmodium",
+      "sporozoite",
+      "merozoite"
+    ],
+    "file": "sci3d_malaria_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_mosquito_lifecycle",
+    "name": "Mosquito (Anopheles) Life Cycle 3D",
+    "cat": "biology",
+    "aliases": [
+      "mosquito life cycle",
+      "anopheles",
+      "larva",
+      "pupa"
+    ],
+    "file": "sci3d_mosquito_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_crop_rotation",
+    "name": "Crop Rotation & Mixed Cropping 3D",
+    "cat": "biology",
+    "aliases": [
+      "crop rotation",
+      "mixed cropping",
+      "legumes"
+    ],
+    "file": "sci3d_crop_rotation.webp"
+  },
+  {
+    "id": "sci3d_drip_vs_sprinkler",
+    "name": "Drip Irrigation vs Sprinkler 3D",
+    "cat": "biology",
+    "aliases": [
+      "drip irrigation",
+      "sprinkler irrigation",
+      "irrigation"
+    ],
+    "file": "sci3d_drip_vs_sprinkler.webp"
+  },
+  {
+    "id": "sci3d_vermicomposting",
+    "name": "Vermicomposting Bin Cutaway 3D",
+    "cat": "biology",
+    "aliases": [
+      "vermicomposting",
+      "earthworm compost",
+      "vermicast"
+    ],
+    "file": "sci3d_vermicomposting.webp"
+  },
+  {
+    "id": "sci3d_soil_profile",
+    "name": "Soil Profile & Horizons (O, A, B, C, R) 3D",
+    "cat": "biology",
+    "aliases": [
+      "soil profile",
+      "soil horizons",
+      "topsoil",
+      "bedrock"
+    ],
+    "file": "sci3d_soil_profile.webp"
+  },
+  {
+    "id": "sci3d_eutrophication",
+    "name": "Eutrophication in a Lake 3D",
+    "cat": "biology",
+    "aliases": [
+      "eutrophication",
+      "algal bloom",
+      "hypoxia"
+    ],
+    "file": "sci3d_eutrophication.webp"
+  },
+  {
+    "id": "sci3d_biomagnification",
+    "name": "Biomagnification Food Chain 3D",
+    "cat": "biology",
+    "aliases": [
+      "biomagnification",
+      "ddt",
+      "bioaccumulation"
+    ],
+    "file": "sci3d_biomagnification.webp"
+  },
+  {
+    "id": "sci3d_hydroponics",
+    "name": "Hydroponics Greenhouse Setup 3D",
+    "cat": "biology",
+    "aliases": [
+      "hydroponics",
+      "nft",
+      "deep water culture"
+    ],
+    "file": "sci3d_hydroponics.webp"
+  },
+  {
+    "id": "sci3d_tissue_culture",
+    "name": "Plant Tissue Culture / Micropropagation 3D",
+    "cat": "biology",
+    "aliases": [
+      "tissue culture",
+      "micropropagation",
+      "callus",
+      "explant"
+    ],
+    "file": "sci3d_tissue_culture.webp"
+  },
+  {
+    "id": "sci3d_biosphere_reserve",
+    "name": "Biosphere Reserve Zones 3D",
+    "cat": "biology",
+    "aliases": [
+      "biosphere reserve",
+      "core area",
+      "buffer zone",
+      "transition zone"
+    ],
+    "file": "sci3d_biosphere_reserve.webp"
+  },
+  {
+    "id": "sci3d_hydrogen_spectrum",
+    "name": "Hydrogen Emission Spectrum 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "hydrogen spectrum",
+      "balmer",
+      "lyman",
+      "emission spectrum"
+    ],
+    "file": "sci3d_hydrogen_spectrum.webp"
+  },
+  {
+    "id": "sci3d_aufbau_principle",
+    "name": "Aufbau Principle 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "aufbau principle",
+      "electron configuration",
+      "orbital filling"
+    ],
+    "file": "sci3d_aufbau_principle.webp"
+  },
+  {
+    "id": "sci3d_pauli_exclusion",
+    "name": "Pauli Exclusion Principle 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "pauli exclusion",
+      "electron spin"
+    ],
+    "file": "sci3d_pauli_exclusion.webp"
+  },
+  {
+    "id": "sci3d_mass_spectrometer_chem",
+    "name": "Mass Spectrometer 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "mass spectrometer",
+      "m/z",
+      "ion deflection"
+    ],
+    "file": "sci3d_mass_spectrometer_chem.webp"
+  },
+  {
+    "id": "sci3d_alpha_beta_gamma",
+    "name": "Alpha, Beta, Gamma Penetration 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "alpha beta gamma",
+      "radiation penetration",
+      "radioactivity"
+    ],
+    "file": "sci3d_alpha_beta_gamma.webp"
+  },
+  {
+    "id": "sci3d_half_life_decay",
+    "name": "Radioactive Half-Life Decay Curve 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "half life",
+      "radioactive decay",
+      "exponential decay"
+    ],
+    "file": "sci3d_half_life_decay.webp"
+  },
+  {
+    "id": "sci3d_carbon_dating",
+    "name": "Carbon-14 Dating Process 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "carbon dating",
+      "c14 dating",
+      "radiocarbon"
+    ],
+    "file": "sci3d_carbon_dating.webp"
+  },
+  {
+    "id": "sci3d_bragg_diffraction",
+    "name": "X-Ray Bragg Diffraction 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "bragg law",
+      "x-ray diffraction",
+      "crystal lattice"
+    ],
+    "file": "sci3d_bragg_diffraction.webp"
+  },
+  {
+    "id": "sci3d_flame_test",
+    "name": "Flame Test Metal Colors 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "flame test",
+      "metal ion colors",
+      "atomic emission"
+    ],
+    "file": "sci3d_flame_test.webp"
+  },
+  {
+    "id": "sci3d_she_electrode",
+    "name": "Standard Hydrogen Electrode (SHE) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "standard hydrogen electrode",
+      "she",
+      "reference electrode"
+    ],
+    "file": "sci3d_she_electrode.webp"
+  },
+  {
+    "id": "sci3d_concentration_cell",
+    "name": "Concentration Cell & Nernst Equation 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "concentration cell",
+      "nernst equation"
+    ],
+    "file": "sci3d_concentration_cell.webp"
+  },
+  {
+    "id": "sci3d_cathodic_protection",
+    "name": "Sacrificial Anode Cathodic Protection 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "cathodic protection",
+      "sacrificial anode",
+      "galvanization"
+    ],
+    "file": "sci3d_cathodic_protection.webp"
+  },
+  {
+    "id": "sci3d_electroplating",
+    "name": "Copper Electroplating on Spoon 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "electroplating",
+      "copper plating"
+    ],
+    "file": "sci3d_electroplating.webp"
+  },
+  {
+    "id": "sci3d_conductometric_titration",
+    "name": "Conductometric Titration Setup 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "conductometric titration",
+      "conductivity meter"
+    ],
+    "file": "sci3d_conductometric_titration.webp"
+  },
+  {
+    "id": "sci3d_osmotic_pressure",
+    "name": "Osmotic Pressure Apparatus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "osmotic pressure",
+      "pfeffer",
+      "semipermeable"
+    ],
+    "file": "sci3d_osmotic_pressure.webp"
+  },
+  {
+    "id": "sci3d_raoults_law",
+    "name": "Raoult's Law & Vapor Pressure 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "raoults law",
+      "vapor pressure lowering"
+    ],
+    "file": "sci3d_raoults_law.webp"
+  },
+  {
+    "id": "sci3d_fractional_crystallization",
+    "name": "Fractional Crystallization 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "fractional crystallization",
+      "solubility curve"
+    ],
+    "file": "sci3d_fractional_crystallization.webp"
+  },
+  {
+    "id": "sci3d_colloid_dialysis",
+    "name": "Colloid Dialysis Purifier 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "dialysis of colloid",
+      "colloid purification"
+    ],
+    "file": "sci3d_colloid_dialysis.webp"
+  },
+  {
+    "id": "sci3d_maxwell_boltzmann",
+    "name": "Maxwell-Boltzmann Distribution 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "maxwell boltzmann",
+      "kinetic energy distribution"
+    ],
+    "file": "sci3d_maxwell_boltzmann.webp"
+  },
+  {
+    "id": "sci3d_catalyst_activation",
+    "name": "Catalyst Activation Energy Graph 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "catalyst",
+      "activation energy",
+      "uncatalyzed"
+    ],
+    "file": "sci3d_catalyst_activation.webp"
+  },
+  {
+    "id": "sci3d_collision_theory",
+    "name": "Molecular Collision Orientation 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "collision theory",
+      "effective collision"
+    ],
+    "file": "sci3d_collision_theory.webp"
+  },
+  {
+    "id": "sci3d_le_chatelier",
+    "name": "Le Chatelier's Principle Equilibrium 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "le chatelier",
+      "chemical equilibrium"
+    ],
+    "file": "sci3d_le_chatelier.webp"
+  },
+  {
+    "id": "sci3d_ostwald_process",
+    "name": "Ostwald Process (Nitric Acid) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ostwald process",
+      "nitric acid",
+      "hno3"
+    ],
+    "file": "sci3d_ostwald_process.webp"
+  },
+  {
+    "id": "sci3d_solvay_process",
+    "name": "Solvay Process (Sodium Carbonate) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "solvay process",
+      "sodium carbonate",
+      "washing soda"
+    ],
+    "file": "sci3d_solvay_process.webp"
+  },
+  {
+    "id": "sci3d_deacon_process",
+    "name": "Deacon Process (Chlorine) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "deacon process",
+      "chlorine manufacture"
+    ],
+    "file": "sci3d_deacon_process.webp"
+  },
+  {
+    "id": "sci3d_kipps_apparatus",
+    "name": "Kipp's Apparatus (H2S Gas) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "kipps apparatus",
+      "h2s gas",
+      "hydrogen sulfide"
+    ],
+    "file": "sci3d_kipps_apparatus.webp"
+  },
+  {
+    "id": "sci3d_gas_syringe_rate",
+    "name": "Gas Syringe Reaction Rate 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "gas syringe",
+      "rate of reaction"
+    ],
+    "file": "sci3d_gas_syringe_rate.webp"
+  },
+  {
+    "id": "sci3d_pcl5_sf6",
+    "name": "PCl5 & SF6 Molecular Shapes 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "pcl5",
+      "sf6",
+      "trigonal bipyramidal",
+      "octahedral"
+    ],
+    "file": "sci3d_pcl5_sf6.webp"
+  },
+  {
+    "id": "sci3d_xef4_xef2",
+    "name": "XeF4 & XeF2 Xenon Fluorides 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "xef4",
+      "xef2",
+      "square planar"
+    ],
+    "file": "sci3d_xef4_xef2.webp"
+  },
+  {
+    "id": "sci3d_diborane",
+    "name": "Diborane (B2H6) Banana Bonds 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "diborane",
+      "b2h6",
+      "banana bond",
+      "3c-2e"
+    ],
+    "file": "sci3d_diborane.webp"
+  },
+  {
+    "id": "sci3d_phosphorus_allotropes",
+    "name": "White (P4) vs Red Phosphorus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "white phosphorus",
+      "red phosphorus",
+      "p4"
+    ],
+    "file": "sci3d_phosphorus_allotropes.webp"
+  },
+  {
+    "id": "sci3d_sulfur_allotropes",
+    "name": "Rhombic vs Monoclinic Sulfur 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "rhombic sulfur",
+      "monoclinic sulfur",
+      "s8"
+    ],
+    "file": "sci3d_sulfur_allotropes.webp"
+  },
+  {
+    "id": "sci3d_quartz_silicate",
+    "name": "Quartz Silicate 3D Network (SiO2) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "quartz",
+      "silicate",
+      "sio2"
+    ],
+    "file": "sci3d_quartz_silicate.webp"
+  },
+  {
+    "id": "sci3d_octahedral_complex",
+    "name": "Octahedral Complex [Co(NH3)6]3+ 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "coordination complex",
+      "octahedral complex",
+      "ligands"
+    ],
+    "file": "sci3d_octahedral_complex.webp"
+  },
+  {
+    "id": "sci3d_heme_porphyrin",
+    "name": "Hemoglobin Heme (Fe-Porphyrin) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "heme",
+      "porphyrin",
+      "fe2+ complex"
+    ],
+    "file": "sci3d_heme_porphyrin.webp"
+  },
+  {
+    "id": "sci3d_chlorophyll_mg",
+    "name": "Chlorophyll Magnesium Complex 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "chlorophyll structure",
+      "magnesium complex",
+      "phytol"
+    ],
+    "file": "sci3d_chlorophyll_mg.webp"
+  },
+  {
+    "id": "sci3d_structural_isomerism",
+    "name": "Structural Isomerism (Butane vs Isobutane) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "structural isomerism",
+      "butane",
+      "isobutane"
+    ],
+    "file": "sci3d_structural_isomerism.webp"
+  },
+  {
+    "id": "sci3d_cis_trans",
+    "name": "Cis-Trans Geometric Isomerism 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "cis trans",
+      "geometric isomerism"
+    ],
+    "file": "sci3d_cis_trans.webp"
+  },
+  {
+    "id": "sci3d_optical_isomerism",
+    "name": "Optical Isomerism (Chiral Enantiomers) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "optical isomerism",
+      "chiral",
+      "enantiomers"
+    ],
+    "file": "sci3d_optical_isomerism.webp"
+  },
+  {
+    "id": "sci3d_sn1_sn2",
+    "name": "SN1 vs SN2 Reaction Mechanisms 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "sn1",
+      "sn2",
+      "nucleophilic substitution",
+      "walden inversion"
+    ],
+    "file": "sci3d_sn1_sn2.webp"
+  },
+  {
+    "id": "sci3d_electrophilic_addition",
+    "name": "Electrophilic Addition to Alkene 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "electrophilic addition",
+      "bromonium ion",
+      "alkene addition"
+    ],
+    "file": "sci3d_electrophilic_addition.webp"
+  },
+  {
+    "id": "sci3d_aldol_condensation",
+    "name": "Aldol Condensation Mechanism 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "aldol condensation",
+      "enolate"
+    ],
+    "file": "sci3d_aldol_condensation.webp"
+  },
+  {
+    "id": "sci3d_grignard_reagent",
+    "name": "Grignard Reagent Synthesis 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "grignard reagent",
+      "rmgx"
+    ],
+    "file": "sci3d_grignard_reagent.webp"
+  },
+  {
+    "id": "sci3d_saponification",
+    "name": "Saponification of Fat 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "saponification",
+      "soap making",
+      "glycerol"
+    ],
+    "file": "sci3d_saponification.webp"
+  },
+  {
+    "id": "sci3d_nylon_66",
+    "name": "Nylon-6,6 Condensation Polymerization 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "nylon 66",
+      "condensation polymerization",
+      "polyamide"
+    ],
+    "file": "sci3d_nylon_66.webp"
+  },
+  {
+    "id": "sci3d_soxhlet_extractor",
+    "name": "Soxhlet Extractor Apparatus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "soxhlet",
+      "soxhlet extractor"
+    ],
+    "file": "sci3d_soxhlet_extractor.webp"
+  },
+  {
+    "id": "sci3d_rotavap",
+    "name": "Rotary Evaporator (Rotavap) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "rotary evaporator",
+      "rotavap"
+    ],
+    "file": "sci3d_rotavap.webp"
+  },
+  {
+    "id": "sci3d_kjeldahl",
+    "name": "Kjeldahl Nitrogen Apparatus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "kjeldahl",
+      "nitrogen estimation"
+    ],
+    "file": "sci3d_kjeldahl.webp"
+  },
+  {
+    "id": "sci3d_bomb_calorimeter",
+    "name": "Bomb Calorimeter Cutaway 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "bomb calorimeter",
+      "calorimetry"
+    ],
+    "file": "sci3d_bomb_calorimeter.webp"
+  },
+  {
+    "id": "sci3d_coffee_cup_calorimeter",
+    "name": "Coffee Cup Calorimeter 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "coffee cup calorimeter"
+    ],
+    "file": "sci3d_coffee_cup_calorimeter.webp"
+  },
+  {
+    "id": "sci3d_ph_meter",
+    "name": "Digital pH Meter & Glass Electrode 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "ph meter",
+      "glass electrode"
+    ],
+    "file": "sci3d_ph_meter.webp"
+  },
+  {
+    "id": "sci3d_spectrophotometer",
+    "name": "UV-Vis Spectrophotometer (Beer-Lambert) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "spectrophotometer",
+      "beer lambert",
+      "cuvette"
+    ],
+    "file": "sci3d_spectrophotometer.webp"
+  },
+  {
+    "id": "sci3d_melting_point",
+    "name": "Melting Point Apparatus 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "melting point apparatus",
+      "capillary tube"
+    ],
+    "file": "sci3d_melting_point.webp"
+  },
+  {
+    "id": "sci3d_vacuum_desiccator",
+    "name": "Vacuum Desiccator Jar 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "desiccator",
+      "vacuum desiccator",
+      "silica gel"
+    ],
+    "file": "sci3d_vacuum_desiccator.webp"
+  },
+  {
+    "id": "sci3d_bessemer_converter",
+    "name": "Bessemer Converter Steel 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "bessemer converter",
+      "steel making"
+    ],
+    "file": "sci3d_bessemer_converter.webp"
+  },
+  {
+    "id": "sci3d_zone_refining",
+    "name": "Zone Refining Silicon 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "zone refining",
+      "ultrapure silicon"
+    ],
+    "file": "sci3d_zone_refining.webp"
+  },
+  {
+    "id": "sci3d_mond_process",
+    "name": "Mond Process Nickel Purification 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "mond process",
+      "nickel purification"
+    ],
+    "file": "sci3d_mond_process.webp"
+  },
+  {
+    "id": "sci3d_van_arkel",
+    "name": "Van Arkel Titanium Refining 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "van arkel",
+      "titanium refining"
+    ],
+    "file": "sci3d_van_arkel.webp"
+  },
+  {
+    "id": "sci3d_froth_flotation",
+    "name": "Froth Flotation Sulfide Ore 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "froth flotation",
+      "ore concentration"
+    ],
+    "file": "sci3d_froth_flotation.webp"
+  },
+  {
+    "id": "sci3d_magnetic_separation",
+    "name": "Magnetic Separation Ore 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "magnetic separation",
+      "magnetite"
+    ],
+    "file": "sci3d_magnetic_separation.webp"
+  },
+  {
+    "id": "sci3d_alloy_lattices",
+    "name": "Brass, Bronze & Steel Alloy Lattices 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "alloys",
+      "brass",
+      "bronze",
+      "steel lattice"
+    ],
+    "file": "sci3d_alloy_lattices.webp"
+  },
+  {
+    "id": "sci3d_cement_kiln",
+    "name": "Rotary Cement Kiln 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "cement kiln",
+      "rotary kiln",
+      "clinker"
+    ],
+    "file": "sci3d_cement_kiln.webp"
+  },
+  {
+    "id": "sci3d_glass_furnace",
+    "name": "Glass Manufacturing Furnace 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "glass furnace",
+      "float glass"
+    ],
+    "file": "sci3d_glass_furnace.webp"
+  },
+  {
+    "id": "sci3d_glucose_haworth",
+    "name": "Alpha-D-Glucose Haworth Ring 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "glucose",
+      "haworth",
+      "c6h12o6"
+    ],
+    "file": "sci3d_glucose_haworth.webp"
+  },
+  {
+    "id": "sci3d_sucrose_starch",
+    "name": "Sucrose & Starch Glycosidic Bond 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "sucrose",
+      "starch",
+      "glycosidic bond"
+    ],
+    "file": "sci3d_sucrose_starch.webp"
+  },
+  {
+    "id": "sci3d_cellulose_fiber",
+    "name": "Cellulose Fibrous Structure 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "cellulose",
+      "beta glycosidic",
+      "microfibril"
+    ],
+    "file": "sci3d_cellulose_fiber.webp"
+  },
+  {
+    "id": "sci3d_zwitterion",
+    "name": "Amino Acid Zwitterion Form 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "zwitterion",
+      "amino acid"
+    ],
+    "file": "sci3d_zwitterion.webp"
+  },
+  {
+    "id": "sci3d_protein_structures",
+    "name": "Protein Structure: 1\u00b0 to 4\u00b0 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "protein structure",
+      "alpha helix",
+      "beta sheet"
+    ],
+    "file": "sci3d_protein_structures.webp"
+  },
+  {
+    "id": "sci3d_aspirin_paracetamol",
+    "name": "Aspirin & Paracetamol Molecules 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "aspirin",
+      "paracetamol",
+      "acetaminophen"
+    ],
+    "file": "sci3d_aspirin_paracetamol.webp"
+  },
+  {
+    "id": "sci3d_caffeine_vitaminc",
+    "name": "Caffeine & Vitamin C Structures 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "caffeine",
+      "vitamin c",
+      "ascorbic acid"
+    ],
+    "file": "sci3d_caffeine_vitaminc.webp"
+  },
+  {
+    "id": "sci3d_penicillin",
+    "name": "Penicillin Beta-Lactam Ring 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "penicillin",
+      "beta lactam"
+    ],
+    "file": "sci3d_penicillin.webp"
+  },
+  {
+    "id": "sci3d_enzyme_inhibition",
+    "name": "Enzyme Inhibition (Comp vs Non-Comp) 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "enzyme inhibition",
+      "competitive inhibitor",
+      "allosteric"
+    ],
+    "file": "sci3d_enzyme_inhibition.webp"
+  },
+  {
+    "id": "sci3d_rocket_propellant",
+    "name": "Rocket Propellant Combustion 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "rocket propellant",
+      "liquid hydrogen",
+      "combustion chamber"
+    ],
+    "file": "sci3d_rocket_propellant.webp"
+  },
+  {
+    "id": "sci3d_fireworks_colors",
+    "name": "Fireworks Metal Salt Flame Colors 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "fireworks",
+      "metal salts"
+    ],
+    "file": "sci3d_fireworks_colors.webp"
+  },
+  {
+    "id": "sci3d_breathalyzer",
+    "name": "Breathalyzer Dichromate Redox Test 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "breathalyzer",
+      "dichromate test"
+    ],
+    "file": "sci3d_breathalyzer.webp"
+  },
+  {
+    "id": "sci3d_hard_soft_water",
+    "name": "Hard vs Soft Water Ion Exchange 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "hard water",
+      "soft water",
+      "ion exchange",
+      "zeolite"
+    ],
+    "file": "sci3d_hard_soft_water.webp"
+  },
+  {
+    "id": "sci3d_reverse_osmosis",
+    "name": "Reverse Osmosis Water Purifier 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "reverse osmosis",
+      "ro purifier"
+    ],
+    "file": "sci3d_reverse_osmosis.webp"
+  },
+  {
+    "id": "sci3d_biodegradable_polymer",
+    "name": "Biodegradable Polymer Cycle 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "biodegradable plastic",
+      "pla",
+      "bioplastics"
+    ],
+    "file": "sci3d_biodegradable_polymer.webp"
+  },
+  {
+    "id": "sci3d_solar_cell",
+    "name": "Silicon Photovoltaic Solar Cell 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "solar cell",
+      "photovoltaic",
+      "pv cell"
+    ],
+    "file": "sci3d_solar_cell.webp"
+  },
+  {
+    "id": "sci3d_supercapacitor",
+    "name": "Supercapacitor Electric Double Layer 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "supercapacitor",
+      "edlc"
+    ],
+    "file": "sci3d_supercapacitor.webp"
+  },
+  {
+    "id": "sci3d_graphene_nanotube",
+    "name": "Graphene & Carbon Nanotube 3D",
+    "cat": "chemistry",
+    "aliases": [
+      "graphene",
+      "carbon nanotube",
+      "cnt"
+    ],
+    "file": "sci3d_graphene_nanotube.webp"
+  },
+  {
+    "id": "sci3d_moment_of_inertia",
+    "name": "Moment of Inertia 3D",
+    "cat": "physics",
+    "aliases": [
+      "moment of inertia",
+      "rotational inertia"
+    ],
+    "file": "sci3d_moment_of_inertia.webp"
+  },
+  {
+    "id": "sci3d_torque_angular_momentum",
+    "name": "Torque & Angular Momentum 3D",
+    "cat": "physics",
+    "aliases": [
+      "torque",
+      "angular momentum",
+      "r cross f"
+    ],
+    "file": "sci3d_torque_angular_momentum.webp"
+  },
+  {
+    "id": "sci3d_gyroscope",
+    "name": "Gyroscope Precession 3D",
+    "cat": "physics",
+    "aliases": [
+      "gyroscope",
+      "precession"
+    ],
+    "file": "sci3d_gyroscope.webp"
+  },
+  {
+    "id": "sci3d_kepler_laws",
+    "name": "Kepler's Three Laws 3D",
+    "cat": "physics",
+    "aliases": [
+      "kepler laws",
+      "planetary orbit",
+      "perihelion",
+      "aphelion"
+    ],
+    "file": "sci3d_kepler_laws.webp"
+  },
+  {
+    "id": "sci3d_escape_velocity",
+    "name": "Escape Velocity & Gravity 3D",
+    "cat": "physics",
+    "aliases": [
+      "escape velocity",
+      "gravitational well"
+    ],
+    "file": "sci3d_escape_velocity.webp"
+  },
+  {
+    "id": "sci3d_geo_vs_polar_orbit",
+    "name": "Geostationary vs Polar Orbits 3D",
+    "cat": "physics",
+    "aliases": [
+      "polar orbit",
+      "leo",
+      "geo orbit"
+    ],
+    "file": "sci3d_geo_vs_polar_orbit.webp"
+  },
+  {
+    "id": "sci3d_cavendish_balance",
+    "name": "Cavendish Torsion Balance 3D",
+    "cat": "physics",
+    "aliases": [
+      "cavendish",
+      "torsion balance",
+      "gravitational constant"
+    ],
+    "file": "sci3d_cavendish_balance.webp"
+  },
+  {
+    "id": "sci3d_banking_road",
+    "name": "Banking of Curved Road 3D",
+    "cat": "physics",
+    "aliases": [
+      "banking of road",
+      "curved road"
+    ],
+    "file": "sci3d_banking_road.webp"
+  },
+  {
+    "id": "sci3d_rolling_motion",
+    "name": "Rolling Motion Without Slipping 3D",
+    "cat": "physics",
+    "aliases": [
+      "rolling motion",
+      "pure rolling"
+    ],
+    "file": "sci3d_rolling_motion.webp"
+  },
+  {
+    "id": "sci3d_bernoulli_wing",
+    "name": "Bernoulli Principle: Airplane Wing Lift 3D",
+    "cat": "physics",
+    "aliases": [
+      "bernoulli",
+      "airfoil",
+      "wing lift"
+    ],
+    "file": "sci3d_bernoulli_wing.webp"
+  },
+  {
+    "id": "sci3d_venturi_meter",
+    "name": "Venturi Meter: Flow Speed 3D",
+    "cat": "physics",
+    "aliases": [
+      "venturi meter",
+      "venturimeter"
+    ],
+    "file": "sci3d_venturi_meter.webp"
+  },
+  {
+    "id": "sci3d_torricelli_law",
+    "name": "Torricelli's Law: Efflux Velocity 3D",
+    "cat": "physics",
+    "aliases": [
+      "torricelli",
+      "efflux velocity"
+    ],
+    "file": "sci3d_torricelli_law.webp"
+  },
+  {
+    "id": "sci3d_capillary_rise",
+    "name": "Capillary Rise: Surface Tension 3D",
+    "cat": "physics",
+    "aliases": [
+      "capillary rise",
+      "surface tension",
+      "meniscus"
+    ],
+    "file": "sci3d_capillary_rise.webp"
+  },
+  {
+    "id": "sci3d_stokes_law",
+    "name": "Stokes' Law: Terminal Velocity 3D",
+    "cat": "physics",
+    "aliases": [
+      "stokes law",
+      "terminal velocity",
+      "viscosity"
+    ],
+    "file": "sci3d_stokes_law.webp"
+  },
+  {
+    "id": "sci3d_stress_strain",
+    "name": "Stress-Strain Curve: Young's Modulus 3D",
+    "cat": "physics",
+    "aliases": [
+      "stress strain",
+      "youngs modulus",
+      "hookes law"
+    ],
+    "file": "sci3d_stress_strain.webp"
+  },
+  {
+    "id": "sci3d_pascals_vases",
+    "name": "Pascal's Vases: Hydrostatic Pressure 3D",
+    "cat": "physics",
+    "aliases": [
+      "pascals vases",
+      "hydrostatic paradox"
+    ],
+    "file": "sci3d_pascals_vases.webp"
+  },
+  {
+    "id": "sci3d_pitot_tube",
+    "name": "Pitot Tube: Airspeed 3D",
+    "cat": "physics",
+    "aliases": [
+      "pitot tube",
+      "airspeed"
+    ],
+    "file": "sci3d_pitot_tube.webp"
+  },
+  {
+    "id": "sci3d_siphon_tube",
+    "name": "Siphon Tube Flow 3D",
+    "cat": "physics",
+    "aliases": [
+      "siphon",
+      "siphon tube"
+    ],
+    "file": "sci3d_siphon_tube.webp"
+  },
+  {
+    "id": "sci3d_carnot_cycle",
+    "name": "Carnot Cycle (P-V Diagram) 3D",
+    "cat": "physics",
+    "aliases": [
+      "carnot cycle",
+      "carnot engine",
+      "pv diagram"
+    ],
+    "file": "sci3d_carnot_cycle.webp"
+  },
+  {
+    "id": "sci3d_otto_diesel_cycle",
+    "name": "Otto Cycle vs Diesel Cycle 3D",
+    "cat": "physics",
+    "aliases": [
+      "otto cycle",
+      "diesel cycle"
+    ],
+    "file": "sci3d_otto_diesel_cycle.webp"
+  },
+  {
+    "id": "sci3d_refrigerator_heat_pump",
+    "name": "Refrigerator & Heat Pump Cycle 3D",
+    "cat": "physics",
+    "aliases": [
+      "refrigerator",
+      "heat pump",
+      "cop"
+    ],
+    "file": "sci3d_refrigerator_heat_pump.webp"
+  },
+  {
+    "id": "sci3d_laws_thermodynamics",
+    "name": "Laws of Thermodynamics 3D",
+    "cat": "physics",
+    "aliases": [
+      "laws of thermodynamics",
+      "zeroth law",
+      "first law",
+      "second law",
+      "entropy"
+    ],
+    "file": "sci3d_laws_thermodynamics.webp"
+  },
+  {
+    "id": "sci3d_kinetic_theory_cube",
+    "name": "Kinetic Theory: Gas Pressure Cube 3D",
+    "cat": "physics",
+    "aliases": [
+      "kinetic theory",
+      "rms speed",
+      "gas pressure"
+    ],
+    "file": "sci3d_kinetic_theory_cube.webp"
+  },
+  {
+    "id": "sci3d_latent_heat_graph",
+    "name": "Specific Heat & Latent Heat Graph 3D",
+    "cat": "physics",
+    "aliases": [
+      "latent heat",
+      "specific heat",
+      "heating curve"
+    ],
+    "file": "sci3d_latent_heat_graph.webp"
+  },
+  {
+    "id": "sci3d_blackbody_radiation",
+    "name": "Blackbody Radiation Curve 3D",
+    "cat": "physics",
+    "aliases": [
+      "blackbody radiation",
+      "planck law",
+      "rayleigh jeans"
+    ],
+    "file": "sci3d_blackbody_radiation.webp"
+  },
+  {
+    "id": "sci3d_wiens_law",
+    "name": "Wien's Displacement Law 3D",
+    "cat": "physics",
+    "aliases": [
+      "wien law",
+      "wiens displacement"
+    ],
+    "file": "sci3d_wiens_law.webp"
+  },
+  {
+    "id": "sci3d_stirling_engine",
+    "name": "Stirling Engine Cutaway 3D",
+    "cat": "physics",
+    "aliases": [
+      "stirling engine",
+      "regenerator"
+    ],
+    "file": "sci3d_stirling_engine.webp"
+  },
+  {
+    "id": "sci3d_electric_field_lines",
+    "name": "Electric Field Lines: Dipole & Point Charge 3D",
+    "cat": "physics",
+    "aliases": [
+      "electric field lines",
+      "electric dipole"
+    ],
+    "file": "sci3d_electric_field_lines.webp"
+  },
+  {
+    "id": "sci3d_gauss_law",
+    "name": "Gauss's Law: Gaussian Surface 3D",
+    "cat": "physics",
+    "aliases": [
+      "gauss law",
+      "gaussian surface",
+      "electric flux"
+    ],
+    "file": "sci3d_gauss_law.webp"
+  },
+  {
+    "id": "sci3d_equipotential",
+    "name": "Equipotential Surfaces 3D",
+    "cat": "physics",
+    "aliases": [
+      "equipotential",
+      "equipotential surface"
+    ],
+    "file": "sci3d_equipotential.webp"
+  },
+  {
+    "id": "sci3d_millikan_oil_drop",
+    "name": "Millikan Oil Drop Experiment 3D",
+    "cat": "physics",
+    "aliases": [
+      "millikan",
+      "oil drop experiment"
+    ],
+    "file": "sci3d_millikan_oil_drop.webp"
+  },
+  {
+    "id": "sci3d_cyclotron",
+    "name": "Cyclotron Particle Accelerator 3D",
+    "cat": "physics",
+    "aliases": [
+      "cyclotron",
+      "dees",
+      "particle accelerator"
+    ],
+    "file": "sci3d_cyclotron.webp"
+  },
+  {
+    "id": "sci3d_bainbridge_ms",
+    "name": "Bainbridge Mass Spectrometer 3D",
+    "cat": "physics",
+    "aliases": [
+      "bainbridge",
+      "velocity selector"
+    ],
+    "file": "sci3d_bainbridge_ms.webp"
+  },
+  {
+    "id": "sci3d_toroid",
+    "name": "Toroid Magnetic Field Coil 3D",
+    "cat": "physics",
+    "aliases": [
+      "toroid",
+      "toroidal coil"
+    ],
+    "file": "sci3d_toroid.webp"
+  },
+  {
+    "id": "sci3d_hysteresis_loop",
+    "name": "Magnetic Hysteresis Loop (B-H) 3D",
+    "cat": "physics",
+    "aliases": [
+      "hysteresis",
+      "bh curve",
+      "coercivity",
+      "remanence"
+    ],
+    "file": "sci3d_hysteresis_loop.webp"
+  },
+  {
+    "id": "sci3d_magnetic_materials",
+    "name": "Diamagnetic, Paramagnetic & Ferromagnetic 3D",
+    "cat": "physics",
+    "aliases": [
+      "diamagnetic",
+      "paramagnetic",
+      "ferromagnetic"
+    ],
+    "file": "sci3d_magnetic_materials.webp"
+  },
+  {
+    "id": "sci3d_lcr_resonance",
+    "name": "LCR Series Resonance Circuit 3D",
+    "cat": "physics",
+    "aliases": [
+      "lcr circuit",
+      "rlc circuit",
+      "resonance frequency"
+    ],
+    "file": "sci3d_lcr_resonance.webp"
+  },
+  {
+    "id": "sci3d_ac_phasor",
+    "name": "AC Phasor Diagram (R, L, C) 3D",
+    "cat": "physics",
+    "aliases": [
+      "phasor diagram",
+      "ac phasor"
+    ],
+    "file": "sci3d_ac_phasor.webp"
+  },
+  {
+    "id": "sci3d_choke_coil",
+    "name": "Choke Coil in Fluorescent Tube 3D",
+    "cat": "physics",
+    "aliases": [
+      "choke coil",
+      "fluorescent tube",
+      "ballast"
+    ],
+    "file": "sci3d_choke_coil.webp"
+  },
+  {
+    "id": "sci3d_em_spectrum",
+    "name": "Electromagnetic Spectrum 3D",
+    "cat": "physics",
+    "aliases": [
+      "electromagnetic spectrum",
+      "em spectrum",
+      "gamma rays",
+      "radio waves"
+    ],
+    "file": "sci3d_em_spectrum.webp"
+  },
+  {
+    "id": "sci3d_hertz_experiment",
+    "name": "Hertz Spark Gap Experiment 3D",
+    "cat": "physics",
+    "aliases": [
+      "hertz experiment",
+      "spark gap"
+    ],
+    "file": "sci3d_hertz_experiment.webp"
+  },
+  {
+    "id": "sci3d_dipole_antenna",
+    "name": "Dipole Antenna & EM Wave 3D",
+    "cat": "physics",
+    "aliases": [
+      "dipole antenna",
+      "electromagnetic wave"
+    ],
+    "file": "sci3d_dipole_antenna.webp"
+  },
+  {
+    "id": "sci3d_polarization",
+    "name": "Polarization of Light (Polaroid) 3D",
+    "cat": "physics",
+    "aliases": [
+      "polarization",
+      "malus law",
+      "polarizer"
+    ],
+    "file": "sci3d_polarization.webp"
+  },
+  {
+    "id": "sci3d_brewster_angle",
+    "name": "Brewster's Angle Polarization 3D",
+    "cat": "physics",
+    "aliases": [
+      "brewster angle",
+      "brewsters law"
+    ],
+    "file": "sci3d_brewster_angle.webp"
+  },
+  {
+    "id": "sci3d_single_slit",
+    "name": "Single Slit Diffraction Pattern 3D",
+    "cat": "physics",
+    "aliases": [
+      "single slit diffraction",
+      "diffraction"
+    ],
+    "file": "sci3d_single_slit.webp"
+  },
+  {
+    "id": "sci3d_myopia_hypermetropia",
+    "name": "Myopia & Hypermetropia Correction 3D",
+    "cat": "physics",
+    "aliases": [
+      "myopia",
+      "hypermetropia",
+      "nearsightedness",
+      "farsightedness"
+    ],
+    "file": "sci3d_myopia_hypermetropia.webp"
+  },
+  {
+    "id": "sci3d_astigmatism_presbyopia",
+    "name": "Astigmatism & Presbyopia Eye 3D",
+    "cat": "physics",
+    "aliases": [
+      "astigmatism",
+      "presbyopia",
+      "cylindrical lens"
+    ],
+    "file": "sci3d_astigmatism_presbyopia.webp"
+  },
+  {
+    "id": "sci3d_galilean_newtonian",
+    "name": "Galilean vs Newtonian Telescope 3D",
+    "cat": "physics",
+    "aliases": [
+      "galilean telescope",
+      "newtonian telescope"
+    ],
+    "file": "sci3d_galilean_newtonian.webp"
+  },
+  {
+    "id": "sci3d_prism_spectrometer",
+    "name": "Prism Spectrometer Setup 3D",
+    "cat": "physics",
+    "aliases": [
+      "prism spectrometer",
+      "spectrometer"
+    ],
+    "file": "sci3d_prism_spectrometer.webp"
+  },
+  {
+    "id": "sci3d_fresnel_biprism",
+    "name": "Fresnel Biprism Interference 3D",
+    "cat": "physics",
+    "aliases": [
+      "fresnel biprism",
+      "biprism"
+    ],
+    "file": "sci3d_fresnel_biprism.webp"
+  },
+  {
+    "id": "sci3d_michelson_interferometer",
+    "name": "Michelson Interferometer 3D",
+    "cat": "physics",
+    "aliases": [
+      "michelson interferometer",
+      "beam splitter"
+    ],
+    "file": "sci3d_michelson_interferometer.webp"
+  },
+  {
+    "id": "sci3d_ruby_laser",
+    "name": "Ruby Laser Population Inversion 3D",
+    "cat": "physics",
+    "aliases": [
+      "ruby laser",
+      "laser",
+      "population inversion",
+      "stimulated emission"
+    ],
+    "file": "sci3d_ruby_laser.webp"
+  },
+  {
+    "id": "sci3d_holography",
+    "name": "Holography 3D Setup 3D",
+    "cat": "physics",
+    "aliases": [
+      "holography",
+      "hologram"
+    ],
+    "file": "sci3d_holography.webp"
+  },
+  {
+    "id": "sci3d_periscope_kaleidoscope",
+    "name": "Periscope & Kaleidoscope Mirrors 3D",
+    "cat": "physics",
+    "aliases": [
+      "periscope",
+      "kaleidoscope"
+    ],
+    "file": "sci3d_periscope_kaleidoscope.webp"
+  },
+  {
+    "id": "sci3d_davisson_germer",
+    "name": "Davisson-Germer Electron Diffraction 3D",
+    "cat": "physics",
+    "aliases": [
+      "davisson germer",
+      "electron diffraction"
+    ],
+    "file": "sci3d_davisson_germer.webp"
+  },
+  {
+    "id": "sci3d_compton_scattering",
+    "name": "Compton Scattering 3D",
+    "cat": "physics",
+    "aliases": [
+      "compton scattering",
+      "compton effect"
+    ],
+    "file": "sci3d_compton_scattering.webp"
+  },
+  {
+    "id": "sci3d_de_broglie_orbit",
+    "name": "de Broglie Matter Waves Orbit 3D",
+    "cat": "physics",
+    "aliases": [
+      "de broglie",
+      "matter waves"
+    ],
+    "file": "sci3d_de_broglie_orbit.webp"
+  },
+  {
+    "id": "sci3d_heisenberg_uncertainty",
+    "name": "Heisenberg Uncertainty Principle 3D",
+    "cat": "physics",
+    "aliases": [
+      "heisenberg",
+      "uncertainty principle",
+      "wave packet"
+    ],
+    "file": "sci3d_heisenberg_uncertainty.webp"
+  },
+  {
+    "id": "sci3d_quantum_tunneling",
+    "name": "Quantum Tunneling 3D",
+    "cat": "physics",
+    "aliases": [
+      "quantum tunneling",
+      "potential barrier"
+    ],
+    "file": "sci3d_quantum_tunneling.webp"
+  },
+  {
+    "id": "sci3d_standard_model",
+    "name": "Standard Model of Particle Physics 3D",
+    "cat": "physics",
+    "aliases": [
+      "standard model",
+      "quarks",
+      "leptons",
+      "higgs boson"
+    ],
+    "file": "sci3d_standard_model.webp"
+  },
+  {
+    "id": "sci3d_lhc_detector",
+    "name": "Large Hadron Collider (LHC) Detector 3D",
+    "cat": "physics",
+    "aliases": [
+      "lhc",
+      "large hadron collider",
+      "particle detector"
+    ],
+    "file": "sci3d_lhc_detector.webp"
+  },
+  {
+    "id": "sci3d_cloud_chamber",
+    "name": "Cloud Chamber Particle Tracks 3D",
+    "cat": "physics",
+    "aliases": [
+      "cloud chamber",
+      "wilson cloud chamber"
+    ],
+    "file": "sci3d_cloud_chamber.webp"
+  },
+  {
+    "id": "sci3d_pet_scan",
+    "name": "PET Scan Positron Annihilation 3D",
+    "cat": "physics",
+    "aliases": [
+      "pet scan",
+      "positron annihilation"
+    ],
+    "file": "sci3d_pet_scan.webp"
+  },
+  {
+    "id": "sci3d_logic_gates",
+    "name": "Logic Gates (AND, OR, NOT, NAND, NOR, XOR) 3D",
+    "cat": "physics",
+    "aliases": [
+      "logic gates",
+      "and gate",
+      "or gate",
+      "nand",
+      "xor"
+    ],
+    "file": "sci3d_logic_gates.webp"
+  },
+  {
+    "id": "sci3d_half_full_adder",
+    "name": "Half Adder & Full Adder Circuits 3D",
+    "cat": "physics",
+    "aliases": [
+      "half adder",
+      "full adder",
+      "binary adder"
+    ],
+    "file": "sci3d_half_full_adder.webp"
+  },
+  {
+    "id": "sci3d_flip_flops",
+    "name": "SR and JK Flip-Flop 3D",
+    "cat": "physics",
+    "aliases": [
+      "flip flop",
+      "sr flip flop",
+      "jk flip flop"
+    ],
+    "file": "sci3d_flip_flops.webp"
+  },
+  {
+    "id": "sci3d_zener_diode",
+    "name": "Zener Diode Voltage Regulator 3D",
+    "cat": "physics",
+    "aliases": [
+      "zener diode",
+      "voltage regulator"
+    ],
+    "file": "sci3d_zener_diode.webp"
+  },
+  {
+    "id": "sci3d_led_photodiode",
+    "name": "LED & Photodiode Cutaway 3D",
+    "cat": "physics",
+    "aliases": [
+      "led",
+      "photodiode",
+      "light emitting diode"
+    ],
+    "file": "sci3d_led_photodiode.webp"
+  },
+  {
+    "id": "sci3d_am_fm_modulation",
+    "name": "AM vs FM Signal Modulation 3D",
+    "cat": "physics",
+    "aliases": [
+      "am fm",
+      "amplitude modulation",
+      "frequency modulation"
+    ],
+    "file": "sci3d_am_fm_modulation.webp"
+  },
+  {
+    "id": "sci3d_fiber_optic_link",
+    "name": "Fiber Optic Communication Link 3D",
+    "cat": "physics",
+    "aliases": [
+      "fiber optic communication",
+      "optical link"
+    ],
+    "file": "sci3d_fiber_optic_link.webp"
+  },
+  {
+    "id": "sci3d_satellite_transponder",
+    "name": "Satellite Transponder Link 3D",
+    "cat": "physics",
+    "aliases": [
+      "satellite transponder",
+      "uplink",
+      "downlink"
+    ],
+    "file": "sci3d_satellite_transponder.webp"
+  },
+  {
+    "id": "sci3d_radar_system",
+    "name": "Radar Detection System 3D",
+    "cat": "physics",
+    "aliases": [
+      "radar",
+      "ppi scope",
+      "target detection"
+    ],
+    "file": "sci3d_radar_system.webp"
+  },
+  {
+    "id": "sci3d_star_lifecycle",
+    "name": "Star Life Cycle & H-R Diagram 3D",
+    "cat": "physics",
+    "aliases": [
+      "star life cycle",
+      "hr diagram",
+      "supernova",
+      "red giant"
+    ],
+    "file": "sci3d_star_lifecycle.webp"
+  },
+  {
+    "id": "sci3d_black_hole",
+    "name": "Black Hole Accretion Disc 3D",
+    "cat": "physics",
+    "aliases": [
+      "black hole",
+      "event horizon",
+      "singularity",
+      "accretion disc"
+    ],
+    "file": "sci3d_black_hole.webp"
+  },
+  {
+    "id": "sci3d_big_bang",
+    "name": "Big Bang & Cosmic Expansion 3D",
+    "cat": "physics",
+    "aliases": [
+      "big bang",
+      "cosmic expansion",
+      "cmb"
+    ],
+    "file": "sci3d_big_bang.webp"
+  },
+  {
+    "id": "sci3d_seismic_waves",
+    "name": "Seismic P-Waves & S-Waves 3D",
+    "cat": "physics",
+    "aliases": [
+      "seismic waves",
+      "p wave",
+      "s wave",
+      "earthquake"
+    ],
+    "file": "sci3d_seismic_waves.webp"
+  },
+  {
+    "id": "sci3d_seismograph",
+    "name": "Seismograph Earthquake Recorder 3D",
+    "cat": "physics",
+    "aliases": [
+      "seismograph",
+      "seismogram"
+    ],
+    "file": "sci3d_seismograph.webp"
+  },
+  {
+    "id": "sci3d_wind_turbine",
+    "name": "Wind Turbine Generator Cutaway 3D",
+    "cat": "physics",
+    "aliases": [
+      "wind turbine",
+      "windmill",
+      "nacelle"
+    ],
+    "file": "sci3d_wind_turbine.webp"
+  },
+  {
+    "id": "sci3d_hydroelectric_dam",
+    "name": "Hydroelectric Dam & Pelton Turbine 3D",
+    "cat": "physics",
+    "aliases": [
+      "hydroelectric dam",
+      "pelton turbine",
+      "hydropower"
+    ],
+    "file": "sci3d_hydroelectric_dam.webp"
+  },
+  {
+    "id": "sci3d_geothermal_plant",
+    "name": "Geothermal Power Plant 3D",
+    "cat": "physics",
+    "aliases": [
+      "geothermal",
+      "geothermal power plant"
+    ],
+    "file": "sci3d_geothermal_plant.webp"
+  },
+  {
+    "id": "sci3d_maglev_train",
+    "name": "Maglev Train Magnetic Levitation 3D",
+    "cat": "physics",
+    "aliases": [
+      "maglev",
+      "magnetic levitation",
+      "maglev train"
+    ],
+    "file": "sci3d_maglev_train.webp"
+  },
+  {
+    "id": "zebra",
+    "name": "Zebra 3D",
+    "cat": "animals",
+    "aliases": [
+      "zebra",
+      "striped horse"
+    ],
+    "file": "zebra.webp"
+  },
+  {
+    "id": "cheetah",
+    "name": "Cheetah 3D",
+    "cat": "animals",
+    "aliases": [
+      "cheetah",
+      "leopard",
+      "fast cat"
+    ],
+    "file": "cheetah.webp"
+  },
+  {
+    "id": "gorilla",
+    "name": "Gorilla 3D",
+    "cat": "animals",
+    "aliases": [
+      "gorilla",
+      "ape",
+      "monkey",
+      "chimpanzee"
+    ],
+    "file": "gorilla.webp"
+  },
+  {
+    "id": "rhinoceros",
+    "name": "Rhinoceros 3D",
+    "cat": "animals",
+    "aliases": [
+      "rhino",
+      "rhinoceros",
+      "genda"
+    ],
+    "file": "rhinoceros.webp"
+  },
+  {
+    "id": "hippopotamus",
+    "name": "Hippopotamus 3D",
+    "cat": "animals",
+    "aliases": [
+      "hippo",
+      "hippopotamus",
+      "water horse"
+    ],
+    "file": "hippopotamus.webp"
+  },
+  {
+    "id": "dog",
+    "name": "Golden Retriever Dog 3D",
+    "cat": "animals",
+    "aliases": [
+      "dog",
+      "puppy",
+      "kutta",
+      "golden retriever"
+    ],
+    "file": "dog.webp"
+  },
+  {
+    "id": "cat",
+    "name": "Tabby Cat 3D",
+    "cat": "animals",
+    "aliases": [
+      "cat",
+      "kitten",
+      "billi"
+    ],
+    "file": "cat.webp"
+  },
+  {
+    "id": "horse",
+    "name": "Brown Horse 3D",
+    "cat": "animals",
+    "aliases": [
+      "horse",
+      "ghoda",
+      "stallion",
+      "pony"
+    ],
+    "file": "horse.webp"
+  },
+  {
+    "id": "cow",
+    "name": "Dairy Cow 3D",
+    "cat": "animals",
+    "aliases": [
+      "cow",
+      "gaay",
+      "cattle",
+      "bull"
+    ],
+    "file": "cow.webp"
+  },
+  {
+    "id": "goat",
+    "name": "Goat 3D",
+    "cat": "animals",
+    "aliases": [
+      "goat",
+      "bakri"
+    ],
+    "file": "goat.webp"
+  },
+  {
+    "id": "sheep",
+    "name": "Fluffy Sheep 3D",
+    "cat": "animals",
+    "aliases": [
+      "sheep",
+      "lamb",
+      "bhed"
+    ],
+    "file": "sheep.webp"
+  },
+  {
+    "id": "rabbit",
+    "name": "White Rabbit 3D",
+    "cat": "animals",
+    "aliases": [
+      "rabbit",
+      "bunny",
+      "khargosh"
+    ],
+    "file": "rabbit.webp"
+  },
+  {
+    "id": "duck",
+    "name": "Duck 3D",
+    "cat": "animals",
+    "aliases": [
+      "duck",
+      "batakh",
+      "mallard"
+    ],
+    "file": "duck.webp"
+  },
+  {
+    "id": "rooster",
+    "name": "Rooster 3D",
+    "cat": "animals",
+    "aliases": [
+      "rooster",
+      "cock",
+      "hen",
+      "chicken",
+      "murga"
+    ],
+    "file": "rooster.webp"
+  },
+  {
+    "id": "whale",
+    "name": "Blue Whale 3D",
+    "cat": "animals",
+    "aliases": [
+      "whale",
+      "blue whale"
+    ],
+    "file": "whale.webp"
+  },
+  {
+    "id": "shark",
+    "name": "Great White Shark 3D",
+    "cat": "animals",
+    "aliases": [
+      "shark",
+      "great white shark"
+    ],
+    "file": "shark.webp"
+  },
+  {
+    "id": "turtle",
+    "name": "Sea Turtle 3D",
+    "cat": "animals",
+    "aliases": [
+      "turtle",
+      "tortoise",
+      "kachhua"
+    ],
+    "file": "turtle.webp"
+  },
+  {
+    "id": "octopus",
+    "name": "Octopus 3D",
+    "cat": "animals",
+    "aliases": [
+      "octopus",
+      "tentacles"
+    ],
+    "file": "octopus.webp"
+  },
+  {
+    "id": "crocodile",
+    "name": "Crocodile 3D",
+    "cat": "animals",
+    "aliases": [
+      "crocodile",
+      "alligator",
+      "magarmach"
+    ],
+    "file": "crocodile.webp"
+  },
+  {
+    "id": "snake",
+    "name": "King Cobra Snake 3D",
+    "cat": "animals",
+    "aliases": [
+      "snake",
+      "cobra",
+      "king cobra",
+      "saanp"
+    ],
+    "file": "snake.webp"
+  },
+  {
+    "id": "penguin",
+    "name": "Emperor Penguin 3D",
+    "cat": "animals",
+    "aliases": [
+      "penguin",
+      "antarctica bird"
+    ],
+    "file": "penguin.webp"
+  },
+  {
+    "id": "frog",
+    "name": "Green Tree Frog 3D",
+    "cat": "animals",
+    "aliases": [
+      "frog",
+      "toad",
+      "mendhak"
+    ],
+    "file": "frog.webp"
+  },
+  {
+    "id": "owl",
+    "name": "Snowy Owl 3D",
+    "cat": "animals",
+    "aliases": [
+      "owl",
+      "ullu"
+    ],
+    "file": "owl.webp"
+  },
+  {
+    "id": "parrot",
+    "name": "Scarlet Macaw Parrot 3D",
+    "cat": "animals",
+    "aliases": [
+      "parrot",
+      "macaw",
+      "tota"
+    ],
+    "file": "parrot.webp"
+  },
+  {
+    "id": "bee",
+    "name": "Honeybee 3D",
+    "cat": "animals",
+    "aliases": [
+      "bee",
+      "honeybee",
+      "madhumakkhi"
+    ],
+    "file": "bee.webp"
+  },
+  {
+    "id": "trex",
+    "name": "T-Rex Dinosaur 3D",
+    "cat": "animals",
+    "aliases": [
+      "t-rex",
+      "trex",
+      "dinosaur",
+      "tyrannosaurus"
+    ],
+    "file": "trex.webp"
+  },
+  {
+    "id": "triceratops",
+    "name": "Triceratops Dinosaur 3D",
+    "cat": "animals",
+    "aliases": [
+      "triceratops",
+      "horned dinosaur"
+    ],
+    "file": "triceratops.webp"
+  },
+  {
+    "id": "goku",
+    "name": "Son Goku 3D",
+    "cat": "anime",
+    "aliases": [
+      "goku",
+      "son goku",
+      "dragon ball",
+      "saiyan"
+    ],
+    "file": "goku.webp"
+  },
+  {
+    "id": "luffy",
+    "name": "Monkey D. Luffy 3D",
+    "cat": "anime",
+    "aliases": [
+      "luffy",
+      "one piece",
+      "straw hat"
+    ],
+    "file": "luffy.webp"
+  },
+  {
+    "id": "tanjiro",
+    "name": "Tanjiro Kamado 3D",
+    "cat": "anime",
+    "aliases": [
+      "tanjiro",
+      "demon slayer",
+      "kamado"
+    ],
+    "file": "tanjiro.webp"
+  },
+  {
+    "id": "gojo",
+    "name": "Satoru Gojo 3D",
+    "cat": "anime",
+    "aliases": [
+      "gojo",
+      "satoru gojo",
+      "jujutsu kaisen"
+    ],
+    "file": "gojo.webp"
+  },
+  {
+    "id": "pikachu",
+    "name": "Pikachu 3D",
+    "cat": "anime",
+    "aliases": [
+      "pikachu",
+      "pokemon",
+      "electric mouse"
+    ],
+    "file": "pikachu.webp"
+  },
+  {
+    "id": "levi",
+    "name": "Levi Ackerman 3D",
+    "cat": "anime",
+    "aliases": [
+      "levi",
+      "levi ackerman",
+      "attack on titan"
+    ],
+    "file": "levi.webp"
+  },
+  {
+    "id": "ichigo",
+    "name": "Ichigo Kurosaki 3D",
+    "cat": "anime",
+    "aliases": [
+      "ichigo",
+      "bleach",
+      "kurosaki"
+    ],
+    "file": "ichigo.webp"
+  },
+  {
+    "id": "kakashi",
+    "name": "Kakashi Hatake 3D",
+    "cat": "anime",
+    "aliases": [
+      "kakashi",
+      "kakashi hatake",
+      "copy ninja"
+    ],
+    "file": "kakashi.webp"
+  },
+  {
+    "id": "teacher",
+    "name": "Teacher 3D",
+    "cat": "characters",
+    "aliases": [
+      "teacher",
+      "madam",
+      "professor",
+      "educator"
+    ],
+    "file": "teacher.webp"
+  },
+  {
+    "id": "doctor",
+    "name": "Doctor 3D",
+    "cat": "characters",
+    "aliases": [
+      "doctor",
+      "physician",
+      "medical doctor"
+    ],
+    "file": "doctor.webp"
+  },
+  {
+    "id": "scientist",
+    "name": "Scientist 3D",
+    "cat": "characters",
+    "aliases": [
+      "scientist",
+      "researcher",
+      "chemist"
+    ],
+    "file": "scientist.webp"
+  },
+  {
+    "id": "astronaut",
+    "name": "Astronaut 3D",
+    "cat": "characters",
+    "aliases": [
+      "astronaut",
+      "spaceman",
+      "cosmonaut"
+    ],
+    "file": "astronaut.webp"
+  },
+  {
+    "id": "firefighter",
+    "name": "Firefighter 3D",
+    "cat": "characters",
+    "aliases": [
+      "firefighter",
+      "fireman"
+    ],
+    "file": "firefighter.webp"
+  },
+  {
+    "id": "police_officer",
+    "name": "Police Officer 3D",
+    "cat": "characters",
+    "aliases": [
+      "police",
+      "police officer",
+      "cop"
+    ],
+    "file": "police_officer.webp"
+  },
+  {
+    "id": "chef",
+    "name": "Master Chef 3D",
+    "cat": "characters",
+    "aliases": [
+      "chef",
+      "cook",
+      "baker"
+    ],
+    "file": "chef.webp"
+  },
+  {
+    "id": "boy",
+    "name": "School Boy 3D",
+    "cat": "characters",
+    "aliases": [
+      "boy",
+      "student boy",
+      "kid",
+      "ladka"
+    ],
+    "file": "boy.webp"
+  },
+  {
+    "id": "girl",
+    "name": "School Girl 3D",
+    "cat": "characters",
+    "aliases": [
+      "girl",
+      "student girl",
+      "ladki"
+    ],
+    "file": "girl.webp"
+  },
+  {
+    "id": "robot",
+    "name": "Friendly Robot 3D",
+    "cat": "characters",
+    "aliases": [
+      "robot",
+      "ai bot",
+      "android",
+      "cyborg"
+    ],
+    "file": "robot.webp"
+  },
+  {
+    "id": "wizard",
+    "name": "Fantasy Wizard 3D",
+    "cat": "characters",
+    "aliases": [
+      "wizard",
+      "mage",
+      "sorcerer",
+      "jadugar"
+    ],
+    "file": "wizard.webp"
+  },
+  {
+    "id": "knight",
+    "name": "Medieval Knight 3D",
+    "cat": "characters",
+    "aliases": [
+      "knight",
+      "warrior",
+      "paladin",
+      "armor"
+    ],
+    "file": "knight.webp"
+  },
+  {
+    "id": "ninja",
+    "name": "Shadow Ninja 3D",
+    "cat": "characters",
+    "aliases": [
+      "ninja",
+      "shinobi"
+    ],
+    "file": "ninja.webp"
+  },
+  {
+    "id": "pirate",
+    "name": "Pirate Captain 3D",
+    "cat": "characters",
+    "aliases": [
+      "pirate",
+      "captain",
+      "buccaneer"
+    ],
+    "file": "pirate.webp"
+  },
+  {
+    "id": "superhero",
+    "name": "Superhero 3D",
+    "cat": "characters",
+    "aliases": [
+      "superhero",
+      "hero",
+      "cape hero"
+    ],
+    "file": "superhero.webp"
+  },
+  {
+    "id": "samurai",
+    "name": "Samurai Warrior 3D",
+    "cat": "characters",
+    "aliases": [
+      "samurai",
+      "katana warrior"
+    ],
+    "file": "samurai.webp"
+  },
+  {
+    "id": "cowboy",
+    "name": "Cowboy 3D",
+    "cat": "characters",
+    "aliases": [
+      "cowboy",
+      "sheriff",
+      "western"
+    ],
+    "file": "cowboy.webp"
+  },
+  {
+    "id": "explorer",
+    "name": "Jungle Explorer 3D",
+    "cat": "characters",
+    "aliases": [
+      "explorer",
+      "adventurer",
+      "scout"
+    ],
+    "file": "explorer.webp"
+  }
+]

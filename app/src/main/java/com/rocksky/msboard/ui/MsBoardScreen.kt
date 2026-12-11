@@ -242,6 +242,7 @@ import com.rocksky.msboard.ui.icons.TimerClockIcon
 import com.rocksky.msboard.ui.icons.UndoIcon
 import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.utils.PptxExporter
+import com.rocksky.msboard.utils.ScienceImageLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -300,7 +301,7 @@ fun MsBoardScreen() {
 
     val savedSessionPages = remember {
         BoardRepository.loadPagesLocally(context)?.takeIf { list ->
-            list.size > 1 || list.any { it.strokes.isNotEmpty() || it.textItems.isNotEmpty() || it.images.isNotEmpty() || it.sketchfabModels.isNotEmpty() }
+            list.size > 1 || list.any { it.strokes.isNotEmpty() || it.textItems.isNotEmpty() || it.images.isNotEmpty() || it.backgroundBitmap != null || it.mediaItems.isNotEmpty() || it.sketchfabModels.isNotEmpty() }
         }
     }
     var showRestoreSavedDialog by remember { mutableStateOf(savedSessionPages != null) }
@@ -439,6 +440,13 @@ fun MsBoardScreen() {
     val shapePenBatch = remember { mutableStateListOf<BoardStroke>() }
     var shapePenTrigger by remember { mutableIntStateOf(0) }
     var shapePenToast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(shapePenToast) {
+        val current = shapePenToast
+        if (current != null && current != "__ANALYZING__") {
+            delay(1400L)
+            if (shapePenToast == current) shapePenToast = null
+        }
+    }
     var offlineShapePicker by remember { mutableStateOf<AiShapePenEngine.ShapePenOfflineState?>(null) }
     var inkBatchTrigger by remember { mutableStateOf(0) }
     LaunchedEffect(handwritingEnabled) {
@@ -487,21 +495,63 @@ fun MsBoardScreen() {
 
     // Settings inputs
     var cloudUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "cloud_sync_url")) }
-    var geminiKeyInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "gemini_api_key")) }
+    var geminiApiKey by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "gemini_api_key").ifBlank {
+                val legacy = BoardRepository.loadConfig(context, "ai_api_key")
+                if (legacy.startsWith("AIza")) legacy else ""
+            }
+        )
+    }
+    var geminiModelId by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "gemini_model_id").ifBlank {
+                val legacyM = BoardRepository.loadConfig(context, "ai_model_id")
+                if (legacyM.startsWith("gemini", ignoreCase = true)) legacyM else "gemini-2.5-flash"
+            }
+        )
+    }
+    var nvidiaApiKey by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "nvidia_api_key").ifBlank {
+                val legacy = BoardRepository.loadConfig(context, "ai_api_key")
+                if (legacy.startsWith("nvapi-")) legacy else ""
+            }
+        )
+    }
+    var nvidiaModelId by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "nvidia_model_id").ifBlank {
+                val legacyM = BoardRepository.loadConfig(context, "ai_model_id")
+                if (legacyM.contains("/")) legacyM else AiToolRouter.DEFAULT_MODEL_ID
+            }
+        )
+    }
+    var activeAiProvider by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "active_ai_provider").ifBlank {
+                val legacyK = BoardRepository.loadConfig(context, "ai_api_key")
+                val legacyM = BoardRepository.loadConfig(context, "ai_model_id")
+                if (legacyK.startsWith("AIza") || (legacyM.startsWith("gemini", ignoreCase = true) && !legacyK.startsWith("nvapi-"))) "Gemini" else "NVIDIA"
+            }
+        )
+    }
     var aiApiKey by remember {
         mutableStateOf(
-            BoardRepository.loadConfig(context, "ai_api_key").ifBlank { BoardRepository.loadConfig(context, "gemini_api_key") }
+            if (activeAiProvider == "Gemini") geminiApiKey.ifBlank { BoardRepository.loadConfig(context, "ai_api_key") }
+            else nvidiaApiKey.ifBlank { BoardRepository.loadConfig(context, "ai_api_key") }
         )
     }
     var aiModelId by remember {
         mutableStateOf(
-            BoardRepository.loadConfig(context, "ai_model_id").ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
+            if (activeAiProvider == "Gemini") geminiModelId
+            else nvidiaModelId
         )
     }
     LaunchedEffect(shapePenTrigger) {
         if (shapePenTrigger == 0 || shapePenBatch.isEmpty()) return@LaunchedEffect
         offlineShapePicker = null
-        delay(3000L)
+        delay(1600L)
         val batch = shapePenBatch.toList()
         shapePenBatch.clear()
         if (batch.isEmpty()) return@LaunchedEffect
@@ -533,7 +583,7 @@ fun MsBoardScreen() {
                 mutatePage {
                     it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
                 }
-                shapePenToast = "✨ ${outcome.matchedName}"
+                shapePenToast = outcome.matchedName
                 delay(1600L)
                 shapePenToast = null
             }
@@ -956,11 +1006,11 @@ fun MsBoardScreen() {
 
     val agentActions = remember(currentPageIdx) {
         object : AgentActions {
-            override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?) {
+            override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String) {
                 val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
                 val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
                 val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
-                aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor))
+                aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor, fontStyleName = fontStyleName))
             }
             override fun drawStroke(stroke: BoardStroke) {
                 val safeColor = if (stroke.isRainbow) stroke.color else adaptColorForBoard(stroke.color, pages[currentPageIdx])
@@ -1017,11 +1067,127 @@ fun MsBoardScreen() {
                 val cur = pages[currentPageIdx]
                 pages[currentPageIdx] = cur.copy(title = title)
             }
+            override fun listPagesJson(): String {
+                val arr = org.json.JSONArray()
+                pages.forEachIndexed { idx, pg ->
+                    arr.put(
+                        org.json.JSONObject()
+                            .put("pageNumber", idx + 1)
+                            .put("title", pg.title)
+                            .put("items", pg.textItems.size + pg.strokes.size + pg.images.size)
+                            .put("isCurrent", idx == currentPageIdx)
+                    )
+                }
+                return arr.toString()
+            }
             override fun deleteCurrentPage(): Boolean {
                 if (pages.size <= 1) return false
                 pages.removeAt(currentPageIdx)
                 currentPageIdx = currentPageIdx.coerceAtMost(pages.lastIndex)
                 return true
+            }
+            override fun deletePageNumber(pageNumber1Based: Int?): Boolean {
+                if (pages.size <= 1) return false
+                val targetIdx = if (pageNumber1Based != null) pageNumber1Based - 1 else currentPageIdx
+                if (targetIdx !in pages.indices) return false
+                pages.removeAt(targetIdx)
+                currentPageIdx = currentPageIdx.coerceAtMost(pages.lastIndex)
+                return true
+            }
+            override fun searchScienceImages(query: String, subject: String?): String {
+                val arr = org.json.JSONArray()
+                val seen = HashSet<String>()
+                val bundled3D = com.rocksky.msboard.utils.BlueprintImageLibrary.searchBundled(context, query, subject, limit = 6)
+                bundled3D.forEach { e ->
+                    if (seen.add(e.name.lowercase())) {
+                        arr.put(
+                            org.json.JSONObject()
+                                .put("title", e.name)
+                                .put("subject", e.cat)
+                                .put("type", "3D")
+                        )
+                    }
+                }
+                val hits = ScienceImageLibrary.search(context, query, subject, limit = 8)
+                hits.forEach { e ->
+                    if (arr.length() < 10 && seen.add(e.title.lowercase())) {
+                        arr.put(
+                            org.json.JSONObject()
+                                .put("title", e.title)
+                                .put("subject", e.subject)
+                                .put("class", e.classLevel)
+                        )
+                    }
+                }
+                return arr.toString()
+            }
+            override fun insertScienceImage(query: String, x: Float, y: Float, sizeDp: Float): String? {
+                val pos = Offset(x, y)
+                val sz = sizeDp.coerceIn(160f, 520f)
+                // Priority 1: High-detail 3D Science WebP diagrams (with labeled parts)
+                val bundled3D = com.rocksky.msboard.utils.BlueprintImageLibrary.findBundled(context, query)
+                if (bundled3D != null) {
+                    val bmp3D = com.rocksky.msboard.utils.BlueprintImageLibrary.loadBundledBitmap(context, bundled3D)
+                    if (bmp3D != null) {
+                        mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bmp3D, pos, sz)) }
+                        return bundled3D.name
+                    }
+                }
+                // Priority 2: Live Wikipedia/Wikimedia real textbook diagram auto-fetch
+                val online = com.rocksky.msboard.utils.BlueprintImageLibrary.fetchOnlineRealBitmap(context, "$query diagram")
+                if (online != null) {
+                    mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), online.second, pos, sz)) }
+                    return online.first
+                }
+                // Priority 3: Offline 514 Class 9-12 Science Diagrams fallback
+                val hit = ScienceImageLibrary.search(context, query, limit = 1).firstOrNull() ?: return null
+                val bmp = ScienceImageLibrary.loadBitmap(context, hit) ?: return null
+                mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bmp, pos, sz)) }
+                return "${hit.title} (Class ${hit.classLevel} ${hit.subject})"
+            }
+            override fun insertBlueprintImage(name: String, x: Float, y: Float, sizeDp: Float, showLabels: Boolean): String? {
+                val pos = Offset(x.coerceAtLeast(24f), y.coerceAtLeast(24f))
+                val sz = sizeDp.coerceIn(160f, 500f)
+
+                // Tier 1: Bundled 4-5KB real 3D WebP renders (48 iconic characters, animals, landmarks, objects)
+                val bundled = com.rocksky.msboard.utils.BlueprintImageLibrary.findBundled(context, name)
+                if (bundled != null) {
+                    val bBmp = com.rocksky.msboard.utils.BlueprintImageLibrary.loadBundledBitmap(context, bundled)
+                    if (bBmp != null) {
+                        mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bBmp, pos, sz)) }
+                        return bundled.name
+                    }
+                }
+
+                // Tier 2: Bundled 514 Class 9-12 Science Diagrams
+                val sciHit = ScienceImageLibrary.search(context, name, limit = 1).firstOrNull()
+                if (sciHit != null && name.trim().lowercase().split(Regex("\\s+")).any { tok -> tok.length >= 4 && sciHit.title.lowercase().contains(tok) }) {
+                    val sciBmp = ScienceImageLibrary.loadBitmap(context, sciHit)
+                    if (sciBmp != null) {
+                        mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), sciBmp, pos, sz)) }
+                        return sciHit.title
+                    }
+                }
+
+                // Tier 3: Live Wikipedia/Wikimedia real image fetch + ~5KB local cache
+                val online = com.rocksky.msboard.utils.BlueprintImageLibrary.fetchOnlineRealBitmap(context, name)
+                if (online != null) {
+                    mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), online.second, pos, sz)) }
+                    return online.first
+                }
+
+                // Tier 4: Offline 3D-shaded BlueprintRenderer fallback
+                val entry = AiBlueprintEngine.findBlueprint(name) ?: return null
+                val curBg = currentPage.background
+                val darkBg = curBg == BoardBackground.DARK_SLATE || curBg == BoardBackground.BLACKBOARD
+                val bmp = com.rocksky.msboard.ai.BlueprintRenderer.renderBlueprintBitmap(
+                    entry = entry,
+                    sizePx = 512,
+                    darkBoard = darkBg,
+                    showLabels = showLabels
+                )
+                mutatePage { cur -> cur.copy(images = cur.images + BoardImageItem(System.nanoTime(), bmp, pos, sz)) }
+                return entry.name
             }
             override fun clearCurrentPage() {
                 mutatePage { cur ->
@@ -2126,8 +2292,11 @@ fun MsBoardScreen() {
                 handwritingRecognition = handwritingEnabled,
                 pressureSensitivity = pressureEnabled,
                 autoSave = autoSaveEnabled,
-                apiKey = aiApiKey,
-                modelId = aiModelId,
+                activeProvider = activeAiProvider,
+                geminiApiKey = geminiApiKey,
+                geminiModelId = geminiModelId,
+                nvidiaApiKey = nvidiaApiKey,
+                nvidiaModelId = nvidiaModelId,
                 statusNote = settingsStatusNote,
                 onTogglePalmEraser = { v ->
                     palmEraserEnabled = v
@@ -2167,21 +2336,35 @@ fun MsBoardScreen() {
                     if (v) BoardRepository.savePagesLocally(context, pages.toList())
                     settingsStatusNote = if (v) "Auto Save enabled." else "Auto Save paused (manual Save available)."
                 },
-                onSaveApiConfig = { newKey, newModel ->
-                    val cleanKey = newKey.trim()
-                    val cleanModel = newModel.trim().removePrefix("models/").trim()
-                    aiApiKey = cleanKey
-                    aiModelId = cleanModel.ifBlank {
-                        if (cleanKey.startsWith("AIza")) "gemini-2.5-flash" else AiToolRouter.DEFAULT_MODEL_ID
-                    }
-                    if (cleanKey.startsWith("AIza")) {
+                onSaveProviderConfigs = { actProv, gKey, gModel, nKey, nModel ->
+                    activeAiProvider = actProv
+                    geminiApiKey = gKey.trim()
+                    geminiModelId = gModel.trim().removePrefix("models/").trim().ifBlank { "gemini-2.5-flash" }
+                    nvidiaApiKey = nKey.trim()
+                    nvidiaModelId = nModel.trim().ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
+
+                    BoardRepository.saveConfig(context, "active_ai_provider", activeAiProvider)
+                    BoardRepository.saveConfig(context, "gemini_api_key", geminiApiKey)
+                    BoardRepository.saveConfig(context, "gemini_model_id", geminiModelId)
+                    BoardRepository.saveConfig(context, "nvidia_api_key", nvidiaApiKey)
+                    BoardRepository.saveConfig(context, "nvidia_model_id", nvidiaModelId)
+
+                    if (activeAiProvider == "Gemini") {
+                        aiApiKey = geminiApiKey
+                        aiModelId = geminiModelId
                         BoardRepository.saveConfig(context, "ai_base_url", "https://generativelanguage.googleapis.com/v1beta")
-                    } else if (cleanKey.startsWith("nvapi-")) {
+                    } else {
+                        aiApiKey = nvidiaApiKey
+                        aiModelId = nvidiaModelId
                         BoardRepository.saveConfig(context, "ai_base_url", AiToolRouter.DEFAULT_BASE_URL)
                     }
                     BoardRepository.saveConfig(context, "ai_api_key", aiApiKey)
                     BoardRepository.saveConfig(context, "ai_model_id", aiModelId)
-                    settingsStatusNote = if (aiApiKey.isNotBlank()) "Saved ($aiModelId) ✓" else "API Key cleared."
+                    settingsStatusNote = if (aiApiKey.isNotBlank()) {
+                        "$activeAiProvider ON ($aiModelId) ✓"
+                    } else {
+                        "$activeAiProvider ON — enter its API Key!"
+                    }
                 },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
@@ -3166,7 +3349,7 @@ private fun OfflineShapePickerOverlay(
                                 it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
                             }
                             onDismiss()
-                            onToast("✨ ${cand.name}")
+                            onToast(cand.name)
                         }
                         .padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -4472,6 +4655,7 @@ private fun OpenSavedProjectDialog(
                                                 pages.clear()
                                                 pages.addAll(imported)
                                                 onCurrentPageIdxChange(0)
+                                                BoardRepository.savePagesLocally(context, pages.toList())
                                                 onMenuStatusMsg("Opened ${file.name}")
                                             } else {
                                                 onMenuStatusMsg("Could not open ${file.name}")

@@ -153,7 +153,8 @@ data class BoardTextItem(
     val fontSizeSp: Float = 18f,
     val isBold: Boolean = false,
     val bgColor: Color? = null,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val fontStyleName: String = "sans"
 )
 
 data class Board3DObject(

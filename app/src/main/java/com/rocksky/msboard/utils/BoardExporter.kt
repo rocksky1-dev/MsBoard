@@ -326,6 +326,7 @@ object BoardExporter {
             textPaint.color = item.color.toArgb()
             textPaint.textSize = item.fontSizeSp * textDensity
             textPaint.isFakeBoldText = item.isBold
+            textPaint.typeface = BoardFontCatalog.resolveTypeface(item.fontStyleName, item.isBold)
             val maxWrapW = (srcW - item.position.x - 24f).coerceAtLeast(220f).toInt()
             val layout = StaticLayout.Builder
                 .obtain(item.text, 0, item.text.length, textPaint, maxWrapW)

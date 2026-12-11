@@ -79,6 +79,7 @@ import com.rocksky.msboard.model.PenInputMode
 import com.rocksky.msboard.model.PenStyle
 import com.rocksky.msboard.model.ShapeKind
 import com.rocksky.msboard.ui.theme.MsColors
+import com.rocksky.msboard.utils.BoardFontCatalog
 import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -617,8 +618,8 @@ fun BoardCanvas(
                 } else {
                     val bmpW = imgBmp.width.toFloat().coerceAtLeast(1f)
                     val bmpH = imgBmp.height.toFloat().coerceAtLeast(1f)
-                    val topReservePx = with(density) { 8.dp.toPx() }
-                    val bottomReservePx = with(density) { 90.dp.toPx() }
+                    val topReservePx = 0f
+                    val bottomReservePx = with(density) { 62.dp.toPx() }
                     val availW = canvasSizePx.width.toFloat().coerceAtLeast(1f)
                     val availH = (canvasSizePx.height.toFloat() - topReservePx - bottomReservePx).coerceAtLeast(1f)
                     val fitScale = minOf(availW / bmpW, availH / bmpH)
@@ -829,6 +830,7 @@ fun BoardCanvas(
                         if (!item.isLocked) onMoveText(item.id, dragAmount)
                     }
                 }
+            val fontSpec = BoardFontCatalog.resolve(item.fontStyleName)
             if (item.bgColor != null) {
                 Box(
                     modifier = mod
@@ -842,7 +844,10 @@ fun BoardCanvas(
                         text = item.text,
                         color = item.color,
                         fontSize = item.fontSizeSp.sp,
-                        fontWeight = if (item.isBold) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = fontSpec.family,
+                        fontWeight = if (item.isBold) FontWeight.Bold else fontSpec.weight,
+                        fontStyle = fontSpec.style,
+                        letterSpacing = fontSpec.letterSpacing,
                         modifier = Modifier.padding(end = 18.dp)
                     )
                     Text(
@@ -858,7 +863,10 @@ fun BoardCanvas(
                     text = item.text,
                     color = item.color,
                     fontSize = item.fontSizeSp.sp,
-                    fontWeight = if (item.isBold) FontWeight.Bold else FontWeight.Normal,
+                    fontFamily = fontSpec.family,
+                    fontWeight = if (item.isBold) FontWeight.Bold else fontSpec.weight,
+                    fontStyle = fontSpec.style,
+                    letterSpacing = fontSpec.letterSpacing,
                     modifier = mod.widthIn(max = 680.dp)
                 )
             }

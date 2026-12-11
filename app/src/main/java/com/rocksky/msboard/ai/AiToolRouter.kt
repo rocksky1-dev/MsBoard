@@ -38,11 +38,15 @@ object AiToolRouter {
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
         "FULL 3D DRAWING RULE: You can draw true 3D shaded, lit, depth-projected objects directly on the board! Use draw_3d_object(kind=cube|sphere|saturn|torus|dna_helix|atom|cylinder|cone|pyramid|house, ...) for 3D shapes/science, draw_3d_surface(expression=...) for 3D math graphs z=f(x,y), draw_3d_mesh(vertices=..., edges=...) for ANY custom 3D structure, OR search_and_load_3d_model for an interactive WebGL viewport. " +
         "AGENTIC REASONING RULE: Think step-by-step like a multi-step agent. Inspect BOARD_JSON & free_space_hint, call multiple tools cleanly in sequence or parallel, verify outputs, and never leave tasks half-done (e.g. if user says run 10s stopwatch, call control_stopwatch with start + autoStopAfterSec=10). " +
-        "BLUEPRINT LIBRARY RULE (1,170+ 2D DIAGRAMS): You have a built-in library of 1,170+ real 2D vector blueprints (all animals, birds, marine life, insects, dinosaurs, fruits, vegetables, plants, food, anime like Goku/Naruto/Tanjiro/Luffy/Gojo, cartoons like Motu/Patlu/Doraemon/Bheem/Dambu/Bablu, superheroes like Spider-Man/Iron Man/Thor/Batman, people like Boy/Girl/Teacher/Astronaut, scenery like Sky/Clouds/Sun/Moon/Road/Interstellar, vehicles, landmarks, human anatomy, biology, chemistry atoms, physics, electronics, tools, music, sports). Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
+        "BLUEPRINT & 3D SCIENCE LIBRARY RULE (540+ STUDIO 3D IMAGES + 1,170+ VECTORS): You have 450+ detailed labeled 3D Science diagrams (Biology, Chemistry, Physics), 36+ Pixar-style 3D Animals (lion, tiger, elephant, dolphin, eagle, peacock, t-rex, panda, etc.), 27+ 3D Anime & Characters (Naruto, Goku, Luffy, Tanjiro, Gojo, Pikachu, Levi, Ichigo, Kakashi, Teacher, Doctor, Scientist, Astronaut, Robot, Wizard, Knight, Ninja, Pirate, Superhero, Samurai, Cowboy, Explorer), plus 170+ additional Science diagrams and 1,170+ vector blueprints. Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
         "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, insert_periodic_elements for real HD+ Periodic Table element cards, create_mind_map for rich mind maps, draw_art_design / draw_blueprint for designs & paintings, and draw_outline for highlighting regions. For ANY custom color requested for pen or board background (e.g. golden, emerald, royal blue, pastel pink), compute its exact #FFRRGGBB hex code (like #FFFFD700 for golden) and pass it to set_pen_color or change_background! " +
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
-        "BOARD_JSON, TWO-COLUMN & REACT SELF-CHECK RULE (CRITICAL): Inspect canvas dimensions, density, left_column_x, right_column_center, and safe_area in BOARD_JSON. For any Question + Solution + Diagram (circle, triangle, geometry, physics, biology), ALWAYS place Question & Solution steps in the Left Column (omit x/y or use safe_area.left so auto-flow prevents collisions) and place the Diagram/Figure in the Right Column (right_column_center.cx, right_column_center.cy). After drawing on the board, ALWAYS verify layout with inspect_board_layout (or analyze_board_image); if ANY overlap, dock clipping, or tiny diagram is reported, call move_item / resize_item to fix it cleanly before giving your final answer!"
+        "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To remove or fix a specific word, shape, stroke, or diagram, use delete_item(itemType, id), edit_text_item, or move_item!\n" +
+        "50 FONTS & PEN SIZE RULE: You have 50 fonts (sans, modern_clean, bold_poster, headline, minimal, condensed, serif, academic, classic_book, elegant_serif, formal_exam, math_serif, mono, code, typewriter, formula, cursive, handwriting, calligraphy, school_cursive, ink_script, notebook, brush, chalk, chalkboard, marker, comic, sketch, science_label, diagram_tag, badge_caps, neon_display, etc.). Always pass the best-fitting font='...' to add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
+        "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
+        "AI PPT MAKER RULE: Whenever the user asks to create/make a PPT, presentation, or multi-slide deck on ANY topic, call create_ppt_deck(topic, theme, slidesJson, autoExportPptx) with 4-8 rich structured slides (title, subtitle, bullets, diagram from Science images or 1,170+ blueprints, callout) in ONE call!\n" +
+        "VISION-FIRST & <30s VERIFY RULE (CRITICAL): Inspect the board screenshot and BOARD_JSON (left_column_x, right_column_center, safe_area) BEFORE writing so you never collapse or overlap existing items. Place text/steps in the Left Column and diagrams/images in the Right Column. After writing, inspect the re-captured board screenshot and fix any overlap cleanly using move_item / resize_item / delete_item!"
 
     suspend fun runAgent(
         baseUrl: String,
@@ -66,7 +70,12 @@ object AiToolRouter {
         val cleanKey = apiKey.trim()
         val cleanModel = modelId.ifBlank { DEFAULT_MODEL_ID }.trim()
         val isGemini = cleanBaseOrGemini(baseUrl, cleanModel, cleanKey)
-        val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
+        val rawBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
+        val cleanBase = if (!isGemini && rawBase.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+            DEFAULT_BASE_URL
+        } else {
+            rawBase
+        }
 
         resetLayoutCursor(actions.getBoardContextJson(), actions.getBoardMetrics())
         onPhaseChange(BotAnimState.THINKING)
@@ -79,14 +88,16 @@ object AiToolRouter {
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
+                onPlanUpdate("Step 1 • Capturing Board Screen...", "Inspecting current board layout, fonts & free space...")
+                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else actions.captureBoardImageBase64()
                 val userTextPrompt = "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
-                val userContent: Any = if (!imageBase64.isNullOrBlank()) {
+                val userContent: Any = if (!initialBoardImg.isNullOrBlank()) {
                     JSONArray()
                         .put(JSONObject().put("type", "text").put("text", userTextPrompt))
                         .put(
                             JSONObject().put("type", "image_url").put(
                                 "image_url",
-                                JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")
+                                JSONObject().put("url", "data:image/jpeg;base64,$initialBoardImg")
                             )
                         )
                 } else {
@@ -112,8 +123,13 @@ object AiToolRouter {
                 var wroteOnBoard = false
                 var didSelfCheck = false
 
-                // Multi-step LangChain-style ReAct agentic loop (up to 10 rounds)
-                for (step in 0 until 10) {
+                val loopStartMs = System.currentTimeMillis()
+                // Multi-step LangChain-style ReAct agentic loop (up to 8 rounds, strictly <30s budget)
+                for (step in 0 until 8) {
+                    if (step > 0 && System.currentTimeMillis() - loopStartMs > 23_500L) {
+                        planSteps.add("⏱ Completed within 30s budget")
+                        break
+                    }
                     onPhaseChange(BotAnimState.THINKING)
                     if (step > 0) {
                         onPlanUpdate(
@@ -122,22 +138,62 @@ object AiToolRouter {
                         )
                     }
                     val endpoint = "$cleanBase/chat/completions"
-                    var (code, respText) = postOpenAi(endpoint, cleanKey, buildOpenAiCompatiblePayload(cleanModel, messages, includeParallel = true))
+                    val isNvidiaEndpoint = cleanBase.contains("nvidia.com", ignoreCase = true) || cleanKey.startsWith("nvapi-")
+                    var (code, rootOpt) = postOpenAiStreaming(
+                        endpoint = endpoint,
+                        apiKey = cleanKey,
+                        body = buildOpenAiCompatiblePayload(
+                            modelId = cleanModel,
+                            messages = messages,
+                            includeParallel = true,
+                            enableThinking = isNvidiaEndpoint,
+                            useStream = true,
+                            isNvidia = isNvidiaEndpoint
+                        ),
+                        onThinkingDelta = { liveThinking ->
+                            val tail = liveThinking.trim().takeLast(220)
+                            if (tail.isNotBlank()) {
+                                onPlanUpdate("Step ${step + 1} • Live Thinking", tail)
+                            }
+                        }
+                    )
                     if (code == 400 || code == 422) {
-                        val retry = postOpenAi(endpoint, cleanKey, buildOpenAiCompatiblePayload(cleanModel, messages, includeParallel = false))
+                        val retry = postOpenAi(
+                            endpoint,
+                            cleanKey,
+                            buildOpenAiCompatiblePayload(
+                                modelId = cleanModel,
+                                messages = messages,
+                                includeParallel = false,
+                                enableThinking = false,
+                                useStream = false,
+                                isNvidia = isNvidiaEndpoint
+                            )
+                        )
                         code = retry.first
-                        respText = retry.second
-                        if ((code == 400 || code == 422) && step == 0 && !imageBase64.isNullOrBlank()) {
+                        rootOpt = if (code in 200..299) runCatching { JSONObject(retry.second) }.getOrNull() else null
+                        if ((code == 400 || code == 422) && step == 0 && !initialBoardImg.isNullOrBlank()) {
                             val textOnlyMsgs = JSONArray()
                                 .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
                                 .put(JSONObject().put("role", "user").put("content", userTextPrompt))
-                            val textRetry = postOpenAi(endpoint, cleanKey, buildOpenAiCompatiblePayload(cleanModel, textOnlyMsgs, includeParallel = false))
+                            val textRetry = postOpenAi(
+                                endpoint,
+                                cleanKey,
+                                buildOpenAiCompatiblePayload(
+                                    modelId = cleanModel,
+                                    messages = textOnlyMsgs,
+                                    includeParallel = false,
+                                    enableThinking = false,
+                                    useStream = false,
+                                    isNvidia = isNvidiaEndpoint
+                                )
+                            )
                             code = textRetry.first
-                            respText = textRetry.second
+                            rootOpt = if (code in 200..299) runCatching { JSONObject(textRetry.second) }.getOrNull() else null
                         }
                     }
 
-                    if (code !in 200..299) {
+                    if (code !in 200..299 || rootOpt == null) {
                         onPhaseChange(BotAnimState.IDLE)
                         return@withContext AgentMessage(
                             id = System.nanoTime(),
@@ -146,12 +202,12 @@ object AiToolRouter {
                         )
                     }
 
-                    val root = JSONObject(respText)
+                    val root = rootOpt
                     val message = root.optJSONArray("choices")
                         ?.optJSONObject(0)
                         ?.optJSONObject("message") ?: JSONObject()
 
-                    val rawTextContent = message.optString("content", "").trim()
+                    val rawTextContent = message.optString("content", "").takeIf { it != "null" }?.trim().orEmpty()
                     val reasoningStr = message.optString("reasoning_content", "").takeIf { it != "null" }?.trim().orEmpty()
                     val livePlanMatch = Regex("<plan>(.*?)</plan>", RegexOption.DOT_MATCHES_ALL).find(rawTextContent)
                     if (livePlanMatch != null) {
@@ -161,8 +217,9 @@ object AiToolRouter {
                             onPlanUpdate("Step ${step + 1} • AI Live Plan", livePlan)
                         }
                     } else if (reasoningStr.isNotBlank()) {
-                        val preview = reasoningStr.lines().firstOrNull { it.isNotBlank() }?.take(140).orEmpty()
+                        val preview = reasoningStr.lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" ").take(200)
                         if (preview.isNotBlank()) {
+                            planSteps.add("💭 " + preview.take(120))
                             onPlanUpdate("Step ${step + 1} • AI Reasoning", preview)
                         }
                     }
@@ -176,21 +233,25 @@ object AiToolRouter {
                     }
                     if (cleanedText.isNotBlank()) finalText = cleanedText
                     if (toolCalls.length() == 0) {
-                        if (wroteOnBoard && !didSelfCheck && step < 8) {
+                        if (wroteOnBoard && !didSelfCheck && step < 7 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
-                            onPlanUpdate("Step ${step + 1} • Rechecking Board Layout", "Flushing strokes & auditing overlaps, dock clearance & diagram sizes...")
+                            onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
+                            val autoFixed = BoardLayoutAgent.autoFixIfNeeded(actions)
+                            if (autoFixed > 0) planSteps.add("✓ Auto-Refined $autoFixed colliding item(s)")
                             val audit = BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics())
-                            planSteps.add("🔍 Self-Check: ${audit.summary}")
-                            if (audit.hasIssues) {
-                                onPlanUpdate("Step ${step + 1} • Issues Found — Refining", audit.summary)
-                                messages.put(
-                                    JSONObject().put("role", "user").put(
-                                        "content",
-                                        "[LANGCHAIN REACT SELF-CHECK OBSERVATION]\n${audit.json}\n" +
-                                            "Fix the reported overlaps, dock clipping, or undersized items right now using move_item / resize_item / delete_item. Do NOT finish until layout is clean."
-                                    )
-                                )
+                            val postSnap = actions.captureBoardImageBase64()
+                            planSteps.add("🔍 Screen Check: ${audit.summary}")
+                            if (audit.hasIssues && (System.currentTimeMillis() - loopStartMs) < 22_000L) {
+                                onPlanUpdate("Step ${step + 1} • Fixing Layout Issues", audit.summary)
+                                val obsText = "[POST-WRITE SCREEN & LAYOUT AUDIT]\n${audit.json}\n" +
+                                    "Fix any remaining overlap, dock clipping, or tiny item right now using move_item / resize_item / delete_item. NEVER call clear_page."
+                                val obsContent: Any = if (!postSnap.isNullOrBlank()) {
+                                    JSONArray()
+                                        .put(JSONObject().put("type", "text").put("text", obsText))
+                                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$postSnap")))
+                                } else obsText
+                                messages.put(JSONObject().put("role", "user").put("content", obsContent))
                                 continue
                             } else {
                                 onPlanUpdate("Verified Clean ✓", audit.summary)
@@ -455,26 +516,29 @@ object AiToolRouter {
             "add_text", "draw_text", "add_hindi_text" -> {
                 val txt = cleanBoardText(args.optString("text", "Note"))
                 val bold = args.optBoolean("bold", false)
+                val fontName = args.optString("font", "sans")
                 val fontSize = args.optDouble("fontSizeSp", if (bold) 22.0 else 18.0).toFloat().coerceIn(12f, 48f)
                 val pos = placeFlowBlock(args, txt, fontSize)
                 val color = parseColor(args.optString("color", "black"))
                 val sticky = args.optBoolean("isStickyNote", false)
                 val bg = if (sticky) Color(0xFFFEF08A) else null
-                actions.drawText(txt, pos, color, fontSize, bold, bg)
+                actions.drawText(txt, pos, color, fontSize, bold, bg, fontName)
                 okJson("placed", txt)
             }
             "add_heading" -> {
                 val txt = cleanBoardText(args.optString("text", "Heading"))
+                val fontName = args.optString("font", "headline")
                 val pos = placeFlowBlock(args, txt, 25f)
                 val color = parseColor(args.optString("color", "blue"))
-                actions.drawText(txt, pos, color, 25f, true, null)
+                actions.drawText(txt, pos, color, 25f, true, null, fontName)
                 okJson("heading", txt)
             }
             "add_subheading" -> {
                 val txt = cleanBoardText(args.optString("text", "Subheading"))
+                val fontName = args.optString("font", "modern_clean")
                 val pos = placeFlowBlock(args, txt, 20f)
                 val color = parseColor(args.optString("color", "purple"))
-                actions.drawText(txt, pos, color, 20f, true, null)
+                actions.drawText(txt, pos, color, 20f, true, null, fontName)
                 okJson("subheading", txt)
             }
             "add_bullet_list" -> {
@@ -978,11 +1042,23 @@ object AiToolRouter {
                 val prefX = if (args.has("x")) args.optDouble("x", cx.toDouble()).toFloat() else cx
                 val prefY = if (args.has("y")) args.optDouble("y", cy.toDouble()).toFloat() else cy
                 val freeC = findFreeDiagramCenter(prefX, prefY, sizePx * 0.45f, sizePx * 0.45f)
-                val drawn = AiBlueprintEngine.drawBlueprint(actions, bpName, freeC.x, freeC.y, sizePx, showLabels)
-                if (drawn != null) {
-                    JSONObject().put("status", "drawn").put("blueprint", drawn.name).put("category", drawn.category).toString()
+                val dpSize = (sizePx / activeMetrics.density.coerceIn(1f, 4f)).coerceIn(200f, 420f)
+                val renderedName = actions.insertBlueprintImage(
+                    name = bpName,
+                    x = (freeC.x - sizePx * 0.36f).coerceAtLeast(activeMetrics.safeLeft),
+                    y = (freeC.y - sizePx * 0.36f).coerceAtLeast(activeMetrics.safeTop),
+                    sizeDp = dpSize,
+                    showLabels = showLabels
+                )
+                if (renderedName != null) {
+                    JSONObject().put("status", "drawn").put("blueprint", renderedName).put("style", "3d_shaded_color").toString()
                 } else {
-                    JSONObject().put("status", "not_found").put("hint", "Try search_blueprints with a broader keyword").toString()
+                    val drawn = AiBlueprintEngine.drawBlueprint(actions, bpName, freeC.x, freeC.y, sizePx, showLabels)
+                    if (drawn != null) {
+                        JSONObject().put("status", "drawn").put("blueprint", drawn.name).put("category", drawn.category).toString()
+                    } else {
+                        JSONObject().put("status", "not_found").put("hint", "Try search_blueprints with a broader keyword").toString()
+                    }
                 }
             }
             "draw_food_chain" -> {
@@ -1306,13 +1382,141 @@ object AiToolRouter {
             }
 
             // === 9. PAGE, VIEWPORT & EXPORT ===
+            "list_pages" -> actions.listPagesJson()
             "create_page" -> { val id = actions.createPage(args.optString("title", "Page")); okJson("page_id", id.toString()) }
-            "switch_page" -> { val ok = actions.switchPage(args.optInt("pageNumber", 1)); "{\"status\":\"${if (ok) "ok" else "out_of_range"}\"}" }
+            "switch_page", "open_page" -> { val ok = actions.switchPage(args.optInt("pageNumber", 1)); "{\"status\":\"${if (ok) "ok" else "out_of_range"}\"}" }
             "rename_page" -> { actions.renamePage(args.optString("title", "Page")); okJson("renamed", "true") }
-            "delete_page" -> { val ok = actions.deleteCurrentPage(); "{\"status\":\"${if (ok) "ok" else "cannot_delete_last"}\"}" }
+            "delete_page" -> {
+                val pgNum = if (args.has("pageNumber")) args.optInt("pageNumber", -1).takeIf { it > 0 } else null
+                val ok = actions.deletePageNumber(pgNum)
+                "{\"status\":\"${if (ok) "ok" else "cannot_delete"}\"}"
+            }
+            "search_science_images" -> actions.searchScienceImages(args.optString("query", "cell"), args.optString("subject", "").takeIf { it.isNotBlank() })
+            "insert_science_image" -> {
+                val q = args.optString("query", "Plant Cell")
+                val m = actions.getBoardMetrics()
+                val sz = args.optDouble("sizeDp", 340.0).toFloat().coerceIn(150f, 500f)
+                val defaultX = (m.widthPx * 0.54f).coerceAtLeast(m.safeLeft)
+                val ix = if (args.has("x")) args.optDouble("x", defaultX.toDouble()).toFloat() else defaultX
+                val iy = if (args.has("y")) args.optDouble("y", m.safeTop.toDouble()).toFloat() else m.safeTop
+                val inserted = actions.insertScienceImage(q, ix, iy, sz)
+                if (inserted != null) okJson("inserted_science_image", inserted) else "{\"status\":\"not_found\"}"
+            }
             "zoom_canvas" -> { actions.setZoomPan(args.optDouble("zoom", 1.0).toFloat().coerceIn(0.5f, 3f), Offset.Zero); okJson("zoomed", "true") }
             "reset_viewport" -> { actions.setZoomPan(1f, Offset.Zero); okJson("reset", "true") }
             "toggle_split_mode" -> { actions.toggleSplitMode(args.optBoolean("enabled", true)); okJson("split", "toggled") }
+            "create_ppt_deck" -> {
+                val topic = cleanBoardText(args.optString("topic", "Presentation"))
+                val theme = args.optString("theme", "dark_pro").lowercase()
+                val autoExport = args.optBoolean("autoExportPptx", false) || args.optString("autoExportPptx", "").equals("true", ignoreCase = true)
+                val slidesArr = runCatching {
+                    val rawArr = args.optJSONArray("slidesJson")
+                    rawArr ?: JSONArray(args.optString("slidesJson", "[]"))
+                }.getOrDefault(JSONArray())
+
+                if (slidesArr.length() == 0) {
+                    "{\"status\":\"error\",\"message\":\"slidesJson array is empty\"}"
+                } else {
+                    val isDarkTheme = theme == "dark_pro" || theme == "chalkboard" || theme == "modern_purple"
+                    val bgEnum = when (theme) {
+                        "light_clean" -> BoardBackground.WHITE
+                        "chalkboard" -> BoardBackground.BLACKBOARD
+                        else -> BoardBackground.DARK_SLATE
+                    }
+                    val titleCol = when (theme) {
+                        "light_clean" -> Color(0xFF1E3A8A)
+                        "modern_purple" -> Color(0xFFE879F9)
+                        "chalkboard" -> Color(0xFFFDE047)
+                        else -> Color(0xFFFACC15)
+                    }
+                    val bodyCol = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                    val accentCol = when (theme) {
+                        "light_clean" -> Color(0xFF2563EB)
+                        "modern_purple" -> Color(0xFF38BDF8)
+                        else -> Color(0xFF38BDF8)
+                    }
+                    val m = actions.getBoardMetrics()
+                    val createdSlides = kotlin.math.min(slidesArr.length(), 15)
+                    var firstPageNum = 1
+                    for (sIdx in 0 until createdSlides) {
+                        val sObj = slidesArr.optJSONObject(sIdx) ?: continue
+                        val sTitle = cleanBoardText(sObj.optString("title", if (sIdx == 0) topic else "Slide ${sIdx + 1}"))
+                        val sSub = cleanBoardText(sObj.optString("subtitle", ""))
+                        val sDiagram = sObj.optString("diagram", "").trim()
+                        val sCallout = cleanBoardText(sObj.optString("callout", ""))
+                        val sFont = sObj.optString("font", "headline")
+
+                        val pNum = actions.createPage(sTitle.take(28), null)
+                        if (sIdx == 0) firstPageNum = pNum
+                        actions.setBackground(bgEnum, null)
+
+                        // Header accent bar
+                        val hdrY = m.safeTop + 44f * m.density
+                        actions.drawStroke(
+                            BoardStroke(
+                                System.nanoTime() + sIdx * 100L,
+                                listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)),
+                                accentCol,
+                                4.5f,
+                                isGeometric = true
+                            )
+                        )
+                        actions.drawText(sTitle, Offset(m.safeLeft, m.safeTop), titleCol, 24f, true, null, sFont)
+                        var curY = hdrY + 14f * m.density
+                        if (sSub.isNotBlank()) {
+                            actions.drawText(sSub, Offset(m.safeLeft, curY), accentCol, 16f, true, null, "modern_clean")
+                            curY += 30f * m.density
+                        }
+
+                        val bullets = sObj.optJSONArray("bullets")
+                        if (bullets != null) {
+                            for (bIdx in 0 until bullets.length()) {
+                                val bTxt = cleanBoardText(bullets.optString(bIdx, ""))
+                                if (bTxt.isBlank()) continue
+                                val line = "• $bTxt"
+                                actions.drawText(line, Offset(m.safeLeft, curY), bodyCol, 15.5f, false, null, "sans")
+                                curY += estimateBlockHeight(line, 15.5f, m.safeWidth * 0.48f) + 4f * m.density
+                                if (curY > m.safeBottom - 70f * m.density) break
+                            }
+                        }
+
+                        if (sCallout.isNotBlank() && curY <= m.safeBottom - 40f * m.density) {
+                            val cBg = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFDBEAFE)
+                            actions.drawText("Key: $sCallout", Offset(m.safeLeft, curY + 4f), titleCol, 14.5f, true, cBg, "academic")
+                        }
+
+                        if (sDiagram.isNotBlank()) {
+                            val diagX = m.widthPx * 0.56f
+                            val diagY = m.safeTop + 60f * m.density
+                            val sciOk = actions.insertScienceImage(sDiagram, diagX, diagY, 260f)
+                                ?: actions.insertBlueprintImage(sDiagram, diagX, diagY, 250f, true)
+                            if (sciOk == null) {
+                                val diagCx = m.widthPx * 0.74f
+                                val diagCy = m.safeTop + m.safeHeight * 0.52f
+                                val bp = AiBlueprintEngine.buildBlueprintStrokes(
+                                    name = sDiagram,
+                                    cx = diagCx,
+                                    cy = diagCy,
+                                    sizePx = kotlin.math.min(m.safeWidth * 0.34f, m.safeHeight * 0.55f),
+                                    strokeWidth = 4f,
+                                    isRainbow = false,
+                                    colorOverride = if (isDarkTheme) accentCol else null
+                                )
+                                bp?.second?.forEach { st -> actions.drawStroke(st) }
+                            }
+                        }
+                    }
+                    actions.switchPage(firstPageNum)
+                    val exportedFile = if (autoExport) actions.exportPresentation() else ""
+                    JSONObject()
+                        .put("status", "ok")
+                        .put("slides_created", createdSlides)
+                        .put("starting_page", firstPageNum)
+                        .put("theme", theme)
+                        .apply { if (exportedFile.isNotBlank()) put("exported_pptx", exportedFile) }
+                        .toString()
+                }
+            }
             "export_pptx", "create_presentation" -> { val fName = actions.exportPresentation(); okJson("file", fName) }
 
             // === 10. FULL APP FEATURES & CLASSROOM UTILITIES ===
@@ -1639,9 +1843,10 @@ object AiToolRouter {
     }
 
     private fun cleanBaseOrGemini(baseUrl: String, modelId: String, apiKey: String): Boolean {
-        return baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
-            modelId.startsWith("gemini", ignoreCase = true) ||
-            apiKey.startsWith("AIza")
+        if (apiKey.startsWith("nvapi-")) return false
+        if (modelId.contains("/")) return false
+        if (apiKey.startsWith("AIza") || modelId.startsWith("gemini", ignoreCase = true)) return true
+        return baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
     }
 
     private fun postOpenAi(endpoint: String, apiKey: String, body: String): Pair<Int, String> {
@@ -1659,6 +1864,125 @@ object AiToolRouter {
             ?.bufferedReader()?.readText() ?: ""
         conn.disconnect()
         return code to respText
+    }
+
+    private fun postOpenAiStreaming(
+        endpoint: String,
+        apiKey: String,
+        body: String,
+        onThinkingDelta: (String) -> Unit
+    ): Pair<Int, JSONObject?> {
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 12000
+            readTimeout = 45000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.errorStream?.bufferedReader()?.readText()
+            conn.disconnect()
+            return code to null
+        }
+
+        val ctype = conn.contentType.orEmpty()
+        if (!ctype.contains("text/event-stream", ignoreCase = true)) {
+            val raw = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            return code to runCatching { JSONObject(raw) }.getOrNull()
+        }
+
+        val contentBuf = StringBuilder()
+        val reasoningBuf = StringBuilder()
+        val toolAcc = linkedMapOf<Int, Triple<StringBuilder, StringBuilder, StringBuilder>>()
+        var lastEmitMs = 0L
+
+        conn.inputStream.bufferedReader().use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) continue
+                val payload = trimmed.removePrefix("data:").trim()
+                if (payload.isEmpty() || payload == "[DONE]") {
+                    if (payload == "[DONE]") break
+                    continue
+                }
+                val chunk = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                val choice = chunk.optJSONArray("choices")?.optJSONObject(0) ?: continue
+                val delta = choice.optJSONObject("delta") ?: choice.optJSONObject("message") ?: continue
+
+                val rPart = delta.optString("reasoning_content", "").takeIf { it != "null" && it.isNotEmpty() }
+                if (rPart != null) {
+                    reasoningBuf.append(rPart)
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmitMs >= 180L) {
+                        lastEmitMs = now
+                        onThinkingDelta(reasoningBuf.toString())
+                    }
+                }
+                val cPart = delta.optString("content", "").takeIf { it != "null" && it.isNotEmpty() }
+                if (cPart != null) {
+                    contentBuf.append(cPart)
+                }
+                val tcArr = delta.optJSONArray("tool_calls")
+                if (tcArr != null) {
+                    for (i in 0 until tcArr.length()) {
+                        val tc = tcArr.optJSONObject(i) ?: continue
+                        val idx = tc.optInt("index", i)
+                        val acc = toolAcc.getOrPut(idx) {
+                            Triple(StringBuilder(), StringBuilder(), StringBuilder())
+                        }
+                        val idPart = tc.optString("id", "").takeIf { it != "null" && it.isNotEmpty() }
+                        if (idPart != null && acc.first.isEmpty()) acc.first.append(idPart)
+                        val fn = tc.optJSONObject("function")
+                        if (fn != null) {
+                            val nPart = fn.optString("name", "").takeIf { it != "null" && it.isNotEmpty() }
+                            if (nPart != null) acc.second.append(nPart)
+                            val aPart = fn.optString("arguments", "").takeIf { it != "null" && it.isNotEmpty() }
+                            if (aPart != null) acc.third.append(aPart)
+                        }
+                    }
+                }
+            }
+        }
+        conn.disconnect()
+
+        if (reasoningBuf.isNotEmpty()) {
+            onThinkingDelta(reasoningBuf.toString())
+        }
+
+        val finalTools = JSONArray()
+        toolAcc.keys.sorted().forEach { idx ->
+            val (idB, nameB, argsB) = toolAcc[idx]!!
+            finalTools.put(
+                JSONObject()
+                    .put("id", idB.toString().ifBlank { "call_stream_$idx" })
+                    .put("type", "function")
+                    .put(
+                        "function",
+                        JSONObject()
+                            .put("name", nameB.toString())
+                            .put("arguments", argsB.toString().ifBlank { "{}" })
+                    )
+            )
+        }
+
+        val assembledMsg = JSONObject()
+            .put("role", "assistant")
+            .put("content", contentBuf.toString())
+            .apply {
+                if (reasoningBuf.isNotEmpty()) put("reasoning_content", reasoningBuf.toString())
+                if (finalTools.length() > 0) put("tool_calls", finalTools)
+            }
+        val assembledRoot = JSONObject().put(
+            "choices",
+            JSONArray().put(JSONObject().put("message", assembledMsg))
+        )
+        return code to assembledRoot
     }
 
     private fun extractInlineToolCalls(content: String): JSONArray {
@@ -1687,17 +2011,31 @@ object AiToolRouter {
         return content.replace(Regex("<tool_call>.*?</tool_call>", RegexOption.DOT_MATCHES_ALL), "").trim()
     }
 
-    private fun buildOpenAiCompatiblePayload(modelId: String, messages: JSONArray, includeParallel: Boolean = true): String {
+    private fun buildOpenAiCompatiblePayload(
+        modelId: String,
+        messages: JSONArray,
+        includeParallel: Boolean = true,
+        enableThinking: Boolean = false,
+        useStream: Boolean = false,
+        isNvidia: Boolean = false
+    ): String {
         return JSONObject().apply {
             put("model", modelId)
             put("messages", messages)
             put("tools", AiToolCatalog.buildOpenAiToolsJson())
             put("tool_choice", "auto")
             if (includeParallel) put("parallel_tool_calls", true)
-            put("temperature", 0.55)
+            put("temperature", if (isNvidia && enableThinking) 1.0 else 0.55)
             put("top_p", 0.95)
-            val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 32768 else 16384
-            put("max_tokens", maxTok)
+            if (isNvidia && enableThinking) {
+                put("max_completion_tokens", 16384)
+                put("seed", 42)
+                put("chat_template_kwargs", JSONObject().put("enable_thinking", true))
+            } else {
+                val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 16384 else 16384
+                put("max_tokens", maxTok)
+            }
+            if (useStream) put("stream", true)
         }.toString()
     }
 }

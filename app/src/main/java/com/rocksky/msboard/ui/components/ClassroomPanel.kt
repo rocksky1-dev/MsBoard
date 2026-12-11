@@ -28,7 +28,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -627,7 +637,7 @@ fun ClassroomControlPanel(
                             if (classStudents.isEmpty()) {
                                 item {
                                     Text(
-                                        text = "No students yet for Class ${cls.className}. Tap (+ Add) or Refresh.",
+                                        text = "Students not found",
                                         fontSize = 10.5.sp,
                                         color = Color(0xFF64748B),
                                         modifier = Modifier.padding(6.dp)
@@ -890,26 +900,36 @@ fun ClassroomControlPanel(
                 }
             }
 
-            // iOS 27 3D GLASS 420p / 720p SELECTOR OVERLAY (when Send PPT is tapped)
+            // iOS 27 3D GLASS 420p / 720p SELECTOR DIALOG (proper Window & IME keyboard support)
             if (showQualitySelector) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0x4D0F172A))
-                        .clickable { showQualitySelector = false },
-                    contentAlignment = Alignment.Center
+                Dialog(
+                    onDismissRequest = { showQualitySelector = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
                 ) {
-                    Column(
+                    val pptFocusRequester = remember { FocusRequester() }
+                    val keyboardCtrl = LocalSoftwareKeyboardController.current
+                    Box(
                         modifier = Modifier
-                            .width(320.dp)
-                            .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x550EA5E9))
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xF5F4F9FF), Color(0xEBE0ECFF))))
-                            .border(1.5.dp, IceBorder, RoundedCornerShape(24.dp))
-                            .clickable(enabled = false) {}
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .fillMaxSize()
+                            .background(Color(0x4D0F172A))
+                            .imePadding()
+                            .clickable { showQualitySelector = false },
+                        contentAlignment = Alignment.Center
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 340.dp)
+                                .fillMaxWidth(0.9f)
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                                .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x550EA5E9))
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xF5F4F9FF), Color(0xEBE0ECFF))))
+                                .border(1.5.dp, IceBorder, RoundedCornerShape(24.dp))
+                                .clickable(enabled = false) {}
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -931,7 +951,13 @@ fun ClassroomControlPanel(
                                 { Text("Please enter PPT name", color = Color(0xFFDC2626), fontSize = 10.sp) }
                             } else null,
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(pptFocusRequester)
+                                .clickable {
+                                    pptFocusRequester.requestFocus()
+                                    keyboardCtrl?.show()
+                                }
                         )
                         Text("Select Quality", color = Color(0xFF475569), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Row(
@@ -1021,6 +1047,7 @@ fun ClassroomControlPanel(
                     }
                 }
             }
+        }
         }
     }
 }

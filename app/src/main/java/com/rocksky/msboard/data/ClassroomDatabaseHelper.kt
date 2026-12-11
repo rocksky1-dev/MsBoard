@@ -79,6 +79,9 @@ class ClassroomDatabaseHelper(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 3) {
+            db.delete(T_STUDENTS, "id LIKE 'S_9_%' OR id LIKE 'S_10_%' OR id LIKE 'S_11_%' OR id LIKE 'S_12_%'", null)
+        }
     }
 
     private fun seedDefaultData(db: SQLiteDatabase) {
@@ -98,42 +101,6 @@ class ClassroomDatabaseHelper(context: Context) :
             db.insertWithOnConflict(T_CLASSES, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
         }
 
-        val sampleStudents = listOf(
-            // Class 9th
-            StudentProfile("S_9_1", "Aarav Sharma", 1, "C9", true, 92, "Active"),
-            StudentProfile("S_9_2", "Ananya Verma", 2, "C9", true, 88, "Good"),
-            StudentProfile("S_9_3", "Rohan Kumar", 3, "C9", false, 76, "Absent today"),
-            StudentProfile("S_9_4", "Priya Singh", 4, "C9", true, 95, "Topper"),
-            StudentProfile("S_9_5", "Kabir Yadav", 5, "C9", true, 81, "Regular"),
-            // Class 10th
-            StudentProfile("S_10_1", "Aditya Raj", 1, "C10", true, 90, "Active"),
-            StudentProfile("S_10_2", "Sneha Kumari", 2, "C10", true, 94, "Excellent"),
-            StudentProfile("S_10_3", "Vikash Jha", 3, "C10", true, 84, "Good"),
-            StudentProfile("S_10_4", "Neha Gupta", 4, "C10", false, 78, "Leave"),
-            StudentProfile("S_10_5", "Aman Tiwari", 5, "C10", true, 86, "Active"),
-            // Class 11th
-            StudentProfile("S_11_1", "Ishaan Mishra", 1, "C11", true, 89, "Physics lab"),
-            StudentProfile("S_11_2", "Riya Choudhary", 2, "C11", true, 93, "Consistent"),
-            StudentProfile("S_11_3", "Harsh Patel", 3, "C11", true, 82, "Regular"),
-            StudentProfile("S_11_4", "Simran Kaur", 4, "C11", false, 79, "Absent"),
-            // Class 12th
-            StudentProfile("S_12_1", "Siddharth Roy", 1, "C12", true, 96, "Board prep"),
-            StudentProfile("S_12_2", "Kavya Nair", 2, "C12", true, 91, "Active"),
-            StudentProfile("S_12_3", "Rahul Das", 3, "C12", true, 85, "Good"),
-            StudentProfile("S_12_4", "Pooja Mehta", 4, "C12", true, 88, "Regular")
-        )
-        for (s in sampleStudents) {
-            val cv = ContentValues().apply {
-                put("id", s.id)
-                put("name", s.name)
-                put("roll_number", s.rollNumber)
-                put("class_id", s.classId)
-                put("present", if (s.present) 1 else 0)
-                put("performance_pct", s.performancePct)
-                put("remarks", s.remarks)
-            }
-            db.insertWithOnConflict(T_STUDENTS, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
-        }
     }
 
     fun getAllStudents(): List<StudentProfile> {

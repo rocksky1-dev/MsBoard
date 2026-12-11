@@ -51,18 +51,20 @@ object GeminiToolAgent {
                             .put("parts", JSONArray().put(JSONObject().put("text", contentWithTools)))
                     )
                 }
+                onPlanUpdate("Step 1 • Capturing Board Screen...", "Inspecting current board layout, fonts & free space...")
+                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else actions.captureBoardImageBase64()
                 contents.put(
                     JSONObject()
                         .put("role", "user")
                         .put("parts", JSONArray().apply {
                             put(JSONObject().put("text", "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"))
-                            if (!imageBase64.isNullOrBlank()) {
+                            if (!initialBoardImg.isNullOrBlank()) {
                                 put(
                                     JSONObject().put(
                                         "inlineData",
                                         JSONObject()
                                             .put("mimeType", "image/jpeg")
-                                            .put("data", imageBase64)
+                                            .put("data", initialBoardImg)
                                     )
                                 )
                             }
@@ -81,7 +83,12 @@ object GeminiToolAgent {
                 var wroteOnBoard = false
                 var didSelfCheck = false
 
-                for (step in 0 until 10) {
+                val loopStartMs = System.currentTimeMillis()
+                for (step in 0 until 8) {
+                    if (step > 0 && System.currentTimeMillis() - loopStartMs > 23_500L) {
+                        planSteps.add("⏱ Completed within 30s budget")
+                        break
+                    }
                     onPhaseChange(BotAnimState.THINKING)
                     val body = JSONObject().apply {
                         put("systemInstruction", sysInstr)
@@ -177,12 +184,26 @@ object GeminiToolAgent {
                     }
 
                     if (!hadFnCall) {
-                        if (wroteOnBoard && !didSelfCheck && step < 8) {
+                        if (wroteOnBoard && !didSelfCheck && step < 7 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
-                            onPlanUpdate("Step ${step + 1} • Rechecking Board Layout", "Flushing strokes & auditing overlaps, dock clearance & diagram sizes...")
+                            onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
+                            val autoFixed = BoardLayoutAgent.autoFixIfNeeded(actions)
+                            if (autoFixed > 0) planSteps.add("✓ Auto-Refined $autoFixed colliding item(s)")
                             val audit = BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics())
-                            planSteps.add("🔍 Self-Check: ${audit.summary}")
+                            val postSnap = actions.captureBoardImageBase64()
+                            planSteps.add("🔍 Screen Check: ${audit.summary}")
+                            if (audit.hasIssues && !postSnap.isNullOrBlank()) {
+                                contents.put(
+                                    JSONObject()
+                                        .put("role", "user")
+                                        .put("parts", JSONArray().apply {
+                                            put(JSONObject().put("text", "[POST-WRITE SCREEN & AUDIT]\n${audit.json}\nFix any remaining overlap or clipping with move_item / resize_item / delete_item. NEVER call clear_page."))
+                                            put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", postSnap)))
+                                        })
+                                )
+                                continue
+                            }
                             if (audit.hasIssues) {
                                 onPlanUpdate("Step ${step + 1} • Issues Found — Refining", audit.summary)
                                 contents.put(

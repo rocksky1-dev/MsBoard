@@ -75,8 +75,11 @@ fun SettingsPopup(
     handwritingRecognition: Boolean,
     pressureSensitivity: Boolean,
     autoSave: Boolean,
-    apiKey: String,
-    modelId: String,
+    activeProvider: String,
+    geminiApiKey: String,
+    geminiModelId: String,
+    nvidiaApiKey: String,
+    nvidiaModelId: String,
     statusNote: String?,
     onTogglePalmEraser: (Boolean) -> Unit,
     onToggleLaserPointer: (Boolean) -> Unit,
@@ -84,18 +87,18 @@ fun SettingsPopup(
     onToggleHandwriting: (Boolean) -> Unit,
     onTogglePressure: (Boolean) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
-    onSaveApiConfig: (String, String) -> Unit,
+    onSaveProviderConfigs: (String, String, String, String, String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var keyDraft by remember(apiKey) { mutableStateOf(apiKey) }
-    var modelDraft by remember(modelId) { mutableStateOf(modelId) }
-    var selectedProvider by remember(apiKey, modelId) {
-        mutableStateOf(
-            if (apiKey.trim().startsWith("AIza") || modelId.startsWith("gemini", ignoreCase = true)) "Gemini" else "NVIDIA"
-        )
-    }
-    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeProvState by remember(activeProvider) { mutableStateOf(activeProvider) }
+    var selectedTab by remember(activeProvider) { mutableStateOf(activeProvider) }
+    var geminiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+    var geminiModelDraft by remember(geminiModelId) { mutableStateOf(geminiModelId.ifBlank { "gemini-2.5-flash" }) }
+    var nvidiaKeyDraft by remember(nvidiaApiKey) { mutableStateOf(nvidiaApiKey) }
+    var nvidiaModelDraft by remember(nvidiaModelId) { mutableStateOf(nvidiaModelId.ifBlank { "nvidia/nemotron-3.5-super-vl-120b-a12b" }) }
+    var fetchedGeminiModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var fetchedNvidiaModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var isFetchingModels by remember { mutableStateOf(false) }
     var fetchInfo by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
@@ -189,57 +192,86 @@ fun SettingsPopup(
 
         HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.8.dp)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("AI Provider & Model", color = NavyText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("AI Providers (Dual Config + ON/OFF)", color = NavyText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(6.dp))
-        // Provider Category Selector: Gemini | NVIDIA
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("Gemini", "NVIDIA").forEach { prov ->
-                val active = selectedProvider == prov
-                Box(
+
+        // Dual Provider Cards: Tap to edit, Switch to turn ON/OFF
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                Triple("Gemini", "Google Gemini", geminiKeyDraft.isNotBlank()),
+                Triple("NVIDIA", "NVIDIA NIM", nvidiaKeyDraft.isNotBlank())
+            ).forEach { (prov, titleLbl, hasKey) ->
+                val isTab = selectedTab == prov
+                val isOn = activeProvState == prov
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) SwitchBlue else Color(0xFFF1F5F9))
-                        .border(1.dp, if (active) SwitchBlue else Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isTab) SwitchBlue.copy(alpha = 0.12f) else Color(0xFFF1F5F9))
+                        .border(1.2.dp, if (isTab) SwitchBlue else Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
                         .clickable {
-                            selectedProvider = prov
-                            fetchedModels = emptyList()
+                            selectedTab = prov
                             fetchInfo = null
-                            if (prov == "Gemini" && !modelDraft.startsWith("gemini", ignoreCase = true)) {
-                                modelDraft = "gemini-2.5-flash"
-                            } else if (prov == "NVIDIA" && modelDraft.startsWith("gemini", ignoreCase = true)) {
-                                modelDraft = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-                            }
                         }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = titleLbl,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isTab) SwitchBlue else NavyText
+                        )
+                        Text(
+                            text = if (isOn) "ACTIVE (ON) • ${if (hasKey) "Key Set" else "No Key"}"
+                            else "OFF • ${if (hasKey) "Saved & Ready" else "Not Configured"}",
+                            fontSize = 9.sp,
+                            color = if (isOn) Color(0xFF16A34A) else MsColors.TextMuted,
+                            fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
                     Text(
-                        text = if (prov == "Gemini") "Google Gemini" else "NVIDIA NIM",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (active) Color.White else NavyText
+                        text = if (isOn) "ON" else "OFF",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isOn) Color(0xFF16A34A) else Color(0xFF64748B),
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                    CompactBlueSwitch(
+                        checked = isOn,
+                        onToggle = {
+                            val nextActive = if (isOn) {
+                                if (prov == "Gemini") "NVIDIA" else "Gemini"
+                            } else {
+                                prov
+                            }
+                            activeProvState = nextActive
+                            selectedTab = nextActive
+                            onSaveProviderConfigs(
+                                nextActive,
+                                geminiKeyDraft.trim(),
+                                geminiModelDraft.trim().removePrefix("models/").trim(),
+                                nvidiaKeyDraft.trim(),
+                                nvidiaModelDraft.trim()
+                            )
+                        }
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+
+        Spacer(modifier = Modifier.height(8.dp))
+        val curKey = if (selectedTab == "Gemini") geminiKeyDraft else nvidiaKeyDraft
+        val curModel = if (selectedTab == "Gemini") geminiModelDraft else nvidiaModelDraft
+        val curFetched = if (selectedTab == "Gemini") fetchedGeminiModels else fetchedNvidiaModels
+
         OutlinedTextField(
-            value = keyDraft,
-            onValueChange = {
-                keyDraft = it
-                if (it.trim().startsWith("AIza")) {
-                    selectedProvider = "Gemini"
-                    if (modelDraft.contains("/")) modelDraft = "gemini-2.5-flash"
-                } else if (it.trim().startsWith("nvapi-")) {
-                    selectedProvider = "NVIDIA"
-                    if (!modelDraft.contains("/")) modelDraft = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-                }
+            value = curKey,
+            onValueChange = { v ->
+                if (selectedTab == "Gemini") geminiKeyDraft = v else nvidiaKeyDraft = v
             },
-            label = { Text("$selectedProvider API Key", fontSize = 10.sp) },
+            label = { Text("$selectedTab API Key", fontSize = 10.sp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -250,25 +282,28 @@ fun SettingsPopup(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
-                value = modelDraft,
-                onValueChange = { modelDraft = it },
-                label = { Text("Model ID (or Fetch below)", fontSize = 10.sp) },
+                value = curModel,
+                onValueChange = { v ->
+                    if (selectedTab == "Gemini") geminiModelDraft = v else nvidiaModelDraft = v
+                },
+                label = { Text("$selectedTab Model ID", fontSize = 10.sp) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = {
-                    val k = keyDraft.trim()
+                    val k = curKey.trim()
                     if (k.isBlank()) {
-                        fetchInfo = "Enter API Key first to auto-detect live models."
+                        fetchInfo = "Enter $selectedTab API Key first."
                         return@Button
                     }
+                    val tabSnapshot = selectedTab
                     isFetchingModels = true
-                    fetchInfo = "Fetching $selectedProvider models..."
+                    fetchInfo = "Fetching $tabSnapshot models..."
                     settingsScope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
-                                if (selectedProvider == "Gemini") {
+                                if (tabSnapshot == "Gemini") {
                                     val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$k")
                                     val conn = (url.openConnection() as HttpURLConnection).apply {
                                         requestMethod = "GET"
@@ -315,13 +350,16 @@ fun SettingsPopup(
                         isFetchingModels = false
                         result.onSuccess { models ->
                             if (models.isNotEmpty()) {
-                                fetchedModels = models.take(30)
-                                if (modelDraft.isBlank() || modelDraft.contains("/") || modelDraft == "gemini-2.5-flash") {
-                                    modelDraft = models.first()
+                                if (tabSnapshot == "Gemini") {
+                                    fetchedGeminiModels = models.take(30)
+                                    if (geminiModelDraft.isBlank() || geminiModelDraft.contains("/")) geminiModelDraft = models.first()
+                                } else {
+                                    fetchedNvidiaModels = models.take(30)
+                                    if (nvidiaModelDraft.isBlank() || nvidiaModelDraft.startsWith("gemini", ignoreCase = true)) nvidiaModelDraft = models.first()
                                 }
-                                fetchInfo = "Detected ${models.size} live $selectedProvider models!"
+                                fetchInfo = "Detected ${models.size} live $tabSnapshot models!"
                             } else {
-                                fetchInfo = "No models returned; you can enter any Model ID manually."
+                                fetchInfo = "No models returned; enter Model ID manually."
                             }
                         }.onFailure { err ->
                             fetchInfo = "Fetch failed (${err.message}); using defaults or enter ID manually."
@@ -336,9 +374,9 @@ fun SettingsPopup(
             }
         }
         Spacer(modifier = Modifier.height(5.dp))
-        val displayModels = if (fetchedModels.isNotEmpty()) {
-            fetchedModels.map { it.substringAfterLast("/") to it }
-        } else if (selectedProvider == "Gemini") {
+        val displayModels = if (curFetched.isNotEmpty()) {
+            curFetched.map { it.substringAfterLast("/") to it }
+        } else if (selectedTab == "Gemini") {
             listOf(
                 "gemini-3-flash-preview" to "gemini-3-flash-preview",
                 "gemini-2.5-pro" to "gemini-2.5-pro",
@@ -348,8 +386,11 @@ fun SettingsPopup(
             )
         } else {
             listOf(
-                "Nemotron 120B VL" to "nvidia/nemotron-3.5-super-vl-120b-a12b",
-                "Llama 3.2 11B Vision" to "meta/llama-3.2-11b-vision-instruct"
+                "Nemotron 3.5 Super VL 120B" to "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "Llama 3.2 90B Vision" to "meta/llama-3.2-90b-vision-instruct",
+                "Llama 3.2 11B Vision" to "meta/llama-3.2-11b-vision-instruct",
+                "Qwen 2.5 VL 72B" to "qwen/qwen2.5-vl-72b-instruct",
+                "Nemotron Ultra 253B" to "nvidia/llama-3.1-nemotron-ultra-253b-v1"
             )
         }
         Row(
@@ -359,13 +400,15 @@ fun SettingsPopup(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             displayModels.forEach { (lbl, mdl) ->
-                val sel = modelDraft.equals(mdl, ignoreCase = true)
+                val sel = curModel.equals(mdl, ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (sel) SwitchBlue.copy(alpha = 0.16f) else Color(0xFFF1F5F9))
                         .border(1.dp, if (sel) SwitchBlue else Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
-                        .clickable { modelDraft = mdl }
+                        .clickable {
+                            if (selectedTab == "Gemini") geminiModelDraft = mdl else nvidiaModelDraft = mdl
+                        }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -383,11 +426,19 @@ fun SettingsPopup(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Button(
-            onClick = { onSaveApiConfig(keyDraft.trim(), modelDraft.trim().removePrefix("models/").trim()) },
+            onClick = {
+                onSaveProviderConfigs(
+                    activeProvState,
+                    geminiKeyDraft.trim(),
+                    geminiModelDraft.trim().removePrefix("models/").trim(),
+                    nvidiaKeyDraft.trim(),
+                    nvidiaModelDraft.trim()
+                )
+            },
             colors = ButtonDefaults.buttonColors(containerColor = SwitchBlue),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Save API Settings", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Save Both & Use $activeProvState (ON)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
 
         if (!statusNote.isNullOrBlank()) {

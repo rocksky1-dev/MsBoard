@@ -187,7 +187,9 @@ object AiShapePenEngine {
             ShapeKind.CIRCLE -> names.addAll(listOf("Circle", "Oval", "Sun", "Apple", "Football", "Wall Clock", "Orange", "Earth Layers", "Boy", "Sunflower"))
             ShapeKind.ELLIPSE -> names.addAll(listOf("Oval", "Circle", "Mango", "Human Brain", "Goldfish", "Cloud", "Watermelon", "Human Eye", "Saturn", "Rocket"))
             ShapeKind.SQUARE, ShapeKind.RECTANGLE -> names.addAll(listOf("Square", "Rectangle", "House", "Laptop", "Open Book", "Cube", "Plant Cell", "Smartphone", "Beaker", "Road"))
-            ShapeKind.TRIANGLE, ShapeKind.RIGHT_TRIANGLE -> names.addAll(listOf("Triangle", "Right Triangle", "Pyramid", "Cone", "Pine Tree", "Triangle", "Carrot", "Sailboat", "Rocket", "Arrow"))
+            ShapeKind.TRIANGLE, ShapeKind.RIGHT_TRIANGLE -> names.addAll(listOf("Triangle", "Right Triangle", "Cone", "Pyramid", "Pine Tree", "Carrot", "Sailboat", "Rocket", "Arrow", "Diamond"))
+            ShapeKind.PENTAGON -> names.addAll(listOf("Pentagon", "House", "Hexagon", "Diamond", "Square", "Star", "Cone", "Pyramid", "Octagon", "Shield"))
+            ShapeKind.HEXAGON -> names.addAll(listOf("Hexagon", "Octagon", "Pentagon", "Cube", "Circle", "Diamond", "Star", "Square", "Benzene", "Nut"))
             ShapeKind.STAR -> names.addAll(listOf("Star", "Starfish", "Sun", "Sunflower", "Trophy", "Star", "Rocket", "Trophy", "Diamond", "Pentagon"))
             ShapeKind.HEART -> names.addAll(listOf("Heart", "Human Heart", "Apple", "Strawberry", "Butterfly", "Rose", "Sunflower", "Mango", "Mango", "Cherry"))
             ShapeKind.DIAMOND, ShapeKind.RHOMBUS -> names.addAll(listOf("Diamond", "Square", "Diamond", "Star", "Arrow", "Triangle", "Hexagon", "Pentagon", "Hexagon", "Pyramid"))
@@ -244,8 +246,8 @@ object AiShapePenEngine {
         w: Float,
         h: Float
     ): String {
-        val dim = 224
-        val pad = 20f
+        val dim = 320
+        val pad = 28f
         val scale = (dim - pad * 2f) / max(w, h).coerceAtLeast(1f)
         val ox = (dim - w * scale) / 2f - minX * scale
         val oy = (dim - h * scale) / 2f - minY * scale
@@ -255,7 +257,7 @@ object AiShapePenEngine {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             style = Paint.Style.STROKE
-            strokeWidth = 6f
+            strokeWidth = 7.2f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -284,9 +286,13 @@ object AiShapePenEngine {
     ): List<String> {
         val cleanKey = apiKey.trim()
         val cleanModel = modelId.ifBlank { AiToolRouter.DEFAULT_MODEL_ID }.trim()
-        val isGemini = baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
-            cleanModel.startsWith("gemini", ignoreCase = true) ||
-            cleanKey.startsWith("AIza")
+        val isGemini = if (cleanKey.startsWith("nvapi-") || cleanModel.contains("/")) {
+            false
+        } else {
+            cleanKey.startsWith("AIza") ||
+                cleanModel.startsWith("gemini", ignoreCase = true) ||
+                baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
+        }
 
         val promptText = "Identify this hand-drawn rough sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
             "Reply with ONLY 6 comma-separated best matching names ordered from MOST similar (#1) to least similar (#6), " +
@@ -345,7 +351,10 @@ object AiShapePenEngine {
                 if (code != 404 && code != 429 && code != 503) break
             }
         } else {
-            val cleanBase = baseUrl.ifBlank { AiToolRouter.DEFAULT_BASE_URL }.trimEnd('/')
+            val rawBase = baseUrl.ifBlank { AiToolRouter.DEFAULT_BASE_URL }.trimEnd('/')
+            val cleanBase = if (rawBase.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+                AiToolRouter.DEFAULT_BASE_URL
+            } else rawBase
             val url = URL("$cleanBase/chat/completions")
             val vlmCandidates = listOf(
                 cleanModel,
@@ -436,13 +445,57 @@ object AiShapePenEngine {
         }
         val fillRatio = abs(area * 0.5f) / (w * h)
         val aspect = max(w, h) / min(w, h)
+        val corners = countPolygonCorners(raw, max(12f, diag * 0.085f))
         return when {
+            corners == 3 -> ShapeKind.TRIANGLE
+            corners == 4 -> {
+                if (fillRatio < 0.68f) ShapeKind.DIAMOND
+                else if (aspect < 1.24f) ShapeKind.SQUARE
+                else ShapeKind.RECTANGLE
+            }
+            corners == 5 -> ShapeKind.PENTAGON
+            corners == 6 -> ShapeKind.HEXAGON
+            corners >= 8 && fillRatio < 0.56f -> ShapeKind.STAR
             fillRatio > 0.84f -> if (aspect < 1.22f) ShapeKind.SQUARE else ShapeKind.RECTANGLE
-            fillRatio in 0.65f..0.84f -> if (aspect < 1.22f) ShapeKind.CIRCLE else ShapeKind.ELLIPSE
+            fillRatio in 0.64f..0.84f -> if (aspect < 1.22f) ShapeKind.CIRCLE else ShapeKind.ELLIPSE
             fillRatio in 0.42f..0.64f -> ShapeKind.TRIANGLE
             fillRatio < 0.42f -> ShapeKind.STAR
             else -> ShapeKind.CIRCLE
         }
+    }
+
+
+    private fun countPolygonCorners(pts: List<Offset>, eps: Float): Int {
+        if (pts.size < 6) return 0
+        fun perpDist(p: Offset, a: Offset, b: Offset): Float {
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val lenSq = dx * dx + dy * dy
+            if (lenSq < 1e-4f) return hypot(p.x - a.x, p.y - a.y)
+            val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq).coerceIn(0f, 1f)
+            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+        }
+        fun rdp(sub: List<Offset>): List<Offset> {
+            if (sub.size <= 2) return sub
+            var maxD = 0f
+            var idx = 0
+            for (i in 1 until sub.lastIndex) {
+                val d = perpDist(sub[i], sub.first(), sub.last())
+                if (d > maxD) {
+                    maxD = d
+                    idx = i
+                }
+            }
+            return if (maxD > eps) {
+                val l = rdp(sub.subList(0, idx + 1))
+                val r = rdp(sub.subList(idx, sub.size))
+                l.dropLast(1) + r
+            } else {
+                listOf(sub.first(), sub.last())
+            }
+        }
+        val simplified = rdp(pts)
+        return (simplified.size - 1).coerceAtLeast(0)
     }
 
     private val ALIAS_MAP = mapOf(
