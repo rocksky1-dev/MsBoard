@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -71,88 +72,6 @@ class RestClassroomBackend : ClassroomBackend {
             }
         }
 
-    suspend fun uploadRichPdfMaterial(
-        endpointUrl: String,
-        classId: String,
-        title: String,
-        fileName: String,
-        pageCount: Int,
-        quality: String,
-        previewBase64: String,
-        pdfBytes: ByteArray,
-        fileType: String = "PDF"
-    ): Result<String> = withContext(Dispatchers.IO) {
-        return@withContext runCatching {
-            val matId = "MAT_${System.currentTimeMillis()}"
-            val now = Date()
-            val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(now)
-            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
-            val pdfB64 = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
-            val payload = JSONObject().apply {
-                put("id", matId)
-                put("classId", classId)
-                put("title", title)
-                put("fileName", fileName)
-                put("fileType", fileType)
-                put("sender", "Teacher")
-                put("pageCount", pageCount)
-                put("quality", quality)
-                put("dateStr", dateStr)
-                put("timeStr", timeStr)
-                put("timestampMs", System.currentTimeMillis())
-                put("previewBase64", previewBase64)
-                put("pdfBase64", pdfB64)
-                put("sizeBytes", pdfBytes.size)
-            }.toString()
-
-            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$matId")).openConnection() as HttpURLConnection).apply {
-                requestMethod = "PUT"
-                connectTimeout = 10000
-                readTimeout = 18000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
-            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val errBody = if (code !in 200..299) conn.errorStream?.bufferedReader()?.readText().orEmpty() else ""
-            conn.disconnect()
-            if (code !in 200..299) {
-                throw IllegalStateException("Firebase RTDB HTTP $code: $errBody")
-            }
-
-            // Auto-trim old materials (>10) in Firebase RTDB so storage never fills up
-            runCatching {
-                val baseList = rtdbUrl(endpointUrl, "classes/$classId/materials")
-                val sep = if (baseList.contains("?")) "&" else "?"
-                val listConn = (URL("${baseList}${sep}shallow=true").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                }
-                if (listConn.responseCode in 200..299) {
-                    val body = listConn.inputStream.bufferedReader().readText().trim()
-                    if (body.startsWith("{")) {
-                        val keys = JSONObject(body).keys().asSequence().toList().sorted()
-                        if (keys.size > 10) {
-                            keys.dropLast(10).forEach { oldKey ->
-                                runCatching {
-                                    val del = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$oldKey")).openConnection() as HttpURLConnection).apply {
-                                        requestMethod = "DELETE"
-                                        connectTimeout = 4000
-                                        readTimeout = 4000
-                                    }
-                                    del.responseCode
-                                    del.disconnect()
-                                }
-                            }
-                        }
-                    }
-                }
-                listConn.disconnect()
-            }
-            "Delivered '$title' ($quality PDF, $pageCount pages) to $classId!"
-        }
-    }
 
     override suspend fun upsertStudent(endpointUrl: String, student: StudentProfile): Boolean =
         withContext(Dispatchers.IO) {
@@ -498,6 +417,89 @@ class FirebaseClassroomBackend(
                 list.sortedBy { it.timestampMs }
             }.getOrDefault(emptyList())
         }
+
+    suspend fun uploadRichPdfMaterial(
+        endpointUrl: String,
+        classId: String,
+        title: String,
+        fileName: String,
+        pageCount: Int,
+        quality: String,
+        previewBase64: String,
+        pdfBytes: ByteArray,
+        fileType: String = "PDF"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        return@withContext runCatching {
+            val matId = "MAT_${System.currentTimeMillis()}"
+            val now = Date()
+            val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(now)
+            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
+            val pdfB64 = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
+            val payload = JSONObject().apply {
+                put("id", matId)
+                put("classId", classId)
+                put("title", title)
+                put("fileName", fileName)
+                put("fileType", fileType)
+                put("sender", "Teacher")
+                put("pageCount", pageCount)
+                put("quality", quality)
+                put("dateStr", dateStr)
+                put("timeStr", timeStr)
+                put("timestampMs", System.currentTimeMillis())
+                put("previewBase64", previewBase64)
+                put("pdfBase64", pdfB64)
+                put("sizeBytes", pdfBytes.size)
+            }.toString()
+
+            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$matId")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                connectTimeout = 10000
+                readTimeout = 18000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val errBody = if (code !in 200..299) conn.errorStream?.bufferedReader()?.readText().orEmpty() else ""
+            conn.disconnect()
+            if (code !in 200..299) {
+                throw IllegalStateException("Firebase RTDB HTTP $code: $errBody")
+            }
+
+            // Auto-trim old materials (>10) in Firebase RTDB so storage never fills up
+            runCatching {
+                val baseList = rtdbUrl(endpointUrl, "classes/$classId/materials")
+                val sep = if (baseList.contains("?")) "&" else "?"
+                val listConn = (URL("${baseList}${sep}shallow=true").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
+                if (listConn.responseCode in 200..299) {
+                    val body = listConn.inputStream.bufferedReader().readText().trim()
+                    if (body.startsWith("{")) {
+                        val keys = JSONObject(body).keys().asSequence().toList().sorted()
+                        if (keys.size > 10) {
+                            keys.dropLast(10).forEach { oldKey ->
+                                runCatching {
+                                    val del = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$oldKey")).openConnection() as HttpURLConnection).apply {
+                                        requestMethod = "DELETE"
+                                        connectTimeout = 4000
+                                        readTimeout = 4000
+                                    }
+                                    del.responseCode
+                                    del.disconnect()
+                                }
+                            }
+                        }
+                    }
+                }
+                listConn.disconnect()
+            }
+            "Delivered '$title' ($quality PDF, $pageCount pages) to $classId!"
+        }
+    }
 
     override suspend fun sendPptFile(endpointUrl: String, classId: String, fileName: String, bytes: ByteArray): Result<String> =
         withContext(Dispatchers.IO) {

@@ -1836,7 +1836,7 @@ fun MsBoardScreen() {
             PeriodicTableOverlay(
                 onInsertElements = { bitmaps ->
                     if (bitmaps.isNotEmpty()) {
-                        updateCurrentPage { cur ->
+                        mutatePage { cur ->
                             val newImgs = bitmaps.mapIndexed { idx, bmp ->
                                 val col = idx % 4
                                 val row = idx / 4
