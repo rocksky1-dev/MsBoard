@@ -1446,9 +1446,9 @@ object AiToolRouter {
                         val sCallout = cleanBoardText(sObj.optString("callout", ""))
                         val sFont = sObj.optString("font", "headline")
 
-                        val pNum = actions.createPage(sTitle.take(28), null)
+                        val pNum = actions.createPage(sTitle.take(28))
                         if (sIdx == 0) firstPageNum = pNum
-                        actions.setBackground(bgEnum, null)
+                        actions.changeBackgroundColor(bgEnum, null)
 
                         // Header accent bar
                         val hdrY = m.safeTop + 44f * m.density

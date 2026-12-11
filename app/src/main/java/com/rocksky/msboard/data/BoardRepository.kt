@@ -185,8 +185,8 @@ object BoardRepository {
                 val so = JSONObject()
                 so.put("id", sk.id)
                 so.put("uid", sk.uid)
-                so.put("name", sk.name)
-                so.put("thumbnailUrl", sk.thumbnailUrl)
+                so.put("title", sk.title)
+                so.put("embedUrl", sk.embedUrl)
                 so.put("x", sk.position.x.toDouble())
                 so.put("y", sk.position.y.toDouble())
                 so.put("widthDp", sk.widthDp.toDouble())
@@ -310,7 +310,7 @@ object BoardRepository {
                     mediaItems.add(
                         BoardMediaItem(
                             id = md.getLong("id"),
-                            type = runCatching { BoardMediaType.valueOf(md.optString("type", "IMAGE")) }.getOrDefault(BoardMediaType.IMAGE),
+                            type = runCatching { BoardMediaType.valueOf(md.optString("type", "GIF")) }.getOrDefault(if (fp.endsWith(".mp4", true) || fp.endsWith(".webm", true)) BoardMediaType.VIDEO else BoardMediaType.GIF),
                             filePath = fp,
                             title = md.optString("title", ""),
                             position = Offset(md.optDouble("x", 0.0).toFloat(), md.optDouble("y", 0.0).toFloat()),
@@ -335,8 +335,8 @@ object BoardRepository {
                     BoardSketchfabModel(
                         id = sk.getLong("id"),
                         uid = sk.optString("uid", ""),
-                        name = sk.optString("name", "3D Model"),
-                        thumbnailUrl = sk.optString("thumbnailUrl", ""),
+                        title = sk.optString("title", sk.optString("name", "3D Model")),
+                        embedUrl = sk.optString("embedUrl", sk.optString("thumbnailUrl", "")),
                         position = Offset(sk.optDouble("x", 160.0).toFloat(), sk.optDouble("y", 100.0).toFloat()),
                         widthDp = sk.optDouble("widthDp", 360.0).toFloat(),
                         heightDp = sk.optDouble("heightDp", 250.0).toFloat(),

@@ -1177,7 +1177,7 @@ fun MsBoardScreen() {
                 }
 
                 // Tier 4: Offline 3D-shaded BlueprintRenderer fallback
-                val entry = AiBlueprintEngine.findBlueprint(name) ?: return null
+                val entry = AiBlueprintEngine.search(query = name, limit = 1).firstOrNull() ?: return null
                 val curBg = currentPage.background
                 val darkBg = curBg == BoardBackground.DARK_SLATE || curBg == BoardBackground.BLACKBOARD
                 val bmp = com.rocksky.msboard.ai.BlueprintRenderer.renderBlueprintBitmap(
