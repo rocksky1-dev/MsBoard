@@ -38,7 +38,7 @@ object AiToolRouter {
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
         "FULL 3D DRAWING RULE: You can draw true 3D shaded, lit, depth-projected objects directly on the board! Use draw_3d_object(kind=cube|sphere|saturn|torus|dna_helix|atom|cylinder|cone|pyramid|house, ...) for 3D shapes/science, draw_3d_surface(expression=...) for 3D math graphs z=f(x,y), draw_3d_mesh(vertices=..., edges=...) for ANY custom 3D structure, OR search_and_load_3d_model for an interactive WebGL viewport. " +
         "AGENTIC REASONING RULE: Think step-by-step like a multi-step agent. Inspect BOARD_JSON & free_space_hint, call multiple tools cleanly in sequence or parallel, verify outputs, and never leave tasks half-done (e.g. if user says run 10s stopwatch, call control_stopwatch with start + autoStopAfterSec=10). " +
-        "BLUEPRINT & 3D SCIENCE LIBRARY RULE (540+ STUDIO 3D IMAGES + 1,170+ VECTORS): You have 450+ detailed labeled 3D Science diagrams (Biology, Chemistry, Physics), 36+ Pixar-style 3D Animals (lion, tiger, elephant, dolphin, eagle, peacock, t-rex, panda, etc.), 27+ 3D Anime & Characters (Naruto, Goku, Luffy, Tanjiro, Gojo, Pikachu, Levi, Ichigo, Kakashi, Teacher, Doctor, Scientist, Astronaut, Robot, Wizard, Knight, Ninja, Pirate, Superhero, Samurai, Cowboy, Explorer), plus 170+ additional Science diagrams and 1,170+ vector blueprints. Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
+        "BLUEPRINT & 3D SCIENCE LIBRARY RULE (540+ STUDIO 3D IMAGES + 1,170+ VECTORS): You have 450+ detailed labeled 3D Science diagrams (Biology, Chemistry, Physics), 45+ Pixar-style 3D Animals (lion, tiger, elephant, frog, fox, bear, deer, camel, monkey, kangaroo, koala, flamingo, swan, dolphin, eagle, peacock, t-rex, panda, etc.), 36+ 3D Cartoons, Anime & Characters (Motu, Patlu, Doraemon, Bablu, Dablu, Lakha, Chhota Bheem, Shinchan, Oggy, Naruto, Goku, Luffy, Tanjiro, Gojo, Pikachu, Levi, Ichigo, Kakashi, Teacher, Doctor, Scientist, Astronaut, Robot, Wizard, Knight, Ninja, Pirate, Superhero, Samurai, Cowboy, Explorer), 13+ 3D Fruits (Apple, Mango, Banana, Strawberry, Orange, Watermelon, Grapes, Pineapple, Pomegranate, Papaya, Kiwi, Cherry, Coconut), plus 170+ additional Science diagrams and 1,170+ vector blueprints. Whenever the user asks to draw ANY object, animal, fruit, vehicle, landmark, organ, or diagram on the board, ALWAYS call draw_blueprint(name=...) (or search_blueprints(query=...) first if unsure) instead of manually guessing coordinates with draw_stroke! " +
         "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, insert_periodic_elements for real HD+ Periodic Table element cards, create_mind_map for rich mind maps, draw_art_design / draw_blueprint for designs & paintings, and draw_outline for highlighting regions. For ANY custom color requested for pen or board background (e.g. golden, emerald, royal blue, pastel pink), compute its exact #FFRRGGBB hex code (like #FFFFD700 for golden) and pass it to set_pen_color or change_background! " +
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
@@ -88,10 +88,16 @@ object AiToolRouter {
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
-                onPlanUpdate("Step 1 • Capturing Board Screen...", "Inspecting current board layout, fonts & free space...")
-                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else actions.captureBoardImageBase64()
-                val userTextPrompt = "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
-                val userContent: Any = if (!initialBoardImg.isNullOrBlank()) {
+                onPlanUpdate("Thinking...", buildInitialPlan(prompt))
+                val isVisionModel = isVisionCapableModel(cleanModel)
+                val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && needsBoardVision(prompt))
+                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (attachBoardVision) actions.captureBoardImageBase64() else null
+                val userTextPrompt = if (AiToolCatalog.hasBoardOrActionIntent(prompt)) {
+                    "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
+                } else {
+                    prompt
+                }
+                val userContent: Any = if (!initialBoardImg.isNullOrBlank() && isVisionModel) {
                     JSONArray()
                         .put(JSONObject().put("type", "text").put("text", userTextPrompt))
                         .put(
@@ -116,9 +122,9 @@ object AiToolRouter {
                 }
                 messages.put(JSONObject().put("role", "user").put("content", userContent))
 
+                val toolsForPrompt = AiToolCatalog.buildOpenAiToolsJsonForPrompt(prompt)
                 val allExecuted = mutableListOf<String>()
                 val planSteps = mutableListOf<String>()
-                onPlanUpdate("Step 1 • Agent Thinking...", "Analyzing request & building live execution plan...")
                 var finalText = ""
                 var wroteOnBoard = false
                 var didSelfCheck = false
@@ -133,27 +139,29 @@ object AiToolRouter {
                     onPhaseChange(BotAnimState.THINKING)
                     if (step > 0) {
                         onPlanUpdate(
-                            "Step ${step + 1} • Reasoning Next Action",
+                            "Thinking...",
                             planSteps.takeLast(4).joinToString("\n")
                         )
                     }
                     val endpoint = "$cleanBase/chat/completions"
                     val isNvidiaEndpoint = cleanBase.contains("nvidia.com", ignoreCase = true) || cleanKey.startsWith("nvapi-")
-                    var (code, rootOpt) = postOpenAiStreaming(
+                    var (code, rootOpt, errBody) = postOpenAiStreaming(
                         endpoint = endpoint,
                         apiKey = cleanKey,
                         body = buildOpenAiCompatiblePayload(
                             modelId = cleanModel,
                             messages = messages,
-                            includeParallel = true,
-                            enableThinking = isNvidiaEndpoint,
+                            includeParallel = false,
+                            enableThinking = false,
                             useStream = true,
-                            isNvidia = isNvidiaEndpoint
+                            isNvidia = isNvidiaEndpoint,
+                            includeTools = true,
+                            toolsArray = toolsForPrompt
                         ),
                         onThinkingDelta = { liveThinking ->
                             val tail = liveThinking.trim().takeLast(220)
                             if (tail.isNotBlank()) {
-                                onPlanUpdate("Step ${step + 1} • Live Thinking", tail)
+                                onPlanUpdate("Thinking...", tail)
                             }
                         }
                     )
@@ -167,15 +175,23 @@ object AiToolRouter {
                                 includeParallel = false,
                                 enableThinking = false,
                                 useStream = false,
-                                isNvidia = isNvidiaEndpoint
+                                isNvidia = isNvidiaEndpoint,
+                                includeTools = true,
+                                toolsArray = toolsForPrompt
                             )
                         )
                         code = retry.first
+                        errBody = retry.second
                         rootOpt = if (code in 200..299) runCatching { JSONObject(retry.second) }.getOrNull() else null
-                        if ((code == 400 || code == 422) && step == 0 && !initialBoardImg.isNullOrBlank()) {
+                        if (code == 400 || code == 422) {
                             val textOnlyMsgs = JSONArray()
                                 .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-                                .put(JSONObject().put("role", "user").put("content", userTextPrompt))
+                            for (hist in conversationHistory.takeLast(10)) {
+                                val hText = hist.text.trim()
+                                if (hText.isBlank()) continue
+                                textOnlyMsgs.put(JSONObject().put("role", if (hist.isUser) "user" else "assistant").put("content", hText))
+                            }
+                            textOnlyMsgs.put(JSONObject().put("role", "user").put("content", userTextPrompt))
                             val textRetry = postOpenAi(
                                 endpoint,
                                 cleanKey,
@@ -185,42 +201,54 @@ object AiToolRouter {
                                     includeParallel = false,
                                     enableThinking = false,
                                     useStream = false,
-                                    isNvidia = isNvidiaEndpoint
+                                    isNvidia = isNvidiaEndpoint,
+                                    includeTools = false,
+                                    toolsArray = toolsForPrompt
                                 )
                             )
                             code = textRetry.first
+                            errBody = textRetry.second
                             rootOpt = if (code in 200..299) runCatching { JSONObject(textRetry.second) }.getOrNull() else null
                         }
                     }
 
-                    // Transient 429/500/502/503/504 retry on the SAME selected model (clean standard payload, no model switching)
+                    // Single fast retry on transient 429/500/502/503/504 (clean lightweight payload, no 5s stall)
                     if (code in listOf(429, 500, 502, 503, 504)) {
-                        for (waitMs in listOf(600L, 1400L)) {
-                            kotlinx.coroutines.delay(waitMs)
-                            val rSame = postOpenAi(
-                                endpoint,
-                                cleanKey,
-                                buildOpenAiCompatiblePayload(
-                                    modelId = cleanModel,
-                                    messages = messages,
-                                    includeParallel = false,
-                                    enableThinking = false,
-                                    useStream = false,
-                                    isNvidia = isNvidiaEndpoint
-                                )
+                        kotlinx.coroutines.delay(350L)
+                        val rSame = postOpenAi(
+                            endpoint,
+                            cleanKey,
+                            buildOpenAiCompatiblePayload(
+                                modelId = cleanModel,
+                                messages = messages,
+                                includeParallel = false,
+                                enableThinking = false,
+                                useStream = false,
+                                isNvidia = isNvidiaEndpoint,
+                                includeTools = true,
+                                toolsArray = toolsForPrompt
                             )
-                            code = rSame.first
-                            rootOpt = if (code in 200..299) runCatching { JSONObject(rSame.second) }.getOrNull() else null
-                            if (code in 200..299 && rootOpt != null) break
-                        }
+                        )
+                        code = rSame.first
+                        errBody = rSame.second
+                        rootOpt = if (code in 200..299) runCatching { JSONObject(rSame.second) }.getOrNull() else null
                     }
 
                     if (code !in 200..299 || rootOpt == null) {
                         onPhaseChange(BotAnimState.IDLE)
+                        val apiDetail = runCatching {
+                            val ej = JSONObject(errBody)
+                            ej.optJSONObject("error")?.optString("message", "")?.takeIf { it.isNotBlank() }
+                                ?: ej.optString("detail", "").takeIf { it.isNotBlank() }
+                                ?: ej.optString("title", "").takeIf { it.isNotBlank() }
+                                ?: ""
+                        }.getOrDefault("")
+                        val msg = if (apiDetail.isNotBlank()) "API error ($code): $apiDetail"
+                        else "API error ($code) for $cleanModel. Check your API Key & Model ID in Settings."
                         return@withContext AgentMessage(
                             id = System.nanoTime(),
                             isUser = false,
-                            text = "API error ($code). Check your API Key & Model ID in Settings."
+                            text = msg
                         )
                     }
 
@@ -229,23 +257,24 @@ object AiToolRouter {
                         ?.optJSONObject(0)
                         ?.optJSONObject("message") ?: JSONObject()
 
-                    val rawTextContent = message.optString("content", "").takeIf { it != "null" }?.trim().orEmpty()
+                    val rawTextContent = extractMessageText(message)
                     val reasoningStr = message.optString("reasoning_content", "").takeIf { it != "null" }?.trim().orEmpty()
                     val livePlanMatch = Regex("<plan>(.*?)</plan>", RegexOption.DOT_MATCHES_ALL).find(rawTextContent)
                     if (livePlanMatch != null) {
                         val livePlan = livePlanMatch.groupValues[1].trim()
                         if (livePlan.isNotBlank()) {
                             planSteps.add("Plan: " + livePlan.replace("\n", " • "))
-                            onPlanUpdate("Step ${step + 1} • AI Live Plan", livePlan)
+                            onPlanUpdate("Thinking...", livePlan)
                         }
                     } else if (reasoningStr.isNotBlank()) {
                         val preview = reasoningStr.lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" ").take(200)
                         if (preview.isNotBlank()) {
                             planSteps.add("💭 " + preview.take(120))
-                            onPlanUpdate("Step ${step + 1} • AI Reasoning", preview)
+                            onPlanUpdate("Thinking...", preview)
                         }
                     }
                     var toolCalls = message.optJSONArray("tool_calls") ?: JSONArray()
+                    val thinkBlock = Regex("<think>(.*?)</think>", RegexOption.DOT_MATCHES_ALL).find(rawTextContent)?.groupValues?.get(1)?.trim().orEmpty()
                     val cleanedText = stripInlineToolCalls(rawTextContent)
                         .replace(Regex("<plan>.*?</plan>", RegexOption.DOT_MATCHES_ALL), "")
                         .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
@@ -253,7 +282,12 @@ object AiToolRouter {
                     if (toolCalls.length() == 0 && rawTextContent.isNotBlank()) {
                         toolCalls = extractInlineToolCalls(rawTextContent)
                     }
-                    if (cleanedText.isNotBlank()) finalText = cleanedText
+                    if (cleanedText.isNotBlank()) {
+                        finalText = cleanedText
+                    } else if (finalText.isBlank() && toolCalls.length() == 0) {
+                        if (thinkBlock.isNotBlank()) finalText = thinkBlock
+                        else if (reasoningStr.isNotBlank()) finalText = reasoningStr
+                    }
                     if (toolCalls.length() == 0) {
                         if (wroteOnBoard && !didSelfCheck && step < 7 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
@@ -331,7 +365,7 @@ object AiToolRouter {
                 val reply = when {
                     finalText.isNotBlank() -> finalText
                     allExecuted.isNotEmpty() -> "Done! Executed ${allExecuted.distinct().joinToString(", ")}."
-                    else -> "Done."
+                    else -> "No text response received from $cleanModel. Please try again or switch model in Settings."
                 }
                 AgentMessage(
                     id = System.nanoTime(),
@@ -1888,16 +1922,54 @@ object AiToolRouter {
         return code to respText
     }
 
+    fun isVisionCapableModel(modelId: String): Boolean {
+        val m = modelId.lowercase()
+        return m.contains("gemini") || m.contains("vl") || m.contains("vision") ||
+            m.contains("gpt-4o") || m.contains("gpt-4.1") || m.contains("claude-3") ||
+            m.contains("claude-sonnet-4") || m.contains("gemma-3") || m.contains("pixtral") ||
+            m.contains("nemotron-3.5-super-vl")
+    }
+
+    fun needsBoardVision(prompt: String): Boolean {
+        val q = prompt.lowercase()
+        return listOf(
+            "board", "image", "png", "jpg", "photo", "diagram", "solve", "explain this",
+            "check", "read", "analyze", "kya likha", "dekho", "likha", "batao",
+            "overlap", "layout", "screen", "canvas"
+        ).any { q.contains(it) }
+    }
+
+    private fun extractMessageText(message: JSONObject): String {
+        val raw = message.opt("content") ?: return ""
+        return when (raw) {
+            is String -> if (raw == "null") "" else raw.trim()
+            is JSONArray -> {
+                val sb = StringBuilder()
+                for (i in 0 until raw.length()) {
+                    val part = raw.optJSONObject(i)
+                    val txt = part?.optString("text", "")?.takeIf { it != "null" && it.isNotBlank() }
+                        ?: raw.optString(i, "").takeIf { it != "null" && it.isNotBlank() }
+                    if (!txt.isNullOrBlank()) {
+                        if (sb.isNotEmpty()) sb.append("\n")
+                        sb.append(txt)
+                    }
+                }
+                sb.toString().trim()
+            }
+            else -> raw.toString().takeIf { it != "null" }?.trim().orEmpty()
+        }
+    }
+
     private fun postOpenAiStreaming(
         endpoint: String,
         apiKey: String,
         body: String,
         onThinkingDelta: (String) -> Unit
-    ): Pair<Int, JSONObject?> {
+    ): Triple<Int, JSONObject?, String> {
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 12000
-            readTimeout = 45000
+            connectTimeout = 10000
+            readTimeout = 35000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "text/event-stream")
@@ -1906,16 +1978,16 @@ object AiToolRouter {
         conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         val code = conn.responseCode
         if (code !in 200..299) {
-            conn.errorStream?.bufferedReader()?.readText()
+            val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
             conn.disconnect()
-            return code to null
+            return Triple(code, null, err)
         }
 
         val ctype = conn.contentType.orEmpty()
         if (!ctype.contains("text/event-stream", ignoreCase = true)) {
             val raw = conn.inputStream.bufferedReader().readText()
             conn.disconnect()
-            return code to runCatching { JSONObject(raw) }.getOrNull()
+            return Triple(code, runCatching { JSONObject(raw) }.getOrNull(), "")
         }
 
         val contentBuf = StringBuilder()
@@ -2004,7 +2076,7 @@ object AiToolRouter {
             "choices",
             JSONArray().put(JSONObject().put("message", assembledMsg))
         )
-        return code to assembledRoot
+        return Triple(code, assembledRoot, "")
     }
 
     private fun extractInlineToolCalls(content: String): JSONArray {
@@ -2036,27 +2108,24 @@ object AiToolRouter {
     private fun buildOpenAiCompatiblePayload(
         modelId: String,
         messages: JSONArray,
-        includeParallel: Boolean = true,
+        includeParallel: Boolean = false,
         enableThinking: Boolean = false,
         useStream: Boolean = false,
-        isNvidia: Boolean = false
+        isNvidia: Boolean = false,
+        includeTools: Boolean = true,
+        toolsArray: JSONArray = AiToolCatalog.buildOpenAiToolsJson()
     ): String {
         return JSONObject().apply {
             put("model", modelId)
             put("messages", messages)
-            put("tools", AiToolCatalog.buildOpenAiToolsJson())
-            put("tool_choice", "auto")
-            if (includeParallel) put("parallel_tool_calls", true)
-            put("temperature", if (isNvidia && enableThinking) 1.0 else 0.55)
-            put("top_p", 0.95)
-            if (isNvidia && enableThinking) {
-                put("max_completion_tokens", 16384)
-                put("seed", 42)
-                put("chat_template_kwargs", JSONObject().put("enable_thinking", true))
-            } else {
-                val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 4096 else 8192
-                put("max_tokens", maxTok)
+            if (includeTools && toolsArray.length() > 0) {
+                put("tools", toolsArray)
+                put("tool_choice", "auto")
+                if (includeParallel) put("parallel_tool_calls", true)
             }
+            put("temperature", 0.5)
+            put("top_p", 0.95)
+            put("max_tokens", if (isNvidia) 2048 else 4096)
             if (useStream) put("stream", true)
         }.toString()
     }

@@ -4614,7 +4614,7 @@
   },
   {
     "id": "sci3d_protein_structures",
-    "name": "Protein Structure: 1\u00b0 to 4\u00b0 3D",
+    "name": "Protein Structure: 1° to 4° 3D",
     "cat": "chemistry",
     "aliases": [
       "protein structure",
@@ -6212,5 +6212,296 @@
       "scout"
     ],
     "file": "explorer.webp"
+  },
+  {
+    "id": "motu",
+    "name": "Motu 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "motu",
+      "motu patlu",
+      "samosa lover"
+    ],
+    "file": "motu.webp"
+  },
+  {
+    "id": "patlu",
+    "name": "Patlu 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "patlu",
+      "motu patlu",
+      "glasses man"
+    ],
+    "file": "patlu.webp"
+  },
+  {
+    "id": "doraemon",
+    "name": "Doraemon 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "doraemon",
+      "doremon",
+      "robot cat",
+      "blue cat"
+    ],
+    "file": "doraemon.webp"
+  },
+  {
+    "id": "bablu",
+    "name": "Bablu 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "bablu",
+      "bable",
+      "bablu dablu",
+      "briar bear"
+    ],
+    "file": "bablu.webp"
+  },
+  {
+    "id": "dablu",
+    "name": "Dablu 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "dablu",
+      "bablu dablu",
+      "bramble bear"
+    ],
+    "file": "dablu.webp"
+  },
+  {
+    "id": "lakha",
+    "name": "Lakha 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "lakha",
+      "lumberjack",
+      "vick",
+      "strongman"
+    ],
+    "file": "lakha.webp"
+  },
+  {
+    "id": "chhota_bheem",
+    "name": "Chhota Bheem 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "chhota bheem",
+      "bheem",
+      "dholakpur",
+      "laddu"
+    ],
+    "file": "chhota_bheem.webp"
+  },
+  {
+    "id": "shinchan",
+    "name": "Shinchan 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "shinchan",
+      "shin chan",
+      "nohara"
+    ],
+    "file": "shinchan.webp"
+  },
+  {
+    "id": "oggy",
+    "name": "Oggy 3D",
+    "cat": "cartoons",
+    "aliases": [
+      "oggy",
+      "oggy cat",
+      "cockroaches"
+    ],
+    "file": "oggy.webp"
+  },
+  {
+    "id": "fox",
+    "name": "Fox 3D",
+    "cat": "animals",
+    "aliases": [
+      "fox",
+      "red fox",
+      "lomdi"
+    ],
+    "file": "fox.webp"
+  },
+  {
+    "id": "bear",
+    "name": "Bear 3D",
+    "cat": "animals",
+    "aliases": [
+      "bear",
+      "grizzly bear",
+      "bhalu"
+    ],
+    "file": "bear.webp"
+  },
+  {
+    "id": "deer",
+    "name": "Deer 3D",
+    "cat": "animals",
+    "aliases": [
+      "deer",
+      "fawn",
+      "hiran"
+    ],
+    "file": "deer.webp"
+  },
+  {
+    "id": "camel",
+    "name": "Camel 3D",
+    "cat": "animals",
+    "aliases": [
+      "camel",
+      "oont",
+      "desert camel"
+    ],
+    "file": "camel.webp"
+  },
+  {
+    "id": "monkey",
+    "name": "Monkey 3D",
+    "cat": "animals",
+    "aliases": [
+      "monkey",
+      "bandar",
+      "ape"
+    ],
+    "file": "monkey.webp"
+  },
+  {
+    "id": "kangaroo",
+    "name": "Kangaroo 3D",
+    "cat": "animals",
+    "aliases": [
+      "kangaroo",
+      "joey"
+    ],
+    "file": "kangaroo.webp"
+  },
+  {
+    "id": "koala",
+    "name": "Koala 3D",
+    "cat": "animals",
+    "aliases": [
+      "koala",
+      "koala bear"
+    ],
+    "file": "koala.webp"
+  },
+  {
+    "id": "flamingo",
+    "name": "Flamingo 3D",
+    "cat": "animals",
+    "aliases": [
+      "flamingo",
+      "pink bird"
+    ],
+    "file": "flamingo.webp"
+  },
+  {
+    "id": "swan",
+    "name": "Swan 3D",
+    "cat": "animals",
+    "aliases": [
+      "swan",
+      "hans",
+      "white swan"
+    ],
+    "file": "swan.webp"
+  },
+  {
+    "id": "orange",
+    "name": "Orange 3D",
+    "cat": "fruits",
+    "aliases": [
+      "orange",
+      "santra",
+      "citrus"
+    ],
+    "file": "orange.webp"
+  },
+  {
+    "id": "watermelon",
+    "name": "Watermelon 3D",
+    "cat": "fruits",
+    "aliases": [
+      "watermelon",
+      "tarbooz"
+    ],
+    "file": "watermelon.webp"
+  },
+  {
+    "id": "grapes",
+    "name": "Grapes 3D",
+    "cat": "fruits",
+    "aliases": [
+      "grapes",
+      "grape",
+      "angoor"
+    ],
+    "file": "grapes.webp"
+  },
+  {
+    "id": "pineapple",
+    "name": "Pineapple 3D",
+    "cat": "fruits",
+    "aliases": [
+      "pineapple",
+      "ananas"
+    ],
+    "file": "pineapple.webp"
+  },
+  {
+    "id": "pomegranate",
+    "name": "Pomegranate 3D",
+    "cat": "fruits",
+    "aliases": [
+      "pomegranate",
+      "anar"
+    ],
+    "file": "pomegranate.webp"
+  },
+  {
+    "id": "papaya",
+    "name": "Papaya 3D",
+    "cat": "fruits",
+    "aliases": [
+      "papaya",
+      "papita"
+    ],
+    "file": "papaya.webp"
+  },
+  {
+    "id": "kiwi",
+    "name": "Kiwi 3D",
+    "cat": "fruits",
+    "aliases": [
+      "kiwi",
+      "kiwi fruit"
+    ],
+    "file": "kiwi.webp"
+  },
+  {
+    "id": "cherry",
+    "name": "Cherry 3D",
+    "cat": "fruits",
+    "aliases": [
+      "cherry",
+      "cherries"
+    ],
+    "file": "cherry.webp"
+  },
+  {
+    "id": "coconut",
+    "name": "Coconut 3D",
+    "cat": "fruits",
+    "aliases": [
+      "coconut",
+      "nariyal"
+    ],
+    "file": "coconut.webp"
   }
 ]

@@ -178,6 +178,58 @@ object AiToolCatalog {
         ToolSpec("open_periodic_table", "Open the interactive Periodic Table tool on the board", emptyMap())
     )
 
+    private val CORE_QA_TOOLS = setOf(
+        "web_search",
+        "wikipedia_summary",
+        "evaluate_math_expr",
+        "analyze_board_image",
+        "draw_blueprint"
+    )
+
+    fun hasBoardOrActionIntent(prompt: String): Boolean {
+        val q = prompt.lowercase()
+        val keywords = listOf(
+            "board", "page", "screen", "canvas", "draw", "write", "likho", "banao", "bana",
+            "dikhao", "diagram", "3d", "ppt", "slide", "deck", "presentation", "clear", "delete",
+            "remove", "hatao", "move", "resize", "edit", "layout", "map", "periodic", "element",
+            "stopwatch", "timer", "graph", "plot", "chart", "pie", "bar", "venn", "number line",
+            "geometry", "triangle", "circle", "angle", "polygon", "proof", "solve", "equation",
+            "quiz", "mcq", "sticky", "callout", "formula", "definition", "heading", "bullet",
+            "hindi", "color", "pen", "brush", "background", "theme", "zoom", "undo", "redo",
+            "save", "search", "wiki", "youtube", "browser", "mind map", "art", "mandala", "blueprint",
+            "image", "photo", "science", "cell", "animal", "character", "kholo", "chala", "start",
+            "stop", "reset", "check", "dekho", "inspect", "highlight", "outline"
+        )
+        return keywords.any { q.contains(it) }
+    }
+
+    fun buildOpenAiToolsJsonForPrompt(prompt: String): JSONArray {
+        if (hasBoardOrActionIntent(prompt)) return buildOpenAiToolsJson()
+        val arr = JSONArray()
+        for (spec in TOOL_SPECS) {
+            if (spec.name !in CORE_QA_TOOLS) continue
+            val propObj = JSONObject()
+            spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t)) }
+            arr.put(
+                JSONObject()
+                    .put("type", "function")
+                    .put(
+                        "function",
+                        JSONObject()
+                            .put("name", spec.name)
+                            .put("description", spec.description)
+                            .put(
+                                "parameters",
+                                JSONObject()
+                                    .put("type", "object")
+                                    .put("properties", propObj)
+                            )
+                    )
+            )
+        }
+        return arr
+    }
+
     fun buildOpenAiToolsJson(): JSONArray {
         val arr = JSONArray()
         for (spec in TOOL_SPECS) {

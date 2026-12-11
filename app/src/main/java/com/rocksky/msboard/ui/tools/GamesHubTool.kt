@@ -282,24 +282,26 @@ private object MsGameRepository {
 
 private const val MSGAME_IMMERSIVE_JS = """
 (function() {
-  try {
-    document.title = 'MsGame';
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    document.body.style.margin = '0';
-    var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="game"]');
-    if (ifr) {
-      ifr.style.position = 'fixed';
-      ifr.style.top = '0';
-      ifr.style.left = '0';
-      ifr.style.width = '100vw';
-      ifr.style.height = '100vh';
-      ifr.style.maxWidth = '100vw';
-      ifr.style.maxHeight = '100vh';
-      ifr.style.border = 'none';
-      ifr.style.zIndex = '999999';
-    }
-  } catch (e) {}
+  function fitGame() {
+    try {
+      document.title = 'MsGame';
+      var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="poki"], iframe[src*="game"], iframe[allow*="fullscreen"]');
+      if (ifr) {
+        document.documentElement.style.cssText = 'width:100%!important;height:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;';
+        document.body.style.cssText = 'width:100%!important;height:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#000!important;';
+        ifr.style.cssText = 'position:fixed!important;inset:0!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;border:none!important;z-index:2147483647!important;';
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  fitGame();
+  var tries = 0;
+  var iv = setInterval(function() {
+    tries++;
+    if (fitGame() && tries > 8) clearInterval(iv);
+    if (tries > 14) clearInterval(iv);
+  }, 450);
 })();
 """
 
@@ -352,19 +354,14 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
     val screenWPx = with(density) { screenWDp.dp.toPx() }
     val screenHPx = with(density) { screenHDp.dp.toPx() }
 
-    var viewMode by remember { mutableStateOf("Horizontal") }
-    val activeWDp = if (viewMode == "Vertical") {
-        (screenWDp * 0.42f).coerceIn(290f, 360f)
-    } else {
-        if (playingGame != null) (screenWDp * 0.88f).coerceIn(600f, (screenWDp - 16f).coerceAtLeast(600f))
-        else (screenWDp * 0.72f).coerceIn(540f, (screenWDp - 24f).coerceAtLeast(540f))
+    var viewMode by remember { mutableStateOf("Full") }
+    val maxAvailHDp = (screenHDp - 78f).coerceAtLeast(240f)
+    val activeWDp = when (viewMode) {
+        "Vertical" -> (maxAvailHDp * 0.58f).coerceIn(250f, 360f)
+        "Horizontal" -> (screenWDp * 0.80f).coerceIn(520f, (screenWDp - 20f).coerceAtLeast(520f))
+        else -> (screenWDp * 0.96f).coerceIn(580f, (screenWDp - 12f).coerceAtLeast(580f))
     }
-    val maxAvailHDp = (screenHDp - 84f).coerceAtLeast(260f)
-    val activeHDp = if (viewMode == "Vertical") {
-        maxAvailHDp.coerceAtMost(700f)
-    } else {
-        maxAvailHDp.coerceAtMost(680f)
-    }
+    val activeHDp = maxAvailHDp.coerceAtMost(720f)
     val winWPx = with(density) { activeWDp.dp.toPx() }
     val winHPx = with(density) { activeHDp.dp.toPx() }
     val maxX = (screenWPx - winWPx - 8f).coerceAtLeast(8f)
@@ -492,7 +489,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("Horizontal" to "Horiz", "Vertical" to "Vert").forEach { (mode, shortLbl) ->
+                    listOf("Full" to "Full", "Horizontal" to "Horiz", "Vertical" to "Vert").forEach { (mode, shortLbl) ->
                         val active = viewMode == mode
                         Box(
                             modifier = Modifier
@@ -505,7 +502,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = if (viewMode == "Vertical") shortLbl else mode,
+                                text = shortLbl,
                                 color = if (active) Color.White else Color(0xFFBAE6FD),
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,

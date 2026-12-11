@@ -34,7 +34,7 @@ object GeminiToolAgent {
         AiToolRouter.resetLayoutCursor(actions.getBoardContextJson(), actions.getBoardMetrics())
         val initPlan = AiToolRouter.buildInitialPlan(prompt)
         planSteps.add(initPlan)
-        onPlanUpdate("Thinking & Planning...", initPlan)
+        onPlanUpdate("Thinking...", initPlan)
         return withContext(Dispatchers.IO) {
             runCatching {
                 val contents = JSONArray()
@@ -51,8 +51,8 @@ object GeminiToolAgent {
                             .put("parts", JSONArray().put(JSONObject().put("text", contentWithTools)))
                     )
                 }
-                onPlanUpdate("Step 1 • Capturing Board Screen...", "Inspecting current board layout, fonts & free space...")
-                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else actions.captureBoardImageBase64()
+                onPlanUpdate("Thinking...", initPlan)
+                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (AiToolRouter.needsBoardVision(prompt)) actions.captureBoardImageBase64() else null
                 contents.put(
                     JSONObject()
                         .put("role", "user")
@@ -146,7 +146,7 @@ object GeminiToolAgent {
                     var hadFnCall = false
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
-                        if (part.has("text")) {
+                        if (part.has("text") && !part.optBoolean("thought", false)) {
                             val rawT = part.optString("text", "").trim()
                             val pm = Regex("<plan>(.*?)</plan>", RegexOption.DOT_MATCHES_ALL).find(rawT)
                             if (pm != null) {
@@ -249,7 +249,7 @@ object GeminiToolAgent {
                 val reply = when {
                     finalReplies.isNotEmpty() -> finalReplies.last()
                     allExecuted.isNotEmpty() -> "Done! Executed ${allExecuted.distinct().joinToString(", ")}."
-                    else -> "Done."
+                    else -> "No text response received from $primaryModel. Please try again."
                 }
                 AgentMessage(
                     id = System.nanoTime(),

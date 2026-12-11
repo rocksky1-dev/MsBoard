@@ -2297,11 +2297,8 @@ fun MsBoardScreen() {
                 handwritingRecognition = handwritingEnabled,
                 pressureSensitivity = pressureEnabled,
                 autoSave = autoSaveEnabled,
-                activeProvider = activeAiProvider,
-                geminiApiKey = geminiApiKey,
-                geminiModelId = geminiModelId,
-                nvidiaApiKey = nvidiaApiKey,
-                nvidiaModelId = nvidiaModelId,
+                aiApiKey = aiApiKey,
+                aiModelId = aiModelId,
                 statusNote = settingsStatusNote,
                 onTogglePalmEraser = { v ->
                     palmEraserEnabled = v
@@ -2341,34 +2338,30 @@ fun MsBoardScreen() {
                     if (v) BoardRepository.savePagesLocally(context, pages.toList())
                     settingsStatusNote = if (v) "Auto Save enabled." else "Auto Save paused (manual Save available)."
                 },
-                onSaveProviderConfigs = { actProv, gKey, gModel, nKey, nModel ->
-                    activeAiProvider = actProv
-                    geminiApiKey = gKey.trim()
-                    geminiModelId = gModel.trim().removePrefix("models/").trim().ifBlank { "gemini-2.5-flash" }
-                    nvidiaApiKey = nKey.trim()
-                    nvidiaModelId = nModel.trim().ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
-
+                onSaveAiConfig = { prov, key, mdl ->
+                    activeAiProvider = prov
+                    aiApiKey = key.trim()
+                    aiModelId = mdl.trim()
                     BoardRepository.saveConfig(context, "active_ai_provider", activeAiProvider)
-                    BoardRepository.saveConfig(context, "gemini_api_key", geminiApiKey)
-                    BoardRepository.saveConfig(context, "gemini_model_id", geminiModelId)
-                    BoardRepository.saveConfig(context, "nvidia_api_key", nvidiaApiKey)
-                    BoardRepository.saveConfig(context, "nvidia_model_id", nvidiaModelId)
-
-                    if (activeAiProvider == "Gemini") {
-                        aiApiKey = geminiApiKey
-                        aiModelId = geminiModelId
-                        BoardRepository.saveConfig(context, "ai_base_url", "https://generativelanguage.googleapis.com/v1beta")
-                    } else {
-                        aiApiKey = nvidiaApiKey
-                        aiModelId = nvidiaModelId
-                        BoardRepository.saveConfig(context, "ai_base_url", AiToolRouter.DEFAULT_BASE_URL)
-                    }
                     BoardRepository.saveConfig(context, "ai_api_key", aiApiKey)
                     BoardRepository.saveConfig(context, "ai_model_id", aiModelId)
-                    settingsStatusNote = if (aiApiKey.isNotBlank()) {
-                        "$activeAiProvider ON ($aiModelId) ✓"
+                    if (prov == "Gemini") {
+                        geminiApiKey = aiApiKey
+                        geminiModelId = aiModelId
+                        BoardRepository.saveConfig(context, "gemini_api_key", geminiApiKey)
+                        BoardRepository.saveConfig(context, "gemini_model_id", geminiModelId)
+                        BoardRepository.saveConfig(context, "ai_base_url", "https://generativelanguage.googleapis.com/v1beta")
                     } else {
-                        "$activeAiProvider ON — enter its API Key!"
+                        nvidiaApiKey = aiApiKey
+                        nvidiaModelId = aiModelId
+                        BoardRepository.saveConfig(context, "nvidia_api_key", nvidiaApiKey)
+                        BoardRepository.saveConfig(context, "nvidia_model_id", nvidiaModelId)
+                        BoardRepository.saveConfig(context, "ai_base_url", AiToolRouter.DEFAULT_BASE_URL)
+                    }
+                    settingsStatusNote = if (aiApiKey.isNotBlank()) {
+                        "$prov ($aiModelId) Ready ✓"
+                    } else {
+                        "Enter a Gemini or NVIDIA API Key!"
                     }
                 },
                 onClose = { activePopup = ActivePopup.NONE },
@@ -3232,6 +3225,50 @@ private fun SkyBlueThinkingSpinner(spinning: Boolean = true, sizeDp: Dp = 17.dp)
 }
 
 @Composable
+private fun AnimatedVerticalThinkingBar() {
+    val inf = rememberInfiniteTransition(label = "v_think_bar")
+    val progress by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(1050, easing = LinearEasing)),
+        label = "v_think_flow"
+    )
+    Canvas(
+        modifier = Modifier
+            .width(3.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(4.dp))
+    ) {
+        val h = size.height.coerceAtLeast(12f)
+        val cx = size.width / 2f
+        drawRect(color = Color(0x2838BDF8))
+        val segLen = (h * 0.28f).coerceIn(8f, 22f)
+        val gap = segLen * 0.85f
+        val period = segLen + gap
+        val shift = progress * period
+        var y = -period + shift
+        while (y < h + period) {
+            val yStart = y.coerceAtLeast(0f)
+            val yEnd = (y + segLen).coerceAtMost(h)
+            if (yEnd > yStart) {
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF7DD3FC), Color(0xFF0EA5E9), Color(0xFF2563EB)),
+                        startY = yStart,
+                        endY = yEnd
+                    ),
+                    start = Offset(cx, yStart),
+                    end = Offset(cx, yEnd),
+                    strokeWidth = size.width,
+                    cap = StrokeCap.Round
+                )
+            }
+            y += period
+        }
+    }
+}
+
+@Composable
 private fun OfflineShapePickerOverlay(
     picker: AiShapePenEngine.ShapePenOfflineState,
     canvasZoom: Float,
@@ -3667,13 +3704,7 @@ private fun BoxScope.AiAssistantChatPopup(
                                 .padding(start = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.5.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9), Color(0xFF2563EB))))
-                            )
+                            AnimatedVerticalThinkingBar()
                             Text(
                                 text = aiPlanDetail,
                                 fontFamily = FontFamily.SansSerif,
@@ -4714,3 +4745,4 @@ private fun OpenSavedProjectDialog(
         }
     }
 }
+

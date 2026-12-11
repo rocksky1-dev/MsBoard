@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
+import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -100,10 +103,24 @@ fun BrowserPopupWindow(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalConfiguration.current
+    val screenWDp = config.screenWidthDp.toFloat().coerceAtLeast(600f)
+    val screenHDp = config.screenHeightDp.toFloat().coerceAtLeast(340f)
+    val maxSafeHDp = (screenHDp - 78f).coerceAtLeast(240f)
+
+    var viewMode by remember { mutableStateOf("Full") } // "Full", "Horiz", "Vert"
+    var gameFitEnabled by remember { mutableStateOf(true) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var searchInput by remember { mutableStateOf("https://www.google.com") }
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    val activeWDp = when (viewMode) {
+        "Vert" -> (maxSafeHDp * 0.58f).coerceIn(250f, 360f)
+        "Horiz" -> (screenWDp * 0.78f).coerceIn(520f, (screenWDp - 24f).coerceAtLeast(520f))
+        else -> (screenWDp * 0.96f).coerceIn(580f, (screenWDp - 12f).coerceAtLeast(580f))
+    }
+    val activeHDp = maxSafeHDp.coerceAtMost(if (viewMode == "Full") 720f else 660f)
 
     fun navigateToInput(raw: String) {
         val trimmed = raw.trim()
@@ -117,43 +134,70 @@ fun BrowserPopupWindow(
         webViewRef?.loadUrl(targetUrl)
     }
 
+    val pokiFitJs = """
+        (function(){
+          try {
+            var h = location.hostname || '';
+            if (!h.includes('poki')) return;
+            document.documentElement.style.overflow = 'auto';
+            document.body.style.overflow = 'auto';
+            var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="game"], iframe[allow*="fullscreen"]');
+            if (ifr && ${if (gameFitEnabled) "true" else "false"}) {
+              ifr.style.position = 'fixed';
+              ifr.style.top = '0';
+              ifr.style.left = '0';
+              ifr.style.width = '100vw';
+              ifr.style.height = '100vh';
+              ifr.style.maxWidth = '100vw';
+              ifr.style.maxHeight = '100vh';
+              ifr.style.border = 'none';
+              ifr.style.zIndex = '999999';
+              document.documentElement.style.overflow = 'hidden';
+              document.body.style.overflow = 'hidden';
+            }
+          } catch(e){}
+        })();
+    """.trimIndent()
+
     Column(
         modifier = modifier
             .imePadding()
             .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
-            .width(680.dp)
-            .height(455.dp)
-            .liquidGlass3D(cornerRadius = 22.dp, elevation = 24.dp)
+            .width(activeWDp.dp)
+            .height(activeHDp.dp)
+            .liquidGlass3D(cornerRadius = 20.dp, elevation = 24.dp)
     ) {
-        // Draggable Top Browser Bar with Back / Forward / Google Search / Close X on side
+        // Draggable Top Browser Bar with Back / Forward / Address / View Mode (Full|Horiz|Vert) / Close
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.horizontalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EDF4FF))))
-                .pointerInput(Unit) {
+                .pointerInput(viewMode) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
                         dragOffset += dragAmount
                     }
                 }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            BrowserGlobeBlueIcon(22.dp)
-            Text(
-                text = "Google",
-                color = MsColors.InkDark,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+            BrowserGlobeBlueIcon(20.dp)
+            if (viewMode != "Vert") {
+                Text(
+                    text = "Web",
+                    color = MsColors.InkDark,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
-            // Back / Forward / Home
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Back / Forward
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(25.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFFEFF6FF))
                         .clickable {
                             SoundEffects.playClick()
@@ -161,12 +205,12 @@ fun BrowserPopupWindow(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("<", color = MsColors.InkDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("<", color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(25.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFFEFF6FF))
                         .clickable {
                             SoundEffects.playClick()
@@ -174,27 +218,27 @@ fun BrowserPopupWindow(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(">", color = MsColors.InkDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(">", color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
-            // Address / Google Search Box
+            // Address / Search Box
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(29.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(Color.White)
-                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp),
+                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BasicTextField(
                     value = searchInput,
                     onValueChange = { searchInput = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = MsColors.InkDark, fontSize = 12.sp),
+                    textStyle = TextStyle(color = MsColors.InkDark, fontSize = 11.sp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { navigateToInput(searchInput) }),
                     modifier = Modifier.weight(1f)
@@ -202,7 +246,7 @@ fun BrowserPopupWindow(
                 Text(
                     text = "Go",
                     color = MsColors.SelectBlue,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -211,14 +255,68 @@ fun BrowserPopupWindow(
                             SoundEffects.playClick()
                             navigateToInput(searchInput)
                         }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
 
-            // Side Cross Icon to close Browser popup
+            // View Mode Selector: Full | Horiz | Vert (so vertical games & Poki full preview work cleanly!)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFE2E8F0))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Full", "Horiz", "Vert").forEach { mode ->
+                    val active = viewMode == mode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (active) MsColors.SelectBlue else Color.Transparent)
+                            .clickable {
+                                SoundEffects.playClick()
+                                viewMode = mode
+                                dragOffset = Offset.Zero
+                            }
+                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = mode,
+                            color = if (active) Color.White else MsColors.InkDark,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Game Fit Toggle
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (gameFitEnabled) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
+                    .border(0.8.dp, if (gameFitEnabled) MsColors.SelectBlue else Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        gameFitEnabled = !gameFitEnabled
+                        webViewRef?.reload()
+                    }
+                    .padding(horizontal = 5.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "Fit",
+                    color = if (gameFitEnabled) MsColors.SelectBlue else MsColors.TextMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Close Button
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
                     .clip(CircleShape)
                     .background(Color(0xFFFEE2E2))
                     .border(1.dp, Color(0xFFFCA5A5), CircleShape)
@@ -228,7 +326,7 @@ fun BrowserPopupWindow(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                CloseCrossIcon(MsColors.DangerRed, 13.dp)
+                CloseCrossIcon(MsColors.DangerRed, 12.dp)
             }
         }
 
@@ -246,16 +344,22 @@ fun BrowserPopupWindow(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -266,10 +370,25 @@ fun BrowserPopupWindow(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 if (!url.isNullOrBlank()) searchInput = url
                                 progress = 100
+                                view?.evaluateJavascript(pokiFitJs, null)
+                                view?.postDelayed({ view.evaluateJavascript(pokiFitJs, null) }, 900L)
                             }
                         }
+                        tag = viewMode
                         loadUrl("https://www.google.com")
                         webViewRef = this
+                    }
+                },
+                update = { wv ->
+                    val wantUa = if (viewMode == "Vert") {
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                    } else {
+                        "Mozilla/5.0 (Linux; Android 13; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                    }
+                    if (wv.tag != viewMode) {
+                        wv.tag = viewMode
+                        wv.settings.userAgentString = wantUa
+                        wv.reload()
                     }
                 }
             )

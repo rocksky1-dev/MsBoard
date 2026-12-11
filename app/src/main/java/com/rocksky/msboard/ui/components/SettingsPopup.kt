@@ -1,6 +1,7 @@
 package com.rocksky.msboard.ui.components
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,11 +76,8 @@ fun SettingsPopup(
     handwritingRecognition: Boolean,
     pressureSensitivity: Boolean,
     autoSave: Boolean,
-    activeProvider: String,
-    geminiApiKey: String,
-    geminiModelId: String,
-    nvidiaApiKey: String,
-    nvidiaModelId: String,
+    aiApiKey: String,
+    aiModelId: String,
     statusNote: String?,
     onTogglePalmEraser: (Boolean) -> Unit,
     onToggleLaserPointer: (Boolean) -> Unit,
@@ -87,21 +85,132 @@ fun SettingsPopup(
     onToggleHandwriting: (Boolean) -> Unit,
     onTogglePressure: (Boolean) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
-    onSaveProviderConfigs: (String, String, String, String, String) -> Unit,
+    onSaveAiConfig: (String, String, String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeProvState by remember(activeProvider) { mutableStateOf(activeProvider) }
-    var selectedTab by remember(activeProvider) { mutableStateOf(activeProvider) }
-    var geminiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
-    var geminiModelDraft by remember(geminiModelId) { mutableStateOf(geminiModelId.ifBlank { "gemini-2.5-flash" }) }
-    var nvidiaKeyDraft by remember(nvidiaApiKey) { mutableStateOf(nvidiaApiKey) }
-    var nvidiaModelDraft by remember(nvidiaModelId) { mutableStateOf(nvidiaModelId.ifBlank { "nvidia/nemotron-3.5-super-vl-120b-a12b" }) }
-    var fetchedGeminiModels by remember { mutableStateOf<List<String>>(emptyList()) }
-    var fetchedNvidiaModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var apiKeyDraft by remember(aiApiKey) { mutableStateOf(aiApiKey) }
+    var modelDraft by remember(aiModelId) { mutableStateOf(aiModelId) }
+    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var isFetchingModels by remember { mutableStateOf(false) }
     var fetchInfo by remember { mutableStateOf<String?>(null) }
+    var lastAutoFetchedKey by remember { mutableStateOf("") }
     val settingsScope = rememberCoroutineScope()
+
+    val trimmedKey = apiKeyDraft.trim()
+    val detectedProvider = when {
+        trimmedKey.startsWith("AIza") -> "Gemini"
+        trimmedKey.startsWith("nvapi-") -> "NVIDIA"
+        modelDraft.trim().startsWith("gemini", ignoreCase = true) && !modelDraft.contains("/") -> "Gemini"
+        else -> "NVIDIA"
+    }
+
+    suspend fun fetchLiveModels(rawKey: String) {
+        val k = rawKey.trim()
+        if (k.isBlank()) {
+            fetchInfo = "Enter your Gemini or NVIDIA API Key first."
+            return
+        }
+        val prov = when {
+            k.startsWith("AIza") -> "Gemini"
+            k.startsWith("nvapi-") -> "NVIDIA"
+            else -> detectedProvider
+        }
+        isFetchingModels = true
+        fetchInfo = "Auto-detecting $prov models (Text & Vision)..."
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                if (prov == "Gemini") {
+                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$k")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                    }
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                    conn.disconnect()
+                    if (code !in 200..299) error("HTTP $code")
+                    val arr = JSONObject(body).optJSONArray("models") ?: return@runCatching emptyList<String>()
+                    val list = mutableListOf<String>()
+                    val skip = listOf("embedding", "aqa", "imagen", "veo", "tts", "audio", "robotics", "computer-use", "learnlm")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val methods = obj.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
+                        val name = obj.optString("name", "").removePrefix("models/")
+                        val lower = name.lowercase()
+                        if (name.isNotBlank() && methods.contains("generateContent") && skip.none { lower.contains(it) }) {
+                            list.add(name)
+                        }
+                    }
+                    list.sortedWith(
+                        compareByDescending<String> { it.contains("2.5-flash") && !it.contains("lite") }
+                            .thenByDescending { it.contains("3-flash") }
+                            .thenByDescending { it.contains("2.5-pro") }
+                            .thenByDescending { it.contains("2.0-flash") }
+                            .thenByDescending { it }
+                    )
+                } else {
+                    val url = URL("https://integrate.api.nvidia.com/v1/models")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        setRequestProperty("Authorization", "Bearer $k")
+                    }
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                    conn.disconnect()
+                    if (code !in 200..299) error("HTTP $code")
+                    val arr = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList<String>()
+                    val skip = listOf(
+                        "embed", "rerank", "reward", "guard", "shield", "parse", "ocr",
+                        "speech", "asr", "tts", "whisper", "stable-diffusion", "flux", "sdxl",
+                        "cosmos", "bge-", "e5-", "deplot", "paligemma", "kosmos"
+                    )
+                    val list = mutableListOf<String>()
+                    for (i in 0 until arr.length()) {
+                        val id = arr.getJSONObject(i).optString("id", "")
+                        val lower = id.lowercase()
+                        if (id.isNotBlank() && skip.none { lower.contains(it) }) {
+                            list.add(id)
+                        }
+                    }
+                    list.sortedWith(
+                        compareByDescending<String> { it.contains("vl", true) || it.contains("vision", true) }
+                            .thenByDescending { it.contains("nemotron", true) }
+                            .thenByDescending { it.contains("llama-3.3", true) || it.contains("llama-3.2", true) || it.contains("qwen2.5", true) }
+                            .thenBy { it }
+                    )
+                }
+            }
+        }
+        isFetchingModels = false
+        result.onSuccess { models ->
+            if (models.isNotEmpty()) {
+                fetchedModels = models.take(35)
+                val cur = modelDraft.trim()
+                val matchesProvider = if (prov == "Gemini") !cur.contains("/") && cur.startsWith("gemini", true) else cur.contains("/")
+                if (cur.isBlank() || !matchesProvider || cur !in models) {
+                    modelDraft = models.first()
+                }
+                fetchInfo = "Detected $prov • ${models.size} MSBoard models ready"
+            } else {
+                fetchInfo = "No compatible models returned; enter Model ID manually."
+            }
+        }.onFailure { err ->
+            fetchInfo = "Auto-fetch failed (${err.message}); using recommended defaults."
+        }
+    }
+
+    LaunchedEffect(trimmedKey) {
+        val looksValidGemini = trimmedKey.startsWith("AIza") && trimmedKey.length >= 25
+        val looksValidNvidia = trimmedKey.startsWith("nvapi-") && trimmedKey.length >= 25
+        if ((looksValidGemini || looksValidNvidia) && trimmedKey != lastAutoFetchedKey) {
+            lastAutoFetchedKey = trimmedKey
+            fetchLiveModels(trimmedKey)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -192,86 +301,32 @@ fun SettingsPopup(
 
         HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.8.dp)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("AI Providers (Dual Config + ON/OFF)", color = NavyText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Dual Provider Cards: Tap to edit, Switch to turn ON/OFF
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                Triple("Gemini", "Google Gemini", geminiKeyDraft.isNotBlank()),
-                Triple("NVIDIA", "NVIDIA NIM", nvidiaKeyDraft.isNotBlank())
-            ).forEach { (prov, titleLbl, hasKey) ->
-                val isTab = selectedTab == prov
-                val isOn = activeProvState == prov
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isTab) SwitchBlue.copy(alpha = 0.12f) else Color(0xFFF1F5F9))
-                        .border(1.2.dp, if (isTab) SwitchBlue else Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
-                        .clickable {
-                            selectedTab = prov
-                            fetchInfo = null
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = titleLbl,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isTab) SwitchBlue else NavyText
-                        )
-                        Text(
-                            text = if (isOn) "ACTIVE (ON) • ${if (hasKey) "Key Set" else "No Key"}"
-                            else "OFF • ${if (hasKey) "Saved & Ready" else "Not Configured"}",
-                            fontSize = 9.sp,
-                            color = if (isOn) Color(0xFF16A34A) else MsColors.TextMuted,
-                            fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                    Text(
-                        text = if (isOn) "ON" else "OFF",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isOn) Color(0xFF16A34A) else Color(0xFF64748B),
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
-                    CompactBlueSwitch(
-                        checked = isOn,
-                        onToggle = {
-                            val nextActive = if (isOn) {
-                                if (prov == "Gemini") "NVIDIA" else "Gemini"
-                            } else {
-                                prov
-                            }
-                            activeProvState = nextActive
-                            selectedTab = nextActive
-                            onSaveProviderConfigs(
-                                nextActive,
-                                geminiKeyDraft.trim(),
-                                geminiModelDraft.trim().removePrefix("models/").trim(),
-                                nvidiaKeyDraft.trim(),
-                                nvidiaModelDraft.trim()
-                            )
-                        }
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("MSBoard AI API", color = NavyText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (trimmedKey.isNotBlank()) SwitchBlue.copy(alpha = 0.12f) else Color(0xFFF1F5F9))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = if (trimmedKey.isBlank()) "Auto-Detect" else "Auto: $detectedProvider",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (trimmedKey.isNotBlank()) SwitchBlue else MsColors.TextMuted
+                )
             }
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        val curKey = if (selectedTab == "Gemini") geminiKeyDraft else nvidiaKeyDraft
-        val curModel = if (selectedTab == "Gemini") geminiModelDraft else nvidiaModelDraft
-        val curFetched = if (selectedTab == "Gemini") fetchedGeminiModels else fetchedNvidiaModels
+        Spacer(modifier = Modifier.height(6.dp))
 
         OutlinedTextField(
-            value = curKey,
-            onValueChange = { v ->
-                if (selectedTab == "Gemini") geminiKeyDraft = v else nvidiaKeyDraft = v
-            },
-            label = { Text("$selectedTab API Key", fontSize = 10.sp) },
+            value = apiKeyDraft,
+            onValueChange = { v -> apiKeyDraft = v },
+            label = { Text("Paste Gemini (AIza...) or NVIDIA (nvapi-...) Key", fontSize = 10.sp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -282,89 +337,15 @@ fun SettingsPopup(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
-                value = curModel,
-                onValueChange = { v ->
-                    if (selectedTab == "Gemini") geminiModelDraft = v else nvidiaModelDraft = v
-                },
-                label = { Text("$selectedTab Model ID", fontSize = 10.sp) },
+                value = modelDraft,
+                onValueChange = { v -> modelDraft = v },
+                label = { Text("Model ID", fontSize = 10.sp) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = {
-                    val k = curKey.trim()
-                    if (k.isBlank()) {
-                        fetchInfo = "Enter $selectedTab API Key first."
-                        return@Button
-                    }
-                    val tabSnapshot = selectedTab
-                    isFetchingModels = true
-                    fetchInfo = "Fetching $tabSnapshot models..."
-                    settingsScope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                if (tabSnapshot == "Gemini") {
-                                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$k")
-                                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                                        requestMethod = "GET"
-                                        connectTimeout = 8000
-                                        readTimeout = 10000
-                                    }
-                                    val code = conn.responseCode
-                                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-                                    conn.disconnect()
-                                    if (code !in 200..299) error("HTTP $code")
-                                    val arr = JSONObject(body).optJSONArray("models") ?: return@runCatching emptyList<String>()
-                                    val list = mutableListOf<String>()
-                                    for (i in 0 until arr.length()) {
-                                        val obj = arr.getJSONObject(i)
-                                        val methods = obj.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
-                                        val name = obj.optString("name", "").removePrefix("models/")
-                                        if (name.isNotBlank() && methods.contains("generateContent") && !name.contains("embedding", ignoreCase = true)) {
-                                            list.add(name)
-                                        }
-                                    }
-                                    list.sortedByDescending { it }
-                                } else {
-                                    val url = URL("https://integrate.api.nvidia.com/v1/models")
-                                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                                        requestMethod = "GET"
-                                        connectTimeout = 8000
-                                        readTimeout = 10000
-                                        setRequestProperty("Authorization", "Bearer $k")
-                                    }
-                                    val code = conn.responseCode
-                                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-                                    conn.disconnect()
-                                    if (code !in 200..299) error("HTTP $code")
-                                    val arr = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList<String>()
-                                    val list = mutableListOf<String>()
-                                    for (i in 0 until arr.length()) {
-                                        val id = arr.getJSONObject(i).optString("id", "")
-                                        if (id.isNotBlank()) list.add(id)
-                                    }
-                                    list.sortedByDescending { it.contains("nemotron") || it.contains("vl") || it.contains("vision") }
-                                }
-                            }
-                        }
-                        isFetchingModels = false
-                        result.onSuccess { models ->
-                            if (models.isNotEmpty()) {
-                                if (tabSnapshot == "Gemini") {
-                                    fetchedGeminiModels = models.take(30)
-                                    if (geminiModelDraft.isBlank() || geminiModelDraft.contains("/")) geminiModelDraft = models.first()
-                                } else {
-                                    fetchedNvidiaModels = models.take(30)
-                                    if (nvidiaModelDraft.isBlank() || nvidiaModelDraft.startsWith("gemini", ignoreCase = true)) nvidiaModelDraft = models.first()
-                                }
-                                fetchInfo = "Detected ${models.size} live $tabSnapshot models!"
-                            } else {
-                                fetchInfo = "No models returned; enter Model ID manually."
-                            }
-                        }.onFailure { err ->
-                            fetchInfo = "Fetch failed (${err.message}); using defaults or enter ID manually."
-                        }
-                    }
+                    settingsScope.launch { fetchLiveModels(apiKeyDraft) }
                 },
                 enabled = !isFetchingModels,
                 colors = ButtonDefaults.buttonColors(containerColor = BlueAccent),
@@ -374,23 +355,29 @@ fun SettingsPopup(
             }
         }
         Spacer(modifier = Modifier.height(5.dp))
-        val displayModels = if (curFetched.isNotEmpty()) {
-            curFetched.map { it.substringAfterLast("/") to it }
-        } else if (selectedTab == "Gemini") {
+        val displayModels = if (fetchedModels.isNotEmpty()) {
+            fetchedModels.map { mdl ->
+                val short = mdl.substringAfterLast("/")
+                val isVis = detectedProvider == "Gemini" || mdl.contains("vl", true) || mdl.contains("vision", true)
+                val tag = if (isVis) " • Vision+Text" else " • Text"
+                (short + tag) to mdl
+            }
+        } else if (detectedProvider == "Gemini") {
             listOf(
-                "gemini-3-flash-preview" to "gemini-3-flash-preview",
-                "gemini-2.5-pro" to "gemini-2.5-pro",
-                "gemini-2.5-flash" to "gemini-2.5-flash",
-                "gemini-2.5-flash-lite" to "gemini-2.5-flash-lite",
-                "gemini-2.0-flash" to "gemini-2.0-flash"
+                "gemini-2.5-flash • Vision+Text" to "gemini-2.5-flash",
+                "gemini-2.5-pro • Vision+Text" to "gemini-2.5-pro",
+                "gemini-2.5-flash-lite • Vision+Text" to "gemini-2.5-flash-lite",
+                "gemini-2.0-flash • Vision+Text" to "gemini-2.0-flash",
+                "gemini-3-flash-preview • Vision+Text" to "gemini-3-flash-preview"
             )
         } else {
             listOf(
-                "Nemotron 3.5 Super VL 120B" to "nvidia/nemotron-3.5-super-vl-120b-a12b",
-                "Llama 3.2 90B Vision" to "meta/llama-3.2-90b-vision-instruct",
-                "Llama 3.2 11B Vision" to "meta/llama-3.2-11b-vision-instruct",
-                "Qwen 2.5 VL 72B" to "qwen/qwen2.5-vl-72b-instruct",
-                "Nemotron Ultra 253B" to "nvidia/llama-3.1-nemotron-ultra-253b-v1"
+                "Nemotron 3.5 VL 120B • Vision+Text" to "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "Llama 3.2 90B Vision • Vision+Text" to "meta/llama-3.2-90b-vision-instruct",
+                "Llama 3.2 11B Vision • Vision+Text" to "meta/llama-3.2-11b-vision-instruct",
+                "Qwen 2.5 VL 72B • Vision+Text" to "qwen/qwen2.5-vl-72b-instruct",
+                "Llama 3.3 70B • Text" to "meta/llama-3.3-70b-instruct",
+                "Qwen 2.5 72B • Text" to "qwen/qwen2.5-72b-instruct"
             )
         }
         Row(
@@ -400,15 +387,13 @@ fun SettingsPopup(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             displayModels.forEach { (lbl, mdl) ->
-                val sel = curModel.equals(mdl, ignoreCase = true)
+                val sel = modelDraft.trim().equals(mdl, ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (sel) SwitchBlue.copy(alpha = 0.16f) else Color(0xFFF1F5F9))
                         .border(1.dp, if (sel) SwitchBlue else Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
-                        .clickable {
-                            if (selectedTab == "Gemini") geminiModelDraft = mdl else nvidiaModelDraft = mdl
-                        }
+                        .clickable { modelDraft = mdl }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -427,18 +412,20 @@ fun SettingsPopup(
         Spacer(modifier = Modifier.height(6.dp))
         Button(
             onClick = {
-                onSaveProviderConfigs(
-                    activeProvState,
-                    geminiKeyDraft.trim(),
-                    geminiModelDraft.trim().removePrefix("models/").trim(),
-                    nvidiaKeyDraft.trim(),
-                    nvidiaModelDraft.trim()
-                )
+                val cleanK = apiKeyDraft.trim()
+                val prov = when {
+                    cleanK.startsWith("AIza") -> "Gemini"
+                    cleanK.startsWith("nvapi-") -> "NVIDIA"
+                    else -> detectedProvider
+                }
+                val defaultM = if (prov == "Gemini") "gemini-2.5-flash" else "nvidia/nemotron-3.5-super-vl-120b-a12b"
+                val cleanM = modelDraft.trim().removePrefix("models/").trim().ifBlank { defaultM }
+                onSaveAiConfig(prov, cleanK, cleanM)
             },
             colors = ButtonDefaults.buttonColors(containerColor = SwitchBlue),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Save Both & Use $activeProvState (ON)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Save AI Config ($detectedProvider)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
 
         if (!statusNote.isNullOrBlank()) {
