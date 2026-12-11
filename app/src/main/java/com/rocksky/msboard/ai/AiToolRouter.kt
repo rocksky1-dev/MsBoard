@@ -656,7 +656,8 @@ object AiToolRouter {
                 val title = cleanBoardText(args.optString("title", "Steps"))
                 val list = parseCleanListArg(args, "steps", "Step 1, Step 2")
                 val titlePos = placeFlowBlock(args, title, 20f)
-                actions.drawText(title, titlePos, Color(0xFF7C3AED), 20f, true, null)
+                val listFont = args.optString("font", "academic")
+                actions.drawText(title, titlePos, Color(0xFF7C3AED), 20f, true, null, args.optString("titleFont", "headline"))
                 list.forEachIndexed { idx, item ->
                     val line = "${idx + 1}. $item"
                     val itemPos = placeFlowBlock(JSONObject(), line, 16f)
