@@ -89,7 +89,8 @@ object AiDiagramEngine {
             return "Invalid triangle: sum of any two sides must exceed third side."
         }
         val maxSide = max(a, max(b, c))
-        val scale = min(PX_PER_CM, 340f / maxSide)
+        val dScale = actions.getBoardMetrics().diagramScale
+        val scale = min(PX_PER_CM * dScale, (340f * dScale) / maxSide)
         val sa = a * scale
         val sb = b * scale
         val sc = c * scale
@@ -118,7 +119,8 @@ object AiDiagramEngine {
     fun drawRightTriangle(actions: AgentActions, baseCm: Float, heightCm: Float, unit: String, cx: Float, cy: Float) {
         val b = baseCm.coerceAtLeast(1f)
         val h = heightCm.coerceAtLeast(1f)
-        val scale = min(PX_PER_CM, 280f / max(b, h))
+        val dScale = actions.getBoardMetrics().diagramScale
+        val scale = min(PX_PER_CM * dScale, (280f * dScale) / max(b, h))
         val bw = b * scale
         val hh = h * scale
         val B = Offset(cx - bw / 2f, cy + hh / 2f) // 90 deg vertex
@@ -137,7 +139,8 @@ object AiDiagramEngine {
 
     fun drawCircleRadius(actions: AgentActions, radiusCm: Float, unit: String, showDiameter: Boolean, cx: Float, cy: Float) {
         val r = radiusCm.coerceAtLeast(0.5f)
-        val rPx = (r * PX_PER_CM).coerceIn(48f, 200f)
+        val dScale = actions.getBoardMetrics().diagramScale
+        val rPx = (r * PX_PER_CM * dScale).coerceIn(95f * dScale, 220f * dScale)
         actions.drawStroke(stroke(circlePts(cx, cy, rPx, 64), BLUE, 4f))
         actions.drawStroke(stroke(circlePts(cx, cy, 4f, 12), RED, 4f))
         if (showDiameter) {

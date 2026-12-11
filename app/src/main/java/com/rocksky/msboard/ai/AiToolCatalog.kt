@@ -17,6 +17,7 @@ object AiToolCatalog {
     val TOOL_SPECS: List<ToolSpec> = listOf(
         // === 1. WRITING, TYPOGRAPHY & HINDI/ENGLISH CONTENT (12) ===
         ToolSpec("analyze_board_image", "Visually capture and analyze the current whiteboard canvas, attached PNG/JPG images, maps, diagrams, or handwritten equations."),
+        ToolSpec("inspect_board_layout", "Inspect all board items' exact pixel bounding boxes, detect overlaps/dock-clipping/undersized diagrams, and get fix hints before finalizing."),
         ToolSpec("add_text", "Write text on board at (x,y)", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string", "fontSizeSp" to "number", "bold" to "boolean")),
         ToolSpec("add_heading", "Write large bold title heading", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string")),
         ToolSpec("add_subheading", "Write medium subheading", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string")),

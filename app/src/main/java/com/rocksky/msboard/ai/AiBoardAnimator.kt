@@ -18,6 +18,8 @@ sealed class AiDrawStep {
 
 class AiBoardAnimator {
     private val queue = Channel<AiDrawStep>(Channel.UNLIMITED)
+    @Volatile
+    private var fastFlushRequested = false
 
     var isAnimating by mutableStateOf(false)
         private set
@@ -41,6 +43,15 @@ class AiBoardAnimator {
         queue.trySend(AiDrawStep.TextStep(item))
     }
 
+    suspend fun flushAndWait(maxWaitMs: Long = 1600L) {
+        fastFlushRequested = true
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        while ((isAnimating || !queue.isEmpty) && System.currentTimeMillis() < deadline) {
+            delay(25L)
+        }
+        fastFlushRequested = false
+    }
+
     suspend fun runLoop(
         onCommitStroke: (BoardStroke) -> Unit,
         onCommitText: (BoardTextItem) -> Unit
@@ -52,12 +63,13 @@ class AiBoardAnimator {
                 is AiDrawStep.TextStep -> animateText(step.item, onCommitText)
             }
             if (queue.isEmpty) {
-                delay(180L)
+                if (!fastFlushRequested) delay(140L)
                 if (queue.isEmpty) {
                     pencilPosition = null
                     activeStroke = null
                     activeText = null
                     isAnimating = false
+                    fastFlushRequested = false
                 }
             }
         }
@@ -68,26 +80,26 @@ class AiBoardAnimator {
         onCommitStroke: (BoardStroke) -> Unit
     ) {
         val pts = stroke.points
-        if (pts.size <= 1) {
-            pencilPosition = pts.firstOrNull()
+        if (fastFlushRequested || pts.size <= 1) {
+            activeStroke = null
+            pencilPosition = pts.lastOrNull()
             onCommitStroke(stroke)
             return
         }
-        // Target ~320-650ms per stroke depending on complexity
         val totalFrames = when {
             pts.size <= 5 -> pts.size
             pts.size <= 24 -> pts.size
-            else -> 28
+            else -> 24
         }
         val stepSize = max(1, (pts.size + totalFrames - 1) / totalFrames)
         var idx = 1
-        while (idx < pts.size) {
+        while (idx < pts.size && !fastFlushRequested) {
             val end = idx.coerceAtMost(pts.size)
             val subPts = pts.subList(0, end)
             val subWidths = if (stroke.pointWidths.size >= end) stroke.pointWidths.subList(0, end) else emptyList()
             activeStroke = stroke.copy(points = subPts, pointWidths = subWidths)
             pencilPosition = subPts.last()
-            delay(14L)
+            delay(12L)
             idx += stepSize
         }
         activeStroke = null
@@ -100,15 +112,20 @@ class AiBoardAnimator {
         onCommitText: (BoardTextItem) -> Unit
     ) {
         val full = item.text
+        if (fastFlushRequested) {
+            activeText = null
+            onCommitText(item)
+            return
+        }
         val approxCharWidth = (item.fontSizeSp * 0.56f).coerceIn(7f, 22f)
         val totalChars = full.length
         val charStep = when {
             totalChars <= 20 -> 1
             totalChars <= 60 -> 2
-            else -> 3
+            else -> 4
         }
         var count = 1
-        while (count < totalChars) {
+        while (count < totalChars && !fastFlushRequested) {
             val sub = full.substring(0, count)
             val lastLine = sub.substringAfterLast('\n')
             val lineIdx = sub.count { it == '\n' }
@@ -117,7 +134,7 @@ class AiBoardAnimator {
                 sin(count * 0.9f) * 3.2f
             pencilPosition = Offset(px, py)
             activeText = item.copy(text = sub)
-            delay(15L)
+            delay(12L)
             count += charStep
         }
         activeText = null

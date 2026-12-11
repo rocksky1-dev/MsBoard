@@ -2,6 +2,7 @@ package com.rocksky.msboard.ui.components
 
 import android.graphics.BitmapFactory
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.rocksky.msboard.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -580,10 +581,14 @@ fun BoardCanvas(
                     .offset { IntOffset(img.position.x.roundToInt(), img.position.y.roundToInt()) }
                     .size(img.sizeDp.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .border(
-                        width = if (activeTool == DockTool.SELECT) 2.dp else 1.dp,
-                        color = if (activeTool == DockTool.SELECT) MsColors.SelectBlue.copy(alpha = 0.65f) else MsColors.DockBorder,
-                        shape = RoundedCornerShape(12.dp)
+                    .then(
+                        if (activeTool == DockTool.SELECT) {
+                            Modifier.border(
+                                width = 1.8.dp,
+                                color = MsColors.SelectBlue.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        } else Modifier
                     )
                     .let { base ->
                         if (activeTool == DockTool.SELECT) {
@@ -604,14 +609,62 @@ fun BoardCanvas(
                 }
             }
 
+            val density = LocalDensity.current
+            val slideFitRect = remember(cachedBgBitmap, canvasSizePx, density) {
+                val imgBmp = cachedBgBitmap
+                if (imgBmp == null || canvasSizePx.width <= 0 || canvasSizePx.height <= 0) {
+                    null
+                } else {
+                    val bmpW = imgBmp.width.toFloat().coerceAtLeast(1f)
+                    val bmpH = imgBmp.height.toFloat().coerceAtLeast(1f)
+                    val topReservePx = with(density) { 8.dp.toPx() }
+                    val bottomReservePx = with(density) { 90.dp.toPx() }
+                    val availW = canvasSizePx.width.toFloat().coerceAtLeast(1f)
+                    val availH = (canvasSizePx.height.toFloat() - topReservePx - bottomReservePx).coerceAtLeast(1f)
+                    val fitScale = minOf(availW / bmpW, availH / bmpH)
+                    val dstW = (bmpW * fitScale).roundToInt().coerceAtLeast(1)
+                    val dstH = (bmpH * fitScale).roundToInt().coerceAtLeast(1)
+                    val dstX = ((availW - dstW) / 2f).roundToInt()
+                    val dstY = (topReservePx + (availH - dstH) / 2f).roundToInt()
+                    intArrayOf(dstX, dstY, dstW, dstH)
+                }
+            }
+
+            // Layer 0.5: Aspect-fitted PPT / PDF Slide Background (above bottom dock, never stretched)
+            if (cachedBgBitmap != null && slideFitRect != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawImage(
+                        image = cachedBgBitmap,
+                        dstOffset = IntOffset(slideFitRect[0], slideFitRect[1]),
+                        dstSize = IntSize(slideFitRect[2], slideFitRect[3])
+                    )
+                }
+            }
+
+            // Embedded PPTX GIFs rendered directly in-place on the slide (no border, no header, no move/delete)
+            if (slideFitRect != null) {
+                page.mediaItems.filter { it.isSlideEmbedded && it.type == com.rocksky.msboard.model.BoardMediaType.GIF && it.normW > 0f && it.normH > 0f }.forEach { gifItem ->
+                    key(gifItem.id) {
+                        val gx = (slideFitRect[0] + gifItem.normX * slideFitRect[2]).roundToInt()
+                        val gy = (slideFitRect[1] + gifItem.normY * slideFitRect[3]).roundToInt()
+                        val gwDp = with(density) { (gifItem.normW * slideFitRect[2]).toDp() }
+                        val ghDp = with(density) { (gifItem.normH * slideFitRect[3]).toDp() }
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(gx, gy) }
+                                .size(gwDp, ghDp)
+                        ) {
+                            AnimatedGifPlayer(
+                                filePath = gifItem.filePath,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+
             // Layer 1: Static Committed Strokes (only redraws on commit/erase/select)
             Canvas(modifier = Modifier.fillMaxSize()) {
-            cachedBgBitmap?.let { imgBmp ->
-                drawImage(
-                    image = imgBmp,
-                    dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt())
-                )
-            }
             if (splitMode) {
                 val midX = size.width / 2f
                 drawLine(MsColors.SelectBlue.copy(alpha = 0.45f), Offset(midX, 0f), Offset(midX, size.height), 3f)
@@ -753,8 +806,8 @@ fun BoardCanvas(
             )
         }
 
-        // Direct Embedded PPTX GIF & Video Players (No External PowerPoint Needed)
-        page.mediaItems.forEach { mediaItem ->
+        // Standalone Floating GIF & Video Players (non-slide-embedded items only)
+        page.mediaItems.filter { !it.isSlideEmbedded }.forEach { mediaItem ->
             BoardMediaOverlay(
                 item = mediaItem,
                 onMove = { delta -> onMoveMedia(mediaItem.id, delta) },

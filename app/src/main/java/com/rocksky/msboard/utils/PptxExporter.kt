@@ -92,75 +92,9 @@ object PptxExporter {
     }
 
     private fun renderPageToPngBytes(page: BoardPage): ByteArray {
-        val w = 1280
-        val h = 720
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-
-        val bgInt = page.customBackgroundColor ?: when (page.background) {
-            BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
-            BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
-            else -> 0xFFFFFFFF.toInt()
-        }
-        canvas.drawColor(bgInt)
-
-        page.backgroundBitmap?.let { bgBmp ->
-            val scaled = Bitmap.createScaledBitmap(bgBmp, w, h, true)
-            canvas.drawBitmap(scaled, 0f, 0f, null)
-        }
-
-        for (img in page.images) {
-            canvas.drawBitmap(img.bitmap, img.position.x, img.position.y, null)
-        }
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val vibgyor = intArrayOf(
-            0xFFFF1744.toInt(), 0xFFFF9100.toInt(), 0xFFFFEA00.toInt(),
-            0xFF00E676.toInt(), 0xFF00B0FF.toInt(), 0xFF3D5AFE.toInt(), 0xFFD500F9.toInt()
-        )
-        for (stroke in page.strokes) {
-            if (stroke.penStyle == PenStyle.LASER || stroke.points.isEmpty()) continue
-            val baseAlpha = if (stroke.penStyle == PenStyle.HIGHLIGHTER) 0.35f else stroke.opacity
-            paint.strokeWidth = stroke.width
-            if (stroke.isRainbow && stroke.points.size > 1) {
-                for (i in 1 until stroke.points.size) {
-                    paint.color = vibgyor[(i / 3) % vibgyor.size]
-                    paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
-                    canvas.drawLine(stroke.points[i - 1].x, stroke.points[i - 1].y, stroke.points[i].x, stroke.points[i].y, paint)
-                }
-            } else if (stroke.points.size == 1) {
-                paint.color = stroke.color.toArgb()
-                paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(stroke.points[0].x, stroke.points[0].y, stroke.width / 2f, paint)
-                paint.style = Paint.Style.STROKE
-            } else {
-                paint.color = stroke.color.toArgb()
-                paint.alpha = (baseAlpha * 255).toInt().coerceIn(10, 255)
-                val path = Path().apply {
-                    moveTo(stroke.points[0].x, stroke.points[0].y)
-                    for (i in 1 until stroke.points.size) {
-                        lineTo(stroke.points[i].x, stroke.points[i].y)
-                    }
-                }
-                canvas.drawPath(path, paint)
-            }
-        }
-
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (t in page.textItems) {
-            textPaint.color = t.color.toArgb()
-            textPaint.textSize = t.fontSizeSp * 1.4f
-            textPaint.isFakeBoldText = t.isBold
-            canvas.drawText(t.text, t.position.x, t.position.y + 24f, textPaint)
-        }
-
+        val bmp = BoardExporter.renderPageBitmap(page, 1280, 720)
         val baos = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.PNG, 92, baos)
+        bmp.compress(Bitmap.CompressFormat.PNG, 95, baos)
         bmp.recycle()
         return baos.toByteArray()
     }

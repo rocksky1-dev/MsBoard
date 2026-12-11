@@ -188,7 +188,7 @@ fun BoardMediaOverlay(
 }
 
 @Composable
-private fun AnimatedGifPlayer(
+internal fun AnimatedGifPlayer(
     filePath: String,
     modifier: Modifier = Modifier
 ) {

@@ -808,26 +808,38 @@ class ClassroomRepository(private val context: Context) {
         classId: String,
         pages: List<com.rocksky.msboard.model.BoardPage>,
         titleInput: String,
-        qualityP: Int = 480
+        qualityP: Int = 480,
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0,
+        onProgress: (current: Int, total: Int, stage: String) -> Unit = { _, _, _ -> }
     ): Result<String> = withContext(Dispatchers.IO) {
         if (pages.isEmpty()) return@withContext Result.failure(IllegalStateException("Board has no pages to send."))
         val cleanTitle = titleInput.trim().ifBlank { "Class_${classId}_Notes" }
         val safeFile = cleanTitle.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim().ifBlank { "Notes" } + ".pdf"
-        val outW = if (qualityP >= 720) 1280 else 854
-        val outH = if (qualityP >= 720) 720 else 480
-        val jpegQ = if (qualityP >= 720) 68 else 56
+        val outW = if (qualityP >= 720) 1280 else 960
+        val outH = if (qualityP >= 720) 720 else 540
+        val jpegQ = if (qualityP >= 720) 72 else 62
 
         val pdfBytes = ByteArrayOutputStream()
         var previewB64 = ""
         val doc = PdfDocument()
+        val total = pages.size
         try {
             pages.forEachIndexed { idx, page ->
+                withContext(Dispatchers.Main) {
+                    onProgress(idx + 1, total, "Preparing slide ${idx + 1} / $total...")
+                }
+                kotlinx.coroutines.yield()
                 val rawBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(rawBmp)
-                canvas.save()
-                canvas.scale(outW / 1280f, outH / 720f)
-                com.rocksky.msboard.utils.BoardExporter.drawPageToCanvas(canvas, page, 1280, 720)
-                canvas.restore()
+                com.rocksky.msboard.utils.BoardExporter.drawPageToCanvas(
+                    canvas = canvas,
+                    page = page,
+                    w = outW,
+                    h = outH,
+                    srcWidthPx = srcWidthPx,
+                    srcHeightPx = srcHeightPx
+                )
 
                 val jpgOut = ByteArrayOutputStream()
                 rawBmp.compress(Bitmap.CompressFormat.JPEG, jpegQ, jpgOut)
@@ -836,7 +848,7 @@ class ClassroomRepository(private val context: Context) {
                 if (idx == 0) {
                     val thumb = Bitmap.createScaledBitmap(rawBmp, 384, 216, true)
                     val tOut = ByteArrayOutputStream()
-                    thumb.compress(Bitmap.CompressFormat.JPEG, 60, tOut)
+                    thumb.compress(Bitmap.CompressFormat.JPEG, 65, tOut)
                     previewB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP)
                     thumb.recycle()
                 }
@@ -844,7 +856,7 @@ class ClassroomRepository(private val context: Context) {
                 val compBmp = android.graphics.BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.size)
                 val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, idx + 1).create()
                 val pdfPage = doc.startPage(pageInfo)
-                pdfPage.canvas.drawBitmap(compBmp, 0f, 0f, null)
+                pdfPage.canvas.drawBitmap(compBmp, null, android.graphics.Rect(0, 0, outW, outH), null)
                 doc.finishPage(pdfPage)
                 compBmp.recycle()
                 rawBmp.recycle()
@@ -854,6 +866,9 @@ class ClassroomRepository(private val context: Context) {
             doc.close()
         }
 
+        withContext(Dispatchers.Main) {
+            onProgress(total, total, "Uploading to Class...")
+        }
         val bytes = pdfBytes.toByteArray()
         val endpoint = BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { DEFAULT_FIREBASE_URL }
         if (!isFirebaseUrl(endpoint)) {

@@ -12,6 +12,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
 import android.webkit.CookieManager
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableFloatStateOf
@@ -281,9 +284,20 @@ private const val MSGAME_IMMERSIVE_JS = """
 (function() {
   try {
     document.title = 'MsGame';
-    var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"]');
-    if (ifr && ifr.scrollIntoView) {
-      ifr.scrollIntoView({ behavior: 'instant', block: 'center' });
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.style.margin = '0';
+    var ifr = document.querySelector('iframe#game-element, iframe[src*="poki-gdn"], iframe[src*="game"]');
+    if (ifr) {
+      ifr.style.position = 'fixed';
+      ifr.style.top = '0';
+      ifr.style.left = '0';
+      ifr.style.width = '100vw';
+      ifr.style.height = '100vh';
+      ifr.style.maxWidth = '100vw';
+      ifr.style.maxHeight = '100vh';
+      ifr.style.border = 'none';
+      ifr.style.zIndex = '999999';
     }
   } catch (e) {}
 })();
@@ -338,21 +352,33 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
     val screenWPx = with(density) { screenWDp.dp.toPx() }
     val screenHPx = with(density) { screenHDp.dp.toPx() }
 
-    var isFitScreen by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf("Horizontal") }
-    var customWDp by remember { mutableFloatStateOf(if (playingGame != null) 720f else 580f) }
-    var customHDp by remember { mutableFloatStateOf(if (playingGame != null) 470f else 450f) }
-
-    val activeWDp = if (isFitScreen) (screenWDp - 20f).coerceAtLeast(420f) else customWDp.coerceIn(360f, (screenWDp - 20f).coerceAtLeast(360f))
-    val activeHDp = if (isFitScreen) (screenHDp - 86f).coerceAtLeast(300f) else customHDp.coerceIn(280f, (screenHDp - 86f).coerceAtLeast(280f))
+    val activeWDp = if (viewMode == "Vertical") {
+        (screenWDp * 0.42f).coerceIn(290f, 360f)
+    } else {
+        if (playingGame != null) (screenWDp * 0.88f).coerceIn(600f, (screenWDp - 16f).coerceAtLeast(600f))
+        else (screenWDp * 0.72f).coerceIn(540f, (screenWDp - 24f).coerceAtLeast(540f))
+    }
+    val maxAvailHDp = (screenHDp - 84f).coerceAtLeast(260f)
+    val activeHDp = if (viewMode == "Vertical") {
+        maxAvailHDp.coerceAtMost(700f)
+    } else {
+        maxAvailHDp.coerceAtMost(680f)
+    }
     val winWPx = with(density) { activeWDp.dp.toPx() }
     val winHPx = with(density) { activeHDp.dp.toPx() }
     val maxX = (screenWPx - winWPx - 8f).coerceAtLeast(8f)
-    val maxY = (screenHPx - winHPx - 76f).coerceAtLeast(8f)
+    val maxY = (screenHPx - winHPx - 74f).coerceAtLeast(6f)
 
-    var posX by remember { mutableFloatStateOf(((screenWPx - winWPx) / 2f).coerceIn(10f, maxX)) }
-    var posY by remember { mutableFloatStateOf(12f) }
+    var posX by remember { mutableFloatStateOf(((screenWPx - winWPx) / 2f).coerceIn(8f, maxX)) }
+    var posY by remember { mutableFloatStateOf(8f) }
+    var localDrag by remember { mutableStateOf(Offset.Zero) }
 
+    LaunchedEffect(viewMode) {
+        posX = ((screenWPx - winWPx) / 2f).coerceIn(8f, maxX)
+        posY = 8f
+        localDrag = Offset.Zero
+    }
     LaunchedEffect(playingGame, webReloadTick) {
         if (playingGame != null && webLoading) {
             delay(4500L)
@@ -360,207 +386,155 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
         }
     }
 
+    val winShape = RoundedCornerShape(20.dp)
     Box(
         modifier = Modifier
             .zIndex(32f)
             .offset {
-                if (isFitScreen) IntOffset(with(density) { 10.dp.roundToPx() }, with(density) { 8.dp.roundToPx() })
-                else IntOffset(posX.coerceIn(8f, maxX).roundToInt(), posY.coerceIn(8f, maxY).roundToInt())
+                IntOffset(posX.coerceIn(8f, maxX).roundToInt(), posY.coerceIn(6f, maxY).roundToInt())
+            }
+            .graphicsLayer {
+                translationX = localDrag.x
+                translationY = localDrag.y
             }
             .width(activeWDp.dp)
             .height(activeHDp.dp)
-            .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x402563EB))
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xECF0F6FF), Color(0xE8E6F0FF))))
-            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x9993C5FD))), RoundedCornerShape(22.dp))
+            .shadow(24.dp, winShape, ambientColor = Color(0x550284C7), spotColor = Color(0x440F172A))
+            .clip(winShape)
+            .background(Brush.verticalGradient(listOf(Color(0xEB0D1B30), Color(0xF5050C17))))
+            .border(
+                1.dp,
+                Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x6638BDF8), Color(0x44818CF8))),
+                winShape
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Draggable Top Header
+            // Ultra-Slim Single-Row iOS 27 3D Glass Header (Zero Wrapping / Zero Overflow)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(Color(0xCCEEF5FF), Color(0xCCE0ECFF))))
-                    .pointerInput(screenWPx, screenHPx, winWPx, winHPx, isFitScreen) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            if (!isFitScreen) {
-                                posX = (posX + dragAmount.x).coerceIn(8f, maxX)
-                                posY = (posY + dragAmount.y).coerceIn(8f, maxY)
+                    .background(Brush.horizontalGradient(listOf(Color(0x331E293B), Color(0x220F172A))))
+                    .pointerInput(screenWPx, screenHPx, winWPx, winHPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var lastPos = down.position + localDrag
+                            var accum = Offset.Zero
+                            do {
+                                val event = awaitPointerEvent()
+                                val ch = event.changes.firstOrNull { it.pressed } ?: break
+                                val curPos = ch.position + localDrag
+                                val delta = curPos - lastPos
+                                lastPos = curPos
+                                if (delta != Offset.Zero) {
+                                    accum += delta
+                                    localDrag += delta
+                                }
+                                ch.consume()
+                            } while (true)
+                            if (accum != Offset.Zero) {
+                                posX = (posX + accum.x).coerceIn(8f, maxX)
+                                posY = (posY + accum.y).coerceIn(6f, maxY)
+                                localDrag = Offset.Zero
                             }
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                MsGame3DIcon(21.dp)
+                MsGame3DIcon(18.dp)
                 Text(
-                    text = if (playingGame != null) "MsGame • ${playingGame!!.title}" else "MsGame — 3D Arcade",
-                    color = Color(0xFF0F172A),
-                    fontSize = 13.5.sp,
+                    text = if (playingGame != null) playingGame!!.title else "MsGame 3D",
+                    color = Color.White,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (playingGame != null) {
-                    Text(
-                        text = "← MsGame",
-                        color = Color(0xFF1D4ED8),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                    Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFDBEAFE))
+                            .background(Color(0x3338BDF8))
+                            .border(0.8.dp, Color(0x667DD3FC), RoundedCornerShape(8.dp))
                             .clickable {
                                 SoundEffects.playClick()
                                 playingGame = null
                             }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        text = "↻",
-                        color = Color(0xFF0F172A),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Text("←", color = Color(0xFFE0F2FE), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x24FFFFFF))
+                            .border(0.8.dp, Color(0x44FFFFFF), CircleShape)
                             .clickable {
                                 SoundEffects.playClick()
                                 webLoading = true
                                 webReloadTick++
-                            }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("↻", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                // 2-Mode Orientation Selector: Horizontal | Vertical
+                // Compact Horizontal | Vertical Switcher (never wraps in mobile width)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.88f))
-                        .border(1.dp, Color(0xFFBFDBFE), RoundedCornerShape(9.dp))
+                        .background(Color(0x28FFFFFF))
+                        .border(0.8.dp, Color(0x557DD3FC), RoundedCornerShape(9.dp))
                         .padding(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("Horizontal", "Vertical").forEach { mode ->
+                    listOf("Horizontal" to "Horiz", "Vertical" to "Vert").forEach { (mode, shortLbl) ->
                         val active = viewMode == mode
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(if (active) Color(0xFF2563EB) else Color.Transparent)
+                                .background(if (active) Color(0xFF0284C7) else Color.Transparent)
                                 .clickable {
                                     SoundEffects.playClick()
                                     viewMode = mode
-                                    isFitScreen = false
-                                    if (mode == "Horizontal") {
-                                        customWDp = (screenWDp * 0.78f).coerceIn(580f, (screenWDp - 24f).coerceAtLeast(580f))
-                                        customHDp = (screenHDp - 100f).coerceIn(380f, 520f)
-                                    } else {
-                                        customWDp = 390f.coerceAtMost((screenWDp - 24f).coerceAtLeast(360f))
-                                        customHDp = (screenHDp - 86f).coerceIn(420f, 640f)
-                                    }
                                 }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = mode,
-                                color = if (active) Color.White else Color(0xFF1E3A8A),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                text = if (viewMode == "Vertical") shortLbl else mode,
+                                color = if (active) Color.White else Color(0xFFBAE6FD),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
                 }
-
-                // Size − / + / Screen Fit controls
-                Text(
-                    text = "−",
-                    color = Color(0xFF1E293B),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
-                        .clickable {
-                            isFitScreen = false
-                            customWDp = (customWDp - 65f).coerceIn(360f, screenWDp - 20f)
-                            customHDp = (customHDp - 45f).coerceIn(280f, screenHDp - 86f)
-                        }
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-                Text(
-                    text = "+",
-                    color = Color(0xFF1E293B),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
-                        .clickable {
-                            isFitScreen = false
-                            customWDp = (customWDp + 65f).coerceIn(360f, screenWDp - 20f)
-                            customHDp = (customHDp + 45f).coerceIn(280f, screenHDp - 86f)
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-                Text(
-                    text = if (isFitScreen) "Restore" else "Fit",
-                    color = if (isFitScreen) Color.White else Color(0xFF1D4ED8),
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (isFitScreen) Color(0xFF2563EB) else Color(0xFFE0EAFF))
-                        .clickable {
-                            SoundEffects.playClick()
-                            isFitScreen = !isFitScreen
-                        }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isOnline) Color(0xFFDCFCE7) else Color(0xFFFEE2E2))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (isOnline) Color(0xFF16A34A) else Color(0xFFDC2626))
-                    )
-                    Text(
-                        text = if (isOnline) "3D Online" else "Offline",
-                        color = if (isOnline) Color(0xFF15803D) else Color(0xFFDC2626),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .shadow(3.dp, CircleShape)
+                        .size(23.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFDBEAFE), CircleShape)
+                        .background(Color(0x44EF4444))
+                        .border(0.8.dp, Color(0x88FCA5A5), CircleShape)
                         .clickable {
                             SoundEffects.playClick()
                             onClose()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    CloseCrossIcon(Color(0xFF1E293B), 12.dp)
+                    CloseCrossIcon(Color(0xFFFEE2E2), 11.dp)
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0x6693C5FD)))
-            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color(0x4438BDF8)))
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (playingGame != null) 3.dp else 8.dp)
+            ) {
         if (!isOnline) {
             // No Internet Screen
             Box(
@@ -652,8 +626,8 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFF7DD3FC))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF060D1A))
             ) {
                 AndroidView(
                     factory = { ctx ->
@@ -725,8 +699,14 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                         }
                     },
                     update = { wv ->
-                        val expectedTag = "${game.slug}#$webReloadTick"
+                        val wantUa = if (viewMode == "Vertical") {
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                        } else {
+                            "Mozilla/5.0 (Linux; Android 13; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                        }
+                        val expectedTag = "${game.slug}#$webReloadTick#$viewMode"
                         if (wv.tag != expectedTag) {
+                            wv.settings.userAgentString = wantUa
                             wv.tag = expectedTag
                             wv.loadUrl(game.pageUrl)
                         }
@@ -1003,30 +983,6 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             }
             }
         }
-        }
-        if (!isFitScreen) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(topStart = 10.dp))
-                    .background(Color(0x332563EB))
-                    .pointerInput(screenWDp, screenHDp) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            val dxDp = dragAmount.x / density.density
-                            val dyDp = dragAmount.y / density.density
-                            customWDp = (customWDp + dxDp).coerceIn(360f, (screenWDp - 20f).coerceAtLeast(360f))
-                            customHDp = (customHDp + dyDp).coerceIn(280f, (screenHDp - 86f).coerceAtLeast(280f))
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.size(13.dp)) {
-                    drawLine(Color(0xFF2563EB), Offset(3f, size.height - 2f), Offset(size.width - 2f, 3f), strokeWidth = 2f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFF0EA5E9), Offset(8f, size.height - 2f), Offset(size.width - 2f, 8f), strokeWidth = 2f, cap = StrokeCap.Round)
-                }
-            }
         }
     }
 }

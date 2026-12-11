@@ -499,11 +499,11 @@ fun MsBoardScreen() {
     LaunchedEffect(shapePenTrigger) {
         if (shapePenTrigger == 0 || shapePenBatch.isEmpty()) return@LaunchedEffect
         offlineShapePicker = null
-        delay(550L)
+        delay(3000L)
         val batch = shapePenBatch.toList()
         shapePenBatch.clear()
         if (batch.isEmpty()) return@LaunchedEffect
-        if (aiApiKey.isNotBlank()) shapePenToast = "✨ Shape AI analyzing..."
+        shapePenToast = "__ANALYZING__"
         val outcome = AiShapePenEngine.recognizeAndBuild(
             strokes = batch,
             baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
@@ -949,6 +949,9 @@ fun MsBoardScreen() {
         }
     }
 
+    var boardViewportSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val localDensityValue = LocalDensity.current.density
+
     val agentActions = remember(currentPageIdx) {
         object : AgentActions {
             override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?) {
@@ -1253,7 +1256,18 @@ fun MsBoardScreen() {
             override fun getBoardContextJson(): String {
                 val cur = pages[currentPageIdx]
                 val root = org.json.JSONObject()
-                root.put("canvas", "1280x720")
+                val m = getBoardMetrics()
+                root.put("canvas", "${m.widthPx.toInt()}x${m.heightPx.toInt()}")
+                root.put("density", m.density.toDouble())
+                root.put("safe_area", org.json.JSONObject()
+                    .put("left", m.safeLeft.toInt())
+                    .put("top", m.safeTop.toInt())
+                    .put("right", m.safeRight.toInt())
+                    .put("bottom", m.safeBottom.toInt()))
+                root.put("left_column_x", "${m.safeLeft.toInt()}..${(m.widthPx * 0.49f).toInt()}")
+                root.put("right_column_center", org.json.JSONObject()
+                    .put("cx", (m.widthPx * 0.74f).toInt())
+                    .put("cy", (m.safeTop + m.safeHeight * 0.45f).toInt()))
                 root.put("page", currentPageIdx + 1)
                 root.put("total_pages", pages.size)
                 val darkBg = isDarkBoardPage(cur)
@@ -1263,7 +1277,7 @@ fun MsBoardScreen() {
                 root.put("recommended_colors", if (darkBg) org.json.JSONArray(listOf("white", "yellow", "cyan", "lime", "orange", "pink", "rainbow")) else org.json.JSONArray(listOf("black", "blue", "red", "green", "purple", "orange", "rainbow")))
 
                 val sArr = org.json.JSONArray()
-                cur.strokes.takeLast(25).forEach { s ->
+                cur.strokes.takeLast(45).forEach { s ->
                     if (s.points.isNotEmpty()) {
                         val so = org.json.JSONObject()
                         so.put("id", s.id)
@@ -1285,6 +1299,7 @@ fun MsBoardScreen() {
                     to.put("x", t.position.x.toInt())
                     to.put("y", t.position.y.toInt())
                     to.put("fontSize", t.fontSizeSp.toInt())
+                    to.put("hasBg", t.bgColor != null)
                     tArr.put(to)
                 }
                 root.put("text_items", tArr)
@@ -1324,9 +1339,18 @@ fun MsBoardScreen() {
                 root.put("free_space_hint", org.json.JSONObject().put("x", freeHintX).put("y", freeHintY))
                 return root.toString()
             }
+            override fun getBoardMetrics(): BoardMetrics {
+                val w = if (boardViewportSize.width > 100) boardViewportSize.width.toFloat() else 1280f
+                val h = if (boardViewportSize.height > 100) boardViewportSize.height.toFloat() else 720f
+                return BoardMetrics(w, h, localDensityValue.coerceIn(1f, 4f))
+            }
+            override suspend fun flushBoardAnimations() {
+                aiAnimator.flushAndWait()
+            }
             override fun captureBoardImageBase64(): String? {
                 return runCatching {
-                    val bmp = BoardExporter.renderPageBitmap(pages[currentPageIdx], 1024, 576)
+                    val m = getBoardMetrics()
+                    val bmp = BoardExporter.renderPageBitmap(pages[currentPageIdx], m.widthPx.toInt().coerceIn(800, 1280), m.heightPx.toInt().coerceIn(450, 720))
                     val baos = java.io.ByteArrayOutputStream()
                     bmp.compress(Bitmap.CompressFormat.JPEG, 78, baos)
                     bmp.recycle()
@@ -1352,7 +1376,7 @@ fun MsBoardScreen() {
         val dockH = (56f * uiScale).dp
         val iconSz = (19f * uiScale).dp
         val labelSp = (9.5f * uiScale).sp
-        var boardViewportSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
         fun geomScreenToBoard(screenPt: Offset): Offset {
             val z = canvasZoom.coerceAtLeast(0.0005f)
             val cx = boardViewportSize.width / 2f
@@ -1673,18 +1697,79 @@ fun MsBoardScreen() {
         }
 
         shapePenToast?.let { toast ->
-            Text(
-                text = toast,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+            val isAnalyzing = toast == "__ANALYZING__"
+            val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "shapeAiAnim")
+            val spinDeg by inf.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing)
+                ),
+                label = "shapeSpin"
+            )
+            val pulseScale by inf.animateFloat(
+                initialValue = 0.88f,
+                targetValue = 1.12f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(680),
+                    androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "shapePulse"
+            )
+            var dotPhase by remember(isAnalyzing) { mutableIntStateOf(1) }
+            LaunchedEffect(isAnalyzing) {
+                while (isAnalyzing) {
+                    delay(320L)
+                    dotPhase = (dotPhase % 3) + 1
+                }
+            }
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 14.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            )
+                    .shadow(14.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x440EA5E9))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xEB0D1B30), Color(0xF0172554))))
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x8838BDF8))),
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            if (isAnalyzing) {
+                                rotationZ = spinDeg
+                                scaleX = pulseScale
+                                scaleY = pulseScale
+                            }
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.44f
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(cx, cy - r)
+                        quadraticBezierTo(cx, cy, cx + r, cy)
+                        quadraticBezierTo(cx, cy, cx, cy + r)
+                        quadraticBezierTo(cx, cy, cx - r, cy)
+                        quadraticBezierTo(cx, cy, cx, cy - r)
+                        close()
+                    }
+                    drawPath(p, Color(0xFF38BDF8))
+                }
+                Text(
+                    text = if (isAnalyzing) "Analyzing Shape" + ".".repeat(dotPhase) else toast,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
         if (showCurtain) ScreenCurtainOverlay()
         if (showRuler) {
@@ -2081,11 +2166,20 @@ fun MsBoardScreen() {
                     settingsStatusNote = if (v) "Auto Save enabled." else "Auto Save paused (manual Save available)."
                 },
                 onSaveApiConfig = { newKey, newModel ->
-                    aiApiKey = newKey
-                    aiModelId = newModel.ifBlank { AiToolRouter.DEFAULT_MODEL_ID }
+                    val cleanKey = newKey.trim()
+                    val cleanModel = newModel.trim().removePrefix("models/").trim()
+                    aiApiKey = cleanKey
+                    aiModelId = cleanModel.ifBlank {
+                        if (cleanKey.startsWith("AIza")) "gemini-2.5-flash" else AiToolRouter.DEFAULT_MODEL_ID
+                    }
+                    if (cleanKey.startsWith("AIza")) {
+                        BoardRepository.saveConfig(context, "ai_base_url", "https://generativelanguage.googleapis.com/v1beta")
+                    } else if (cleanKey.startsWith("nvapi-")) {
+                        BoardRepository.saveConfig(context, "ai_base_url", AiToolRouter.DEFAULT_BASE_URL)
+                    }
                     BoardRepository.saveConfig(context, "ai_api_key", aiApiKey)
                     BoardRepository.saveConfig(context, "ai_model_id", aiModelId)
-                    settingsStatusNote = if (aiApiKey.isNotBlank()) "AI API Key & Model saved." else "API Key cleared."
+                    settingsStatusNote = if (aiApiKey.isNotBlank()) "Saved ($aiModelId) ✓" else "API Key cleared."
                 },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
@@ -2099,6 +2193,8 @@ fun MsBoardScreen() {
             ClassroomControlPanel(
                 repo = classroomRepo,
                 boardPages = pages.toList(),
+                boardWidthPx = boardViewportSize.width,
+                boardHeightPx = boardViewportSize.height,
                 onExportAndSharePdf = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
@@ -3016,7 +3112,7 @@ private fun OfflineShapePickerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Pick Diagram (10)",
+                text = "Similar Diagrams (10)",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MsColors.InkDark
@@ -3036,12 +3132,13 @@ private fun OfflineShapePickerOverlay(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            gridItems(picker.candidates) { cand ->
+            gridItems(picker.candidates.size) { idx ->
+                val cand = picker.candidates[idx]
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                        .border(if (idx == 0) 1.6.dp else 1.dp, if (idx == 0) Color(0xFF0EA5E9) else Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
                         .clickable {
                             val built = AiShapePenEngine.buildCandidateReplacement(
                                 candidateName = cand.name,

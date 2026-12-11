@@ -33,6 +33,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -188,6 +197,8 @@ fun PeriodicTableOverlay(
 ) {
     val context = LocalContext.current
     var selectedNumbers by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
     val selectedList = remember(selectedNumbers) {
         PeriodicTableData.elements.filter { it.atomicNumber in selectedNumbers }
     }
@@ -245,6 +256,59 @@ fun PeriodicTableOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Zoom Controls for Teaching (Pinch + Buttons)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "−",
+                            color = Color(0xFF0F172A),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    SoundEffects.playClick()
+                                    val next = (zoomScale - 0.35f).coerceIn(1f, 4.5f)
+                                    zoomScale = next
+                                    if (next <= 1.02f) panOffset = Offset.Zero
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            text = "${(zoomScale * 100).roundToInt()}%",
+                            color = Color(0xFF2563EB),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    SoundEffects.playClick()
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                }
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            text = "+",
+                            color = Color(0xFF0F172A),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    SoundEffects.playClick()
+                                    zoomScale = (zoomScale + 0.35f).coerceIn(1f, 4.5f)
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
                     if (selectedNumbers.isNotEmpty()) {
                         Text(
                             text = "${selectedNumbers.size} selected",
@@ -275,15 +339,66 @@ fun PeriodicTableOverlay(
                 }
             }
 
-            // Interactive Periodic Table Image + Exact Element Card Hitboxes
+            // Interactive Zoomable & Pannable Periodic Table Image + Exact Element Card Hitboxes
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var isPanning = false
+                            var totalMove = 0f
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+                                if (pressed.size >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val newScale = (zoomScale * zoom).coerceIn(1f, 4.5f)
+                                    zoomScale = newScale
+                                    if (newScale > 1.02f) {
+                                        val maxPanX = size.width * (newScale - 1f) * 0.55f
+                                        val maxPanY = size.height * (newScale - 1f) * 0.55f
+                                        panOffset = Offset(
+                                            (panOffset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                            (panOffset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                        )
+                                    } else {
+                                        panOffset = Offset.Zero
+                                    }
+                                    pressed.forEach { it.consume() }
+                                    isPanning = true
+                                } else if (zoomScale > 1.05f) {
+                                    val ch = pressed.first()
+                                    val delta = ch.position - ch.previousPosition
+                                    totalMove += abs(delta.x) + abs(delta.y)
+                                    if (totalMove > 14f) isPanning = true
+                                    if (isPanning) {
+                                        val maxPanX = size.width * (zoomScale - 1f) * 0.55f
+                                        val maxPanY = size.height * (zoomScale - 1f) * 0.55f
+                                        panOffset = Offset(
+                                            (panOffset.x + delta.x).coerceIn(-maxPanX, maxPanX),
+                                            (panOffset.y + delta.y).coerceIn(-maxPanY, maxPanY)
+                                        )
+                                        ch.consume()
+                                    }
+                                }
+                            } while (true)
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 BoxWithConstraints(
                     modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = zoomScale
+                            scaleY = zoomScale
+                            translationX = panOffset.x
+                            translationY = panOffset.y
+                        }
                         .aspectRatio(1672f / 941f)
                         .clip(RoundedCornerShape(18.dp))
                         .border(1.2.dp, Color(0xFFBAE6FD), RoundedCornerShape(18.dp))

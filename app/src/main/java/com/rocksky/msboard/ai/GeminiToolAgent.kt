@@ -20,17 +20,18 @@ object GeminiToolAgent {
         onPlanUpdate: (String, String) -> Unit = { _, _ -> },
         conversationHistory: List<AgentMessage> = emptyList()
     ): AgentMessage {
-        val primaryModel = if (modelId.startsWith("gemini", ignoreCase = true)) modelId.trim() else "gemini-2.5-flash"
-        val fallbackModels = listOf(
-            primaryModel,
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash",
-            "gemini-2.0-flash-lite"
-        ).distinct()
+        val rawCleanModel = modelId.trim().removePrefix("models/").trim()
+        val hasExplicitGeminiModel = rawCleanModel.isNotBlank() && !rawCleanModel.contains("/")
+        val primaryModel = if (hasExplicitGeminiModel) rawCleanModel else "gemini-2.5-flash"
+        // Strictly use the user's selected/entered model ID; only use fallback list when no Gemini model was specified
+        val fallbackModels = if (hasExplicitGeminiModel) {
+            listOf(primaryModel)
+        } else {
+            listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+        }
         var activeModelIdx = 0
-        val planSteps = mutableListOf<String>()
-        AiToolRouter.resetLayoutCursor(actions.getBoardContextJson())
+        val planSteps = mutableListOf("Model: $primaryModel")
+        AiToolRouter.resetLayoutCursor(actions.getBoardContextJson(), actions.getBoardMetrics())
         val initPlan = AiToolRouter.buildInitialPlan(prompt)
         planSteps.add(initPlan)
         onPlanUpdate("Thinking & Planning...", initPlan)
@@ -77,8 +78,10 @@ object GeminiToolAgent {
 
                 val allExecuted = mutableListOf<String>()
                 val finalReplies = mutableListOf<String>()
+                var wroteOnBoard = false
+                var didSelfCheck = false
 
-                for (step in 0 until 8) {
+                for (step in 0 until 10) {
                     onPhaseChange(BotAnimState.THINKING)
                     val body = JSONObject().apply {
                         put("systemInstruction", sysInstr)
@@ -116,10 +119,11 @@ object GeminiToolAgent {
                         val errMsg = runCatching {
                             JSONObject(respText).optJSONObject("error")?.optString("message", "")
                         }.getOrNull().orEmpty()
+                        val usedM = fallbackModels.getOrElse(activeModelIdx) { primaryModel }
                         return@withContext AgentMessage(
                             id = System.nanoTime(),
                             isUser = false,
-                            text = if (errMsg.isNotBlank()) "Gemini API ($code): $errMsg" else "Gemini API error ($code). Check your API Key in Settings."
+                            text = if (errMsg.isNotBlank()) "Gemini ($usedM) error $code: $errMsg" else "Gemini ($usedM) error ($code). Check Model ID & API Key in Settings."
                         )
                     }
 
@@ -159,6 +163,7 @@ object GeminiToolAgent {
                             planSteps.add("✓ $prettyTool")
                             val resJson = AiToolRouter.executeToolCall(name, args, actions, i)
                             allExecuted.add(name)
+                            if (AiToolRouter.isBoardWriteTool(name)) wroteOnBoard = true
                             val resObj = runCatching { JSONObject(resJson) }.getOrDefault(JSONObject().put("result", resJson))
                             fnResponses.put(
                                 JSONObject().put(
@@ -171,7 +176,33 @@ object GeminiToolAgent {
                         }
                     }
 
-                    if (!hadFnCall) break
+                    if (!hadFnCall) {
+                        if (wroteOnBoard && !didSelfCheck && step < 8) {
+                            didSelfCheck = true
+                            onPlanUpdate("Step ${step + 1} • Rechecking Board Layout", "Flushing strokes & auditing overlaps, dock clearance & diagram sizes...")
+                            actions.flushBoardAnimations()
+                            val audit = BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics())
+                            planSteps.add("🔍 Self-Check: ${audit.summary}")
+                            if (audit.hasIssues) {
+                                onPlanUpdate("Step ${step + 1} • Issues Found — Refining", audit.summary)
+                                contents.put(
+                                    JSONObject()
+                                        .put("role", "user")
+                                        .put("parts", JSONArray().put(
+                                            JSONObject().put(
+                                                "text",
+                                                "[LANGCHAIN REACT SELF-CHECK OBSERVATION]\n${audit.json}\n" +
+                                                    "Fix the reported overlaps, dock clipping, or undersized items right now using move_item / resize_item / delete_item. Do NOT finish until layout is clean."
+                                            )
+                                        ))
+                                )
+                                continue
+                            } else {
+                                onPlanUpdate("Verified Clean ✓", audit.summary)
+                            }
+                        }
+                        break
+                    }
                     if (allExecuted.lastOrNull() == "analyze_board_image") {
                         val snap = actions.captureBoardImageBase64()
                         if (!snap.isNullOrBlank()) {
@@ -184,6 +215,14 @@ object GeminiToolAgent {
                         }
                     }
                     contents.put(JSONObject().put("role", "user").put("parts", fnResponses))
+                }
+
+                if (wroteOnBoard) {
+                    actions.flushBoardAnimations()
+                    val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
+                    if (autoFixes > 0) {
+                        planSteps.add("✓ Auto-Refined $autoFixes overlapping/clipped item(s)")
+                    }
                 }
 
                 val reply = when {

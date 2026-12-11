@@ -199,7 +199,12 @@ data class BoardMediaItem(
     val position: Offset,
     val widthDp: Float = 420f,
     val heightDp: Float = 260f,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val isSlideEmbedded: Boolean = false,
+    val normX: Float = 0f,
+    val normY: Float = 0f,
+    val normW: Float = 0f,
+    val normH: Float = 0f
 )
 
 data class BoardPageSnapshot(

@@ -7,6 +7,20 @@ import com.rocksky.msboard.model.BoardStroke
 import com.rocksky.msboard.model.Model3DKind
 import com.rocksky.msboard.model.PenStyle
 
+data class BoardMetrics(
+    val widthPx: Float = 1280f,
+    val heightPx: Float = 720f,
+    val density: Float = 1.5f
+) {
+    val safeLeft: Float get() = (36f * density).coerceIn(36f, widthPx * 0.08f)
+    val safeTop: Float get() = (24f * density).coerceIn(28f, heightPx * 0.08f)
+    val safeRight: Float get() = (widthPx - 36f * density).coerceAtLeast(safeLeft + 300f)
+    val safeBottom: Float get() = (heightPx - 96f * density).coerceAtLeast(safeTop + 220f)
+    val safeWidth: Float get() = (safeRight - safeLeft).coerceAtLeast(300f)
+    val safeHeight: Float get() = (safeBottom - safeTop).coerceAtLeast(220f)
+    val diagramScale: Float get() = (safeHeight / 580f).coerceIn(0.85f, 2.3f)
+}
+
 data class AgentMessage(
     val id: Long,
     val isUser: Boolean,
@@ -51,6 +65,8 @@ interface AgentActions {
     fun openUtilityTool(toolName: String, arg: String = "")
     fun controlStopwatch(action: String, autoStopAfterSec: Int? = null) {}
     fun getBoardContextJson(): String
+    fun getBoardMetrics(): BoardMetrics = BoardMetrics()
+    suspend fun flushBoardAnimations() {}
     fun captureBoardImageBase64(): String? = null
     fun exportPresentation(): String
 }

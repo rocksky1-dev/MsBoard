@@ -233,7 +233,13 @@ object PptxImporter {
                                     title = fileName,
                                     position = Offset(180f + (rIdx * 36f), 100f + (rIdx * 28f)),
                                     widthDp = 440f,
-                                    heightDp = 260f
+                                    heightDp = 260f,
+                                    isLocked = (ext == "gif"),
+                                    isSlideEmbedded = (ext == "gif"),
+                                    normX = 0.28f,
+                                    normY = 0.22f,
+                                    normW = 0.44f,
+                                    normH = 0.50f
                                 )
                             )
                         }
@@ -377,15 +383,22 @@ object PptxImporter {
                                             outFile.writeBytes(bytes)
                                             val scaleX = 1280f / outW
                                             val scaleY = 720f / outH
+                                            val isGifMedia = (ext == "gif")
                                             mediaItems.add(
                                                 BoardMediaItem(
                                                     id = System.nanoTime() + slideIdx * 1000L + picCounter,
-                                                    type = if (ext == "gif") BoardMediaType.GIF else BoardMediaType.VIDEO,
+                                                    type = if (isGifMedia) BoardMediaType.GIF else BoardMediaType.VIDEO,
                                                     filePath = outFile.absolutePath,
                                                     title = fileName,
                                                     position = Offset(rect.left * scaleX, rect.top * scaleY),
                                                     widthDp = (rect.width() * scaleX).coerceIn(140f, 1200f),
-                                                    heightDp = (rect.height() * scaleY).coerceIn(100f, 680f)
+                                                    heightDp = (rect.height() * scaleY).coerceIn(100f, 680f),
+                                                    isLocked = isGifMedia,
+                                                    isSlideEmbedded = isGifMedia,
+                                                    normX = (rect.left / outW).coerceIn(0f, 1f),
+                                                    normY = (rect.top / outH).coerceIn(0f, 1f),
+                                                    normW = (rect.width() / outW).coerceIn(0.01f, 1f),
+                                                    normH = (rect.height() / outH).coerceIn(0.01f, 1f)
                                                 )
                                             )
                                         }

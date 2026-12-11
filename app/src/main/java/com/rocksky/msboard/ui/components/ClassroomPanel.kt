@@ -3,6 +3,15 @@ package com.rocksky.msboard.ui.components
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,26 +29,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,11 +58,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.data.BoardRepository
@@ -67,350 +75,422 @@ import com.rocksky.msboard.data.ClassroomRepository
 import com.rocksky.msboard.model.BoardPage
 import com.rocksky.msboard.model.ClassSection
 import com.rocksky.msboard.ui.theme.MsColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val ControlNavy = Color(0xFF0F172A)
-private val ControlBlue = Color(0xFF1D4ED8)
-private val ControlCardBg = Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F5FF)))
+private val ControlBlue = Color(0xFF2563EB)
+private val IceGlassBg = Brush.verticalGradient(listOf(Color(0xF0F4F9FF), Color(0xE8E2EEFF)))
+private val IcePanelBg = Brush.verticalGradient(listOf(Color(0xDCFFFFFF), Color(0xCCEDF5FF)))
+private val IceBorder = Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xAA93C5FD), Color(0xEBFFFFFF)))
 
 @Composable
 fun ClassroomControlPanel(
     repo: ClassroomRepository,
     boardPages: List<BoardPage> = emptyList(),
+    boardWidthPx: Int = 1280,
+    boardHeightPx: Int = 720,
     onExportAndSharePdf: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val config = LocalConfiguration.current
+    val panelW = (config.screenWidthDp * 0.88f).coerceIn(600f, 890f).dp
+    val panelH = (config.screenHeightDp * 0.72f).coerceIn(320f, 460f).dp
 
-    var selectedClass by remember { mutableStateOf<ClassSection?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var selectedClass by remember { mutableStateOf<ClassSection?>(repo.classes.firstOrNull()) }
     var chatInput by remember { mutableStateOf("") }
     var pptTitleInput by remember { mutableStateOf("") }
-    var pptQualityP by remember { mutableIntStateOf(480) }
+    var pptTitleError by remember { mutableStateOf(false) }
+    var pptQualityP by remember { mutableIntStateOf(420) }
+    var showQualitySelector by remember { mutableStateOf(false) }
+    var showOtherMenu by remember { mutableStateOf(false) }
     var pptStatus by remember { mutableStateOf<String?>(null) }
-    var studentStatus by remember { mutableStateOf<String?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isSendingPpt by remember { mutableStateOf(false) }
+    var sendCurPage by remember { mutableIntStateOf(0) }
+    var sendTotalPages by remember { mutableIntStateOf(0) }
+    var sendStage by remember { mutableStateOf("") }
     var showBackendConfig by remember { mutableStateOf(false) }
-    var backendUrlInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { ClassroomRepository.DEFAULT_FIREBASE_URL }) }
+    var backendUrlInput by remember {
+        mutableStateOf(BoardRepository.loadConfig(context, "classroom_api_url").ifBlank { ClassroomRepository.DEFAULT_FIREBASE_URL })
+    }
     var firebaseSecretInput by remember { mutableStateOf(BoardRepository.loadConfig(context, "firebase_auth_secret")) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showAddStudent by remember { mutableStateOf(false) }
     var newStudentName by remember { mutableStateOf("") }
     var newStudentRoll by remember { mutableStateOf("") }
 
-    if (selectedClass == null) {
-        // SCREEN 1: Select Class (2x2 Grid for 9th, 10th, 11th, 12th)
+    val cls = selectedClass ?: repo.classes.firstOrNull() ?: return
+    var typingNames by remember(cls.id) { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(cls.id) {
+        while (true) {
+            typingNames = repo.refreshLiveChatAndPresence(cls.id)
+            refreshTick++
+            delay(3200L)
+        }
+    }
+
+    LaunchedEffect(cls.id, chatInput) {
+        if (chatInput.isNotBlank()) {
+            repo.setTypingStatus(cls.id, "TEACHER", "Teacher", true)
+            delay(3200L)
+            repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
+        } else {
+            repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
+        }
+    }
+
+    val otherPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            isSendingPpt = true
+            sendCurPage = 1
+            sendTotalPages = 1
+            sendStage = "Sending selected file (${pptQualityP}p)..."
+            pptStatus = null
+            scope.launch {
+                val res = repo.sendPickedOtherFile(cls.id, uri, pptTitleInput, pptQualityP)
+                isSendingPpt = false
+                refreshTick++
+                pptStatus = res.getOrElse { it.message ?: "Delivery failed." }
+            }
+        }
+    }
+
+    val classStudents = remember(cls.id, refreshTick) {
+        repo.students.filter { it.classId == cls.id }.sortedBy { it.rollNumber }
+    }
+    val classMessages = remember(cls.id, refreshTick) {
+        repo.messages.filter { it.classId == cls.id }
+    }
+    val onlineCount = classStudents.count { it.present }
+    val chatListState = rememberLazyListState()
+
+    LaunchedEffect(classMessages.size) {
+        if (classMessages.isNotEmpty()) {
+            chatListState.animateScrollToItem(classMessages.lastIndex)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .width(panelW)
+            .height(panelH),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        // LEFT GLASS SIDEBAR: Select Class
         Column(
-            modifier = modifier
-                .width(326.dp)
-                .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-                .clip(RoundedCornerShape(18.dp))
-                .background(ControlCardBg)
-                .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .width(178.dp)
+                .fillMaxHeight()
+                .shadow(20.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x380284C7))
+                .clip(RoundedCornerShape(24.dp))
+                .background(IceGlassBg)
+                .border(1.4.dp, IceBorder, RoundedCornerShape(24.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GradCapIcon(ControlBlue, sizeDp = 24)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Select Class", color = ControlNavy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text("Choose your class to manage", color = MsColors.TextMuted, fontSize = 11.sp)
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GradCap3DIcon(sizeDp = 22)
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = "Select Class",
+                    color = ControlNavy,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f)
+                )
                 ControlCloseX(ControlNavy, onClick = onClose)
             }
 
-            // 2x2 Grid
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (rowIdx in 0..1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        for (colIdx in 0..1) {
-                            val cs = repo.classes[rowIdx * 2 + colIdx]
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        selectedClass = cs
-                                        pptStatus = null
-                                        studentStatus = null
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFE8F1FF)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    GradCapIcon(ControlBlue, sizeDp = 18)
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(cs.className, color = ControlNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("Class", color = MsColors.TextMuted, fontSize = 10.sp)
-                                }
-                                SmallChevronIcon(ControlNavy)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoCircleIcon(MsColors.TextMuted)
-                Text("Select a class to continue", color = MsColors.TextMuted, fontSize = 11.sp)
-            }
-        }
-    } else {
-        // SCREEN 2: Dual-Panel Class Management (Left: Class Switcher, Right: Send PPT + Students + Chats)
-        val cls = selectedClass!!
-        var typingNames by remember(cls.id) { mutableStateOf<List<String>>(emptyList()) }
-
-        LaunchedEffect(cls.id) {
-            while (true) {
-                typingNames = repo.refreshLiveChatAndPresence(cls.id)
-                refreshTick++
-                delay(3500L)
-            }
-        }
-
-        LaunchedEffect(cls.id, chatInput) {
-            if (chatInput.isNotBlank()) {
-                repo.setTypingStatus(cls.id, "TEACHER", "Teacher", true)
-                delay(3500L)
-                repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
-            } else {
-                repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
-            }
-        }
-
-        val otherPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null) {
-                isSendingPpt = true
-                pptStatus = "Compressing & sending selected file (${pptQualityP}p)..."
-                scope.launch {
-                    val res = repo.sendPickedOtherFile(cls.id, uri, pptTitleInput, pptQualityP)
-                    isSendingPpt = false
-                    refreshTick++
-                    pptStatus = res.getOrElse { it.message ?: "Delivery failed." }
-                }
-            }
-        }
-        val classStudents = remember(cls.id, searchQuery, refreshTick) {
-            repo.students.filter {
-                it.classId == cls.id && (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
-            }.sortedBy { it.rollNumber }
-        }
-        val classMessages = remember(cls.id, refreshTick) {
-            repo.messages.filter { it.classId == cls.id }
-        }
-
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            // Left Switcher Card
-            Column(
-                modifier = Modifier
-                    .width(185.dp)
-                    .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ControlCardBg)
-                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    GradCapIcon(ControlBlue, sizeDp = 18)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Select Class", color = ControlNavy, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    ControlCloseX(ControlNavy, onClick = { selectedClass = null })
-                }
-                repo.classes.forEach { cs ->
+                items(repo.classes, key = { it.id }) { cs ->
                     val isSel = cs.id == cls.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSel) Color(0xFFE8F1FF) else Color.White)
-                            .border(1.dp, if (isSel) ControlBlue.copy(alpha = 0.4f) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                            .shadow(if (isSel) 8.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x282563EB))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isSel) Brush.horizontalGradient(listOf(Color(0xFFDBEAFE), Color(0xFFEFF6FF)))
+                                else Brush.horizontalGradient(listOf(Color(0xE6FFFFFF), Color(0xD9F8FAFC)))
+                            )
+                            .border(
+                                width = if (isSel) 1.4.dp else 1.dp,
+                                color = if (isSel) Color(0xFF60A5FA) else Color(0xAAFFFFFF),
+                                shape = RoundedCornerShape(14.dp)
+                            )
                             .clickable {
                                 selectedClass = cs
                                 pptStatus = null
-                                studentStatus = null
+                                showQualitySelector = false
                             }
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GradCapIcon(if (isSel) ControlBlue else MsColors.TextMuted, sizeDp = 15)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("${cs.className} Class", color = if (isSel) ControlBlue else ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        GradCap3DIcon(sizeDp = 18, muted = !isSel)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${cs.className} Class",
+                            color = if (isSel) Color(0xFF1D4ED8) else ControlNavy,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
                         if (isSel) {
                             Box(
-                                modifier = Modifier.size(16.dp).clip(CircleShape).background(ControlBlue),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("✓", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text("✓", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
                 }
             }
+        }
 
-            // Right Main Class Dashboard Card
+        // RIGHT MAIN GLASS WORKSPACE
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .shadow(22.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x380284C7))
+                .clip(RoundedCornerShape(24.dp))
+                .background(IceGlassBg)
+                .border(1.4.dp, IceBorder, RoundedCornerShape(24.dp))
+        ) {
             Column(
                 modifier = Modifier
-                    .width(460.dp)
-                    .height(340.dp)
-                    .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280F172A))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ControlCardBg)
-                    .border(1.dp, Color(0xFFDCE6F7), RoundedCornerShape(18.dp))
+                    .fillMaxSize()
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Class ${cls.className}", color = ControlNavy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Manage your class students", color = MsColors.TextMuted, fontSize = 11.sp)
-                    }
-                    ControlCloseX(ControlNavy, onClick = onClose)
-                }
-
-                // Top Action: Send Picked PPT + Send Current Board PPT + API + Refresh
+                // TOP HEADER BAR
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = pptTitleInput,
-                        onValueChange = { pptTitleInput = it },
-                        label = { Text("PPT Name (e.g. Physics Ch 2)", fontSize = 9.5.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.25f)
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
                     )
-                    listOf(480, 720).forEach { q ->
-                        val activeQ = pptQualityP == q
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${q}p",
-                            color = if (activeQ) Color.White else ControlNavy,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (activeQ) ControlBlue else Color.White)
-                                .border(1.dp, if (activeQ) ControlBlue else Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
-                                .clickable { pptQualityP = q }
-                                .padding(horizontal = 7.dp, vertical = 8.dp)
+                            text = "Class ${cls.className}",
+                            color = ControlNavy,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Manage your class students",
+                            color = Color(0xFF64748B),
+                            fontSize = 10.5.sp
                         )
                     }
+
+                    // Send PPT Glowing 3D Pill -> Opens 420p / 720p iOS 27 Glass Selector
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSendingPpt) Color(0xFF94A3B8) else ControlBlue)
+                            .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x662563EB))
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (isSendingPpt) Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFF475569)))
+                                else Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)))
+                            )
+                            .border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(999.dp))
                             .clickable(enabled = !isSendingPpt) {
-                                isSendingPpt = true
-                                val titleToSend = pptTitleInput.trim().ifBlank { "Class ${cls.className} Notes" }
-                                pptStatus = "Compressing ${boardPages.size} pages (${pptQualityP}p PDF)..."
-                                scope.launch {
-                                    val res = repo.sendBoardPagesAsCompressedPdf(cls.id, boardPages, titleToSend, pptQualityP)
-                                    isSendingPpt = false
-                                    refreshTick++
-                                    pptStatus = res.getOrElse { it.message ?: "Delivery failed." }
-                                }
+                                showQualitySelector = !showQualitySelector
                             }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         PaperPlaneIcon(Color.White)
                         Text(
                             text = if (isSendingPpt) "Sending..." else "Send PPT",
                             color = Color.White,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = "Other",
-                        color = ControlBlue,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White)
-                            .border(1.2.dp, ControlBlue, RoundedCornerShape(10.dp))
-                            .clickable(enabled = !isSendingPpt) {
-                                otherPicker.launch(
-                                    arrayOf(
-                                        "image/png",
-                                        "image/*",
-                                        "application/pdf",
-                                        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 9.dp, vertical = 9.dp)
-                    )
-                    Text(
-                        text = "Firebase",
-                        color = ControlBlue,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
-                            .clickable { showBackendConfig = !showBackendConfig }
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                    )
 
+                    // Other v Glass Pill
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x180F172A))
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xE6FFFFFF))
+                                .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
+                                .clickable { showOtherMenu = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Other ▾", color = ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        DropdownMenu(expanded = showOtherMenu, onDismissRequest = { showOtherMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Send PDF / PPTX / Image...", fontSize = 12.sp) },
+                                onClick = {
+                                    showOtherMenu = false
+                                    otherPicker.launch(
+                                        arrayOf(
+                                            "image/png",
+                                            "image/*",
+                                            "application/pdf",
+                                            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                        )
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Firebase Settings", fontSize = 12.sp) },
+                                onClick = {
+                                    showOtherMenu = false
+                                    showBackendConfig = !showBackendConfig
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Export & Share PDF", fontSize = 12.sp) },
+                                onClick = {
+                                    showOtherMenu = false
+                                    onExportAndSharePdf()
+                                }
+                            )
+                        }
+                    }
+
+                    // Refresh Glass Pill
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x180F172A))
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xE6FFFFFF))
+                            .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
                             .clickable(enabled = !isRefreshing) {
                                 isRefreshing = true
                                 scope.launch {
-                                    val res = repo.refreshStudents(cls.id)
+                                    repo.refreshStudents(cls.id)
+                                    typingNames = repo.refreshLiveChatAndPresence(cls.id)
                                     isRefreshing = false
                                     refreshTick++
-                                    studentStatus = res.fold(
-                                        onSuccess = { "Loaded $it students." },
-                                        onFailure = { it.message ?: "Backend not connected." }
-                                    )
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         RefreshCircleIcon(ControlNavy)
-                        Text(if (isRefreshing) "..." else "Refresh", color = ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (isRefreshing) "..." else "Refresh",
+                            color = ControlNavy,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Close X Circle
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xD9FFFFFF))
+                            .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                            .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ControlCloseX(ControlNavy, onClick = onClose)
                     }
                 }
 
+                // iOS 27 3D GLASS ANIMATED SENDING X / TOTAL PROGRESS CARD
+                if (isSendingPpt) {
+                    val targetFrac = if (sendTotalPages > 0) (sendCurPage.toFloat() / sendTotalPages.toFloat()).coerceIn(0.06f, 1f) else 0.1f
+                    val animFrac by animateFloatAsState(targetValue = targetFrac, animationSpec = tween(260), label = "pptSendProg")
+                    val pulse = rememberInfiniteTransition(label = "pptPulse")
+                    val pulseAlpha by pulse.animateFloat(
+                        initialValue = 0.45f,
+                        targetValue = 1.0f,
+                        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+                        label = "pptPulseAlpha"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x380EA5E9))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xEB0F172A), Color(0xEB1E3A8A))))
+                            .border(1.2.dp, Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x8838BDF8))), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF38BDF8).copy(alpha = pulseAlpha))
+                                )
+                                Text(
+                                    text = sendStage.ifBlank { "Sending PPT..." },
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "Sending $sendCurPage / $sendTotalPages",
+                                color = Color(0xFF7DD3FC),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { animFrac },
+                            color = Color(0xFF38BDF8),
+                            trackColor = Color(0x33FFFFFF),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                        )
+                    }
+                }
+
+                // FIREBASE CONFIG COLLAPSIBLE
                 if (showBackendConfig) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = backendUrlInput,
                             onValueChange = { backendUrlInput = it },
-                            label = { Text("Firebase RTDB URL (or API URL)", fontSize = 9.5.sp) },
+                            label = { Text("Firebase RTDB URL", fontSize = 9.5.sp) },
                             singleLine = true,
                             modifier = Modifier.weight(1.4f)
                         )
@@ -427,79 +507,78 @@ fun ClassroomControlPanel(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(ControlBlue)
                                 .clickable {
                                     BoardRepository.saveConfig(context, "classroom_api_url", backendUrlInput.trim())
                                     BoardRepository.saveConfig(context, "firebase_auth_secret", firebaseSecretInput.trim())
                                     showBackendConfig = false
-                                    studentStatus = "Firebase config saved! Tap Refresh."
+                                    pptStatus = "Saved Firebase config!"
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        listOf(
-                            "US Default (msboard-app)" to "https://msboard-app-default-rtdb.firebaseio.com",
-                            "Asia SE1 (msboard-app)" to "https://msboard-app-default-rtdb.asia-southeast1.firebasedatabase.app"
-                        ).forEach { (lbl, u) ->
-                            Text(
-                                text = lbl,
-                                fontSize = 9.sp,
-                                color = ControlBlue,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFEFF6FF))
-                                    .border(1.dp, Color(0x442563EB), RoundedCornerShape(6.dp))
-                                    .clickable { backendUrlInput = u }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
                 }
 
-                pptStatus?.let {
-                    val isOk = it.startsWith("Delivered") || it.startsWith("Saved") || it.startsWith("Ready")
-                    Text(it, fontSize = 10.sp, color = if (isOk) Color(0xFF16A34A) else MsColors.DangerRed, fontWeight = FontWeight.SemiBold)
+                pptStatus?.let { msg ->
+                    val isOk = msg.startsWith("Delivered") || msg.startsWith("Saved") || msg.startsWith("Ready") || msg.startsWith("Uploaded")
+                    Text(
+                        text = msg,
+                        fontSize = 10.5.sp,
+                        color = if (isOk) Color(0xFF16A34A) else MsColors.DangerRed,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
-                // Two Categories Split: Students (Left) | Chats (Right)
+                // TWO-COLUMN BODY: STUDENTS (LEFT) | CHATS LIVE (RIGHT)
                 Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Category 1: Students
+                    // LEFT COLUMN: STUDENTS
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.95f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x1E0284C7))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(IcePanelBg)
+                            .border(1.2.dp, Color(0xCCFFFFFF), RoundedCornerShape(18.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Students (${classStudents.count { it.present }}/${classStudents.size} online)", color = ControlBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StudentsGroup3DIcon(sizeDp = 18)
+                                Text(
+                                    text = "Students",
+                                    color = ControlNavy,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                             Text(
-                                text = if (showAddStudent) "Cancel" else "+ Add",
+                                text = if (showAddStudent) "Cancel" else "(+ Add)",
                                 color = ControlBlue,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFE8F1FF))
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xCCDBEAFE))
+                                    .border(0.8.dp, Color(0x9993C5FD), RoundedCornerShape(999.dp))
                                     .clickable { showAddStudent = !showAddStudent }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
+
                         if (showAddStudent) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = newStudentName,
                                     onValueChange = { newStudentName = it },
@@ -515,184 +594,223 @@ fun ClassroomControlPanel(
                                     modifier = Modifier.weight(0.7f)
                                 )
                                 Text(
-                                    text = "Save",
+                                    text = "Add",
                                     color = Color.White,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(ControlBlue)
                                         .clickable {
                                             if (newStudentName.isNotBlank()) {
                                                 val roll = newStudentRoll.toIntOrNull() ?: (classStudents.size + 1)
-                                                val nameSnap = newStudentName.trim()
+                                                val nm = newStudentName.trim()
                                                 newStudentName = ""
                                                 newStudentRoll = ""
                                                 showAddStudent = false
                                                 scope.launch {
-                                                    repo.addStudent(cls.id, nameSnap, roll)
+                                                    repo.addStudent(cls.id, nm, roll)
                                                     refreshTick++
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                        .padding(horizontal = 9.dp, vertical = 8.dp)
                                 )
                             }
                         }
-                        HorizontalDivider(color = ControlBlue, thickness = 1.5.dp)
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            label = { Text("Search student...", fontSize = 10.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        studentStatus?.let { Text(it, fontSize = 9.5.sp, color = MsColors.TextMuted) }
-                        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             if (classStudents.isEmpty()) {
                                 item {
                                     Text(
-                                        "No students loaded for Class ${cls.className}. Tap API to connect your school backend, then Refresh.",
+                                        text = "No students yet for Class ${cls.className}. Tap (+ Add) or Refresh.",
                                         fontSize = 10.5.sp,
-                                        color = MsColors.TextMuted,
-                                        modifier = Modifier.padding(4.dp)
+                                        color = Color(0xFF64748B),
+                                        modifier = Modifier.padding(6.dp)
                                     )
                                 }
                             }
-                            items(classStudents) { stu ->
+                            items(classStudents, key = { it.id }) { stu ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFF8FAFC))
-                                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AvatarCircleIcon(ControlBlue)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("#${stu.rollNumber} ${stu.name}", fontSize = 10.5.sp, color = ControlNavy, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = if (stu.present) "Online" else "Offline",
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (stu.present) Color(0xFF16A34A) else MsColors.TextMuted,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (stu.present) Color(0xFFDCFCE7) else Color(0xFFE2E8F0))
-                                            .clickable {
-                                                scope.launch {
-                                                    repo.toggleAttendance(stu.id)
-                                                    refreshTick++
-                                                }
+                                        .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xEAFFFFFF))
+                                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                repo.toggleAttendance(stu.id)
+                                                refreshTick++
                                             }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Person3DAvatar(sizeDp = 24)
+                                    Text(
+                                        text = stu.name,
+                                        color = ControlNavy,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (stu.present) Color(0xFF22C55E) else Color(0xFF94A3B8))
+                                        )
+                                        Text(
+                                            text = if (stu.present) "Online" else "Offline",
+                                            color = if (stu.present) Color(0xFF16A34A) else Color(0xFF64748B),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    SmallChevronIcon(Color(0xFF64748B))
                                 }
                             }
                         }
                     }
 
-                    // Category 2: Chats (Live WhatsApp-style + Typing Indicator)
-                    val chatListState = rememberLazyListState()
-                    LaunchedEffect(classMessages.size) {
-                        if (classMessages.isNotEmpty()) {
-                            chatListState.animateScrollToItem(classMessages.lastIndex)
-                        }
-                    }
+                    // RIGHT COLUMN: CHATS (LIVE)
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.12f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x1E0284C7))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(IcePanelBg)
+                            .border(1.2.dp, Color(0xCCFFFFFF), RoundedCornerShape(18.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Chats (Live)", color = ControlNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "${classStudents.count { it.present }} online",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF16A34A)
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Chat3DMiniIcon(sizeDp = 18)
+                                Text(
+                                    text = "Chats (Live)",
+                                    color = ControlNavy,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+                                Text(
+                                    text = "$onlineCount online",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF16A34A)
+                                )
+                            }
                         }
-                        HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 1.dp)
 
                         if (classMessages.isEmpty()) {
                             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     ChatBubblesIcon(ControlBlue)
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    Text("No chat yet", color = ControlNavy, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    Text("Start chatting with your class students", color = MsColors.TextMuted, fontSize = 10.sp)
+                                    Text("No chat yet", color = ControlNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Live class messages appear here", color = Color(0xFF64748B), fontSize = 10.sp)
                                 }
                             }
                         } else {
                             LazyColumn(
                                 state = chatListState,
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                contentPadding = PaddingValues(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(classMessages, key = { it.id }) { msg ->
                                     val isTeacher = msg.sender.equals("Teacher", ignoreCase = true)
                                     val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(msg.timestampMs))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = if (isTeacher) Arrangement.End else Arrangement.Start
+                                        horizontalArrangement = if (isTeacher) Arrangement.End else Arrangement.Start,
+                                        verticalAlignment = Alignment.Bottom
                                     ) {
+                                        if (!isTeacher) {
+                                            Person3DAvatar(sizeDp = 24)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                        }
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.86f)
-                                                .clip(
-                                                    RoundedCornerShape(
-                                                        topStart = 12.dp,
-                                                        topEnd = 12.dp,
-                                                        bottomStart = if (isTeacher) 12.dp else 3.dp,
-                                                        bottomEnd = if (isTeacher) 3.dp else 12.dp
-                                                    )
-                                                )
-                                                .background(if (isTeacher) ControlBlue else Color(0xFFF0F9FF))
-                                                .border(
-                                                    1.dp,
-                                                    if (isTeacher) ControlBlue else Color(0xFFBAE6FD),
-                                                    RoundedCornerShape(
-                                                        topStart = 12.dp,
-                                                        topEnd = 12.dp,
-                                                        bottomStart = if (isTeacher) 12.dp else 3.dp,
-                                                        bottomEnd = if (isTeacher) 3.dp else 12.dp
-                                                    )
-                                                )
-                                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                                            horizontalAlignment = if (isTeacher) Alignment.End else Alignment.Start,
+                                            modifier = Modifier.fillMaxWidth(0.82f)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                            Text(
+                                                text = "${msg.sender} • $timeStr",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF64748B)
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x1A2563EB))
+                                                    .clip(
+                                                        RoundedCornerShape(
+                                                            topStart = 14.dp,
+                                                            topEnd = 14.dp,
+                                                            bottomStart = if (isTeacher) 14.dp else 4.dp,
+                                                            bottomEnd = if (isTeacher) 4.dp else 14.dp
+                                                        )
+                                                    )
+                                                    .background(
+                                                        if (isTeacher) Brush.horizontalGradient(listOf(Color(0xFF93C5FD), Color(0xFFBFDBFE)))
+                                                        else Brush.horizontalGradient(listOf(Color(0xF5FFFFFF), Color(0xE8F1F5F9)))
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (isTeacher) Color(0xFF60A5FA) else Color(0xCCFFFFFF),
+                                                        RoundedCornerShape(
+                                                            topStart = 14.dp,
+                                                            topEnd = 14.dp,
+                                                            bottomStart = if (isTeacher) 14.dp else 4.dp,
+                                                            bottomEnd = if (isTeacher) 4.dp else 14.dp
+                                                        )
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
                                                 Text(
-                                                    text = msg.sender,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = if (isTeacher) Color(0xFFBAE6FD) else ControlBlue
-                                                )
-                                                Text(
-                                                    text = timeStr,
-                                                    fontSize = 8.5.sp,
-                                                    color = if (isTeacher) Color(0xCCFFFFFF) else MsColors.TextMuted
+                                                    text = msg.text,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = ControlNavy
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = msg.text,
-                                                fontSize = 11.sp,
-                                                color = if (isTeacher) Color.White else ControlNavy
-                                            )
+                                        }
+                                        if (isTeacher) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFDBEAFE))
+                                                    .border(1.dp, Color(0xFF93C5FD), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                GradCap3DIcon(sizeDp = 14)
+                                            }
                                         }
                                     }
                                 }
@@ -704,52 +822,54 @@ fun ClassroomControlPanel(
                             enter = fadeIn(tween(180)),
                             exit = fadeOut(tween(180))
                         ) {
-                            val inf = rememberInfiniteTransition(label = "board_typing")
-                            val d1 by inf.animateFloat(0f, -4f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "bd1")
-                            val d2 by inf.animateFloat(0f, -4f, infiniteRepeatable(tween(420, delayMillis = 130), RepeatMode.Reverse), label = "bd2")
-                            val d3 by inf.animateFloat(0f, -4f, infiniteRepeatable(tween(420, delayMillis = 260), RepeatMode.Reverse), label = "bd3")
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFE0F2FE))
-                                    .border(1.dp, Color(0xFF7DD3FC), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    listOf(d1, d2, d3).forEach { dy ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .graphicsLayer { translationY = dy }
-                                                .clip(CircleShape)
-                                                .background(ControlBlue)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "${typingNames.joinToString(", ")} typing...",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ControlBlue
-                                )
-                            }
+                            Text(
+                                text = "${typingNames.joinToString(", ")} typing...",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ControlBlue
+                            )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = chatInput,
-                                onValueChange = { chatInput = it },
-                                label = { Text("Type a message...", fontSize = 10.sp) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
+                        // BOTTOM FROSTED INPUT BAR
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x140F172A))
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xF5FFFFFF))
+                                    .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Text("☺", color = Color(0xFF64748B), fontSize = 15.sp)
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (chatInput.isEmpty()) {
+                                        Text("Type a message...", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                                    }
+                                    BasicTextField(
+                                        value = chatInput,
+                                        onValueChange = { chatInput = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                                        cursorBrush = SolidColor(ControlBlue),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ControlBlue)
+                                    .size(38.dp)
+                                    .shadow(8.dp, CircleShape, ambientColor = Color(0x552563EB))
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                                    .border(1.dp, Color(0x99FFFFFF), CircleShape)
                                     .clickable {
                                         if (chatInput.isNotBlank()) {
                                             val txt = chatInput.trim()
@@ -769,15 +889,194 @@ fun ClassroomControlPanel(
                     }
                 }
             }
+
+            // iOS 27 3D GLASS 420p / 720p SELECTOR OVERLAY (when Send PPT is tapped)
+            if (showQualitySelector) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x4D0F172A))
+                        .clickable { showQualitySelector = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x550EA5E9))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xF5F4F9FF), Color(0xEBE0ECFF))))
+                            .border(1.5.dp, IceBorder, RoundedCornerShape(24.dp))
+                            .clickable(enabled = false) {}
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Send Full-Screen PPT", color = ControlNavy, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            ControlCloseX(ControlNavy, onClick = { showQualitySelector = false })
+                        }
+                        OutlinedTextField(
+                            value = pptTitleInput,
+                            onValueChange = {
+                                pptTitleInput = it
+                                if (it.isNotBlank()) pptTitleError = false
+                            },
+                            label = { Text("Enter PPT Name", fontSize = 10.sp) },
+                            placeholder = { Text("e.g. Chapter 7 Notes", fontSize = 11.sp) },
+                            isError = pptTitleError,
+                            supportingText = if (pptTitleError) {
+                                { Text("Please enter PPT name", color = Color(0xFFDC2626), fontSize = 10.sp) }
+                            } else null,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("Select Quality", color = Color(0xFF475569), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            listOf(
+                                Triple(420, "420p", "Fast Upload"),
+                                Triple(720, "720p", "HD Full Clear")
+                            ).forEach { (qVal, titleLbl, subLbl) ->
+                                val active = pptQualityP == qVal
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .shadow(if (active) 8.dp else 2.dp, RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (active) Brush.verticalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)))
+                                            else Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F5F9)))
+                                        )
+                                        .border(1.2.dp, if (active) Color(0xCCFFFFFF) else Color(0xFFCBD5E1), RoundedCornerShape(16.dp))
+                                        .clickable { pptQualityP = qVal }
+                                        .padding(vertical = 10.dp, horizontal = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = titleLbl,
+                                        color = if (active) Color.White else ControlNavy,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = subLbl,
+                                        color = if (active) Color(0xFFE0F2FE) else Color(0xFF64748B),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x552563EB))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                                .clickable {
+                                    val titleToSend = pptTitleInput.trim()
+                                    if (titleToSend.isBlank()) {
+                                        pptTitleError = true
+                                        return@clickable
+                                    }
+                                    pptTitleError = false
+                                    showQualitySelector = false
+                                    isSendingPpt = true
+                                    sendCurPage = 0
+                                    sendTotalPages = boardPages.size.coerceAtLeast(1)
+                                    sendStage = "Preparing slides (${pptQualityP}p)..." 
+                                    pptStatus = null
+                                    scope.launch {
+                                        val res = repo.sendBoardPagesAsCompressedPdf(
+                                            classId = cls.id,
+                                            pages = boardPages,
+                                            titleInput = titleToSend,
+                                            qualityP = pptQualityP,
+                                            srcWidthPx = boardWidthPx,
+                                            srcHeightPx = boardHeightPx,
+                                            onProgress = { cur, total, stage ->
+                                                sendCurPage = cur
+                                                sendTotalPages = total
+                                                sendStage = stage
+                                            }
+                                        )
+                                        isSendingPpt = false
+                                        refreshTick++
+                                        pptStatus = res.getOrElse { it.message ?: "Delivery failed." }
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PaperPlaneIcon(Color.White)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Send ${boardPages.size} Pages (${pptQualityP}p)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun GradCap3DIcon(sizeDp: Int = 20, muted: Boolean = false) {
+    val topCol = if (muted) Color(0xFF64748B) else Color(0xFF38BDF8)
+    val baseCol = if (muted) Color(0xFF475569) else Color(0xFF1D4ED8)
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        val w = size.width; val h = size.height
+        val p = Path().apply {
+            moveTo(w * 0.50f, h * 0.14f); lineTo(w * 0.94f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.58f); lineTo(w * 0.06f, h * 0.36f); close()
+        }
+        drawPath(p, topCol)
+        drawRoundRect(baseCol, Offset(w * 0.24f, h * 0.50f), Size(w * 0.52f, h * 0.28f), CornerRadius(w * 0.08f))
+    }
+}
+
+@Composable
+private fun StudentsGroup3DIcon(sizeDp: Int = 18) {
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        val w = size.width; val h = size.height
+        drawCircle(Color(0xFF38BDF8), w * 0.16f, Offset(w * 0.36f, h * 0.32f))
+        drawArc(Color(0xFF2563EB), 180f, 180f, true, Offset(w * 0.12f, h * 0.52f), Size(w * 0.48f, h * 0.38f))
+        drawCircle(Color(0xFF60A5FA), w * 0.13f, Offset(w * 0.68f, h * 0.36f))
+        drawArc(Color(0xFF1D4ED8), 180f, 180f, true, Offset(w * 0.50f, h * 0.56f), Size(w * 0.38f, h * 0.32f))
+    }
+}
+
+@Composable
+private fun Chat3DMiniIcon(sizeDp: Int = 18) {
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        val w = size.width; val h = size.height
+        drawRoundRect(Color(0xFF2563EB), Offset(w * 0.08f, h * 0.16f), Size(w * 0.84f, h * 0.62f), CornerRadius(w * 0.20f))
+        for (x in listOf(0.30f, 0.50f, 0.70f)) {
+            drawCircle(Color.White, w * 0.055f, Offset(w * x, h * 0.47f))
+        }
+    }
+}
+
+@Composable
+private fun Person3DAvatar(sizeDp: Int = 24) {
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        val w = size.width; val h = size.height
+        drawCircle(Brush.linearGradient(listOf(Color(0xFFDBEAFE), Color(0xFFBFDBFE))), w * 0.48f, Offset(w * 0.5f, h * 0.5f))
+        drawCircle(Color(0xFF2563EB), w * 0.17f, Offset(w * 0.5f, h * 0.36f))
+        drawArc(Color(0xFF1D4ED8), 180f, 180f, true, Offset(w * 0.22f, h * 0.54f), Size(w * 0.56f, h * 0.40f))
     }
 }
 
 @Composable
 private fun ControlCloseX(tint: Color, onClick: () -> Unit) {
     Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(4.dp)) {
-        Canvas(modifier = Modifier.size(14.dp)) {
-            val w = size.width; val h = size.height; val sw = w * 0.13f
+        Canvas(modifier = Modifier.size(13.dp)) {
+            val w = size.width; val h = size.height; val sw = w * 0.14f
             drawLine(tint, Offset(w * 0.2f, h * 0.2f), Offset(w * 0.8f, h * 0.8f), sw, StrokeCap.Round)
             drawLine(tint, Offset(w * 0.8f, h * 0.2f), Offset(w * 0.2f, h * 0.8f), sw, StrokeCap.Round)
         }
@@ -794,63 +1093,28 @@ private fun SmallChevronIcon(tint: Color) {
 }
 
 @Composable
-private fun GradCapIcon(tint: Color, sizeDp: Int = 20) {
-    Canvas(modifier = Modifier.size(sizeDp.dp)) {
-        val w = size.width; val h = size.height
-        val p = Path().apply {
-            moveTo(w * 0.50f, h * 0.16f); lineTo(w * 0.92f, h * 0.38f)
-            lineTo(w * 0.50f, h * 0.60f); lineTo(w * 0.08f, h * 0.38f); close()
-        }
-        drawPath(p, tint)
-        drawLine(tint, Offset(w * 0.24f, h * 0.52f), Offset(w * 0.24f, h * 0.74f), w * 0.08f, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.76f, h * 0.52f), Offset(w * 0.76f, h * 0.74f), w * 0.08f, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.24f, h * 0.74f), Offset(w * 0.76f, h * 0.74f), w * 0.08f, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun InfoCircleIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(14.dp)) {
-        val w = size.width; val h = size.height
-        drawCircle(tint, w * 0.42f, Offset(w * 0.5f, h * 0.5f), style = Stroke(w * 0.09f))
-        drawLine(tint, Offset(w * 0.5f, h * 0.44f), Offset(w * 0.5f, h * 0.72f), w * 0.1f, StrokeCap.Round)
-        drawCircle(tint, w * 0.06f, Offset(w * 0.5f, h * 0.30f))
-    }
-}
-
-@Composable
 private fun PaperPlaneIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(16.dp)) {
+    Canvas(modifier = Modifier.size(15.dp)) {
         val w = size.width; val h = size.height
         val p = Path().apply {
             moveTo(w * 0.12f, h * 0.50f); lineTo(w * 0.88f, h * 0.14f)
             lineTo(w * 0.62f, h * 0.86f); lineTo(w * 0.46f, h * 0.58f); close()
         }
-        drawPath(p, tint, style = Stroke(w * 0.10f, join = StrokeJoin.Round))
+        drawPath(p, tint, style = Stroke(w * 0.11f, join = StrokeJoin.Round))
     }
 }
 
 @Composable
 private fun RefreshCircleIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(15.dp)) {
+    Canvas(modifier = Modifier.size(14.dp)) {
         val w = size.width; val h = size.height
-        drawArc(tint, 30f, 290f, false, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), style = Stroke(w * 0.11f, cap = StrokeCap.Round))
-    }
-}
-
-@Composable
-private fun AvatarCircleIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(18.dp)) {
-        val w = size.width; val h = size.height
-        drawCircle(tint.copy(alpha = 0.15f), w * 0.46f, Offset(w * 0.5f, h * 0.5f))
-        drawCircle(tint, w * 0.16f, Offset(w * 0.5f, h * 0.36f))
-        drawArc(tint, 180f, 180f, true, Offset(w * 0.24f, h * 0.56f), Size(w * 0.52f, h * 0.40f))
+        drawArc(tint, 30f, 290f, false, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), style = Stroke(w * 0.12f, cap = StrokeCap.Round))
     }
 }
 
 @Composable
 private fun ChatBubblesIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(40.dp)) {
+    Canvas(modifier = Modifier.size(38.dp)) {
         val w = size.width; val h = size.height
         drawRoundRect(tint.copy(alpha = 0.22f), Offset(w * 0.32f, h * 0.26f), Size(w * 0.56f, h * 0.42f), CornerRadius(w * 0.12f))
         drawRoundRect(tint, Offset(w * 0.12f, h * 0.14f), Size(w * 0.60f, h * 0.44f), CornerRadius(w * 0.12f))

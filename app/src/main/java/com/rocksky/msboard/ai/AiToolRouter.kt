@@ -42,7 +42,7 @@ object AiToolRouter {
         "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, insert_periodic_elements for real HD+ Periodic Table element cards, create_mind_map for rich mind maps, draw_art_design / draw_blueprint for designs & paintings, and draw_outline for highlighting regions. For ANY custom color requested for pen or board background (e.g. golden, emerald, royal blue, pastel pink), compute its exact #FFRRGGBB hex code (like #FFFFD700 for golden) and pass it to set_pen_color or change_background! " +
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
-        "BOARD_JSON & FREE-SPACE RULE: Inspect BOARD_JSON and free_space_hint for occupied regions before drawing. NEVER draw on top of existing text/diagrams; place new content in free_space_hint or clear free area."
+        "BOARD_JSON, TWO-COLUMN & REACT SELF-CHECK RULE (CRITICAL): Inspect canvas dimensions, density, left_column_x, right_column_center, and safe_area in BOARD_JSON. For any Question + Solution + Diagram (circle, triangle, geometry, physics, biology), ALWAYS place Question & Solution steps in the Left Column (omit x/y or use safe_area.left so auto-flow prevents collisions) and place the Diagram/Figure in the Right Column (right_column_center.cx, right_column_center.cy). After drawing on the board, ALWAYS verify layout with inspect_board_layout (or analyze_board_image); if ANY overlap, dock clipping, or tiny diagram is reported, call move_item / resize_item to fix it cleanly before giving your final answer!"
 
     suspend fun runAgent(
         baseUrl: String,
@@ -68,14 +68,21 @@ object AiToolRouter {
         val isGemini = cleanBaseOrGemini(baseUrl, cleanModel, cleanKey)
         val cleanBase = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')
 
-        resetLayoutCursor(actions.getBoardContextJson())
+        resetLayoutCursor(actions.getBoardContextJson(), actions.getBoardMetrics())
         onPhaseChange(BotAnimState.THINKING)
 
         return withContext(Dispatchers.IO) {
             runCatching {
                 if (isGemini) {
                     val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64, onPlanUpdate, conversationHistory)
-                    onPhaseChange(BotAnimState.IDLE)
+                    if (wroteOnBoard) {
+                    actions.flushBoardAnimations()
+                    val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
+                    if (autoFixes > 0) {
+                        planSteps.add("✓ Auto-Refined $autoFixes overlapping/clipped item(s)")
+                    }
+                }
+                onPhaseChange(BotAnimState.IDLE)
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
@@ -109,9 +116,11 @@ object AiToolRouter {
                 val planSteps = mutableListOf<String>()
                 onPlanUpdate("Step 1 • Agent Thinking...", "Analyzing request & building live execution plan...")
                 var finalText = ""
+                var wroteOnBoard = false
+                var didSelfCheck = false
 
-                // Multi-step LangChain-style ReAct agentic loop (up to 8 rounds)
-                for (step in 0 until 8) {
+                // Multi-step LangChain-style ReAct agentic loop (up to 10 rounds)
+                for (step in 0 until 10) {
                     onPhaseChange(BotAnimState.THINKING)
                     if (step > 0) {
                         onPlanUpdate(
@@ -174,6 +183,26 @@ object AiToolRouter {
                     }
                     if (cleanedText.isNotBlank()) finalText = cleanedText
                     if (toolCalls.length() == 0) {
+                        if (wroteOnBoard && !didSelfCheck && step < 8) {
+                            didSelfCheck = true
+                            onPlanUpdate("Step ${step + 1} • Rechecking Board Layout", "Flushing strokes & auditing overlaps, dock clearance & diagram sizes...")
+                            actions.flushBoardAnimations()
+                            val audit = BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics())
+                            planSteps.add("🔍 Self-Check: ${audit.summary}")
+                            if (audit.hasIssues) {
+                                onPlanUpdate("Step ${step + 1} • Issues Found — Refining", audit.summary)
+                                messages.put(
+                                    JSONObject().put("role", "user").put(
+                                        "content",
+                                        "[LANGCHAIN REACT SELF-CHECK OBSERVATION]\n${audit.json}\n" +
+                                            "Fix the reported overlaps, dock clipping, or undersized items right now using move_item / resize_item / delete_item. Do NOT finish until layout is clean."
+                                    )
+                                )
+                                continue
+                            } else {
+                                onPlanUpdate("Verified Clean ✓", audit.summary)
+                            }
+                        }
                         onPlanUpdate("Drafting answer...", "Organizing clear response with clean formatting...")
                         break
                     }
@@ -203,6 +232,7 @@ object AiToolRouter {
                             planSteps.takeLast(4).joinToString("\n")
                         )
                         allExecuted.add(name)
+                        if (isBoardWriteTool(name)) wroteOnBoard = true
 
                         messages.put(
                             JSONObject()
@@ -238,51 +268,37 @@ object AiToolRouter {
     }
 
 
-    private var cursorX = 110f
-    private var cursorY = 78f
+    private var activeMetrics = BoardMetrics()
+    private var cursorX = 64f
+    private var cursorY = 48f
     private val occupiedRects = mutableListOf<Rect>()
 
-    fun resetLayoutCursor(boardJson: String = "") {
-        cursorX = 110f
-        cursorY = 78f
+    fun isBoardWriteTool(name: String): Boolean {
+        return name.startsWith("add_") ||
+            name.startsWith("draw_") ||
+            name.startsWith("solve_") ||
+            name.startsWith("insert_") ||
+            name.startsWith("create_") ||
+            name == "show_answer_reveal" ||
+            name == "plot_function"
+    }
+
+    fun resetLayoutCursor(boardJson: String = "", metrics: BoardMetrics = BoardMetrics()) {
+        activeMetrics = metrics
+        cursorX = metrics.safeLeft
+        cursorY = metrics.safeTop
         occupiedRects.clear()
         if (boardJson.isNotBlank()) {
-            runCatching {
-                val root = JSONObject(boardJson)
-                val texts = root.optJSONArray("text_items")
-                if (texts != null) {
-                    for (i in 0 until texts.length()) {
-                        val o = texts.getJSONObject(i)
-                        val tx = o.optDouble("x", 0.0).toFloat()
-                        val ty = o.optDouble("y", 0.0).toFloat()
-                        val txt = o.optString("text", "")
-                        val fs = o.optDouble("fontSizeSp", 18.0).toFloat()
-                        val estW = (txt.length * fs * 0.56f).coerceIn(120f, 620f)
-                        val estH = estimateBlockHeight(txt, fs)
-                        occupiedRects.add(Rect(tx - 8f, ty - 6f, tx + estW + 12f, ty + estH + 8f))
-                    }
-                }
-                val strokes = root.optJSONArray("strokes")
-                if (strokes != null) {
-                    for (i in 0 until strokes.length()) {
-                        val o = strokes.getJSONObject(i)
-                        val sx = o.optDouble("minX", o.optDouble("x", 0.0)).toFloat()
-                        val sy = o.optDouble("minY", o.optDouble("y", 0.0)).toFloat()
-                        val ex = o.optDouble("maxX", (sx + 140f).toDouble()).toFloat()
-                        val ey = o.optDouble("maxY", (sy + 120f).toDouble()).toFloat()
-                        occupiedRects.add(Rect(sx - 10f, sy - 10f, ex + 10f, ey + 10f))
-                    }
-                }
-                val imgs = root.optJSONArray("images")
-                if (imgs != null) {
-                    for (i in 0 until imgs.length()) {
-                        val o = imgs.getJSONObject(i)
-                        val ix = o.optDouble("x", 0.0).toFloat()
-                        val iy = o.optDouble("y", 0.0).toFloat()
-                        val sz = o.optDouble("sizeDp", 240.0).toFloat()
-                        occupiedRects.add(Rect(ix - 8f, iy - 8f, ix + sz + 8f, iy + sz * 0.75f + 8f))
-                    }
-                }
+            val existing = BoardLayoutAgent.parseBoardItems(boardJson, metrics)
+            existing.forEach { item ->
+                occupiedRects.add(
+                    Rect(
+                        item.rect.left - 8f,
+                        item.rect.top - 6f,
+                        item.rect.right + 10f,
+                        item.rect.bottom + 8f
+                    )
+                )
             }
         }
     }
@@ -295,13 +311,16 @@ object AiToolRouter {
     }
 
     private fun findFreeDiagramCenter(prefX: Float, prefY: Float, halfW: Float = 180f, halfH: Float = 155f): Offset {
+        val m = activeMetrics
+        val rightCx = (m.widthPx * 0.74f).coerceIn(m.safeLeft + halfW, m.safeRight - halfW)
+        val midCy = (m.safeTop + m.safeHeight * 0.45f).coerceIn(m.safeTop + halfH, m.safeBottom - halfH)
+        val leftCx = (m.widthPx * 0.28f).coerceIn(m.safeLeft + halfW, m.safeRight - halfW)
         val candidates = listOf(
-            Offset(prefX, prefY),
-            Offset(880f, 320f),
-            Offset(330f, 340f),
-            Offset(900f, 470f),
-            Offset(330f, 490f),
-            Offset(640f, 340f)
+            Offset(rightCx, midCy),
+            Offset(prefX.coerceIn(m.safeLeft + halfW, m.safeRight - halfW), prefY.coerceIn(m.safeTop + halfH, m.safeBottom - halfH)),
+            Offset(rightCx, (m.safeTop + m.safeHeight * 0.62f).coerceAtMost(m.safeBottom - halfH)),
+            Offset(leftCx, (m.safeTop + m.safeHeight * 0.62f).coerceAtMost(m.safeBottom - halfH)),
+            Offset(m.safeLeft + m.safeWidth * 0.5f, midCy)
         )
         for (c in candidates) {
             val rect = Rect(c.x - halfW, c.y - halfH, c.x + halfW, c.y + halfH)
@@ -310,7 +329,7 @@ object AiToolRouter {
                 return c
             }
         }
-        val fallback = Offset(prefX, prefY)
+        val fallback = Offset(rightCx, midCy)
         occupiedRects.add(Rect(fallback.x - halfW, fallback.y - halfH, fallback.x + halfW, fallback.y + halfH))
         return fallback
     }
@@ -363,61 +382,74 @@ object AiToolRouter {
             .filter { it.isNotEmpty() }
     }
 
-    private fun estimateBlockHeight(text: String, fontSizeSp: Float, maxWidthPx: Float = 600f): Float {
-        val avgCharW = fontSizeSp * 0.60f
-        val charsPerLine = (maxWidthPx / avgCharW).toInt().coerceAtLeast(16)
+    private fun estimateBlockHeight(text: String, fontSizeSp: Float, maxWidthPx: Float = 680f * activeMetrics.density): Float {
+        val d = activeMetrics.density.coerceIn(1f, 4f)
+        val avgCharW = fontSizeSp * d * 0.56f
+        val charsPerLine = (maxWidthPx / avgCharW).toInt().coerceAtLeast(14)
         val hardLines = text.split("\n")
         var totalLines = 0
         for (line in hardLines) {
             totalLines += kotlin.math.max(1, kotlin.math.ceil(line.length.toDouble() / charsPerLine).toInt())
         }
-        return totalLines * (fontSizeSp * 1.62f) + 20f
+        return totalLines * (fontSizeSp * d * 1.44f) + 10f * d
     }
 
     private fun placeFlowBlock(args: JSONObject, text: String, fontSizeSp: Float): Offset {
-        val h = estimateBlockHeight(text, fontSizeSp)
-        val estW = (text.length * fontSizeSp * 0.58f).coerceIn(140f, 600f)
+        val m = activeMetrics
+        val d = m.density.coerceIn(1f, 4f)
+        val sampleRect = BoardLayoutAgent.estimateTextRect(0f, 0f, text, fontSizeSp, d, args.optBoolean("isStickyNote", false))
+        val estW = sampleRect.width
+        val h = sampleRect.height
         val hasExplicitPos = args.has("x") || args.has("y")
-        var x = if (hasExplicitPos) args.optDouble("x", cursorX.toDouble()).toFloat().coerceIn(50f, 1080f) else cursorX
-        var y = if (hasExplicitPos) args.optDouble("y", cursorY.toDouble()).toFloat().coerceIn(50f, 620f) else cursorY
+        var x = if (hasExplicitPos) args.optDouble("x", cursorX.toDouble()).toFloat().coerceIn(m.safeLeft, (m.safeRight - 140f).coerceAtLeast(m.safeLeft)) else cursorX
+        var y = if (hasExplicitPos) args.optDouble("y", cursorY.toDouble()).toFloat().coerceIn(m.safeTop, (m.safeBottom - 60f).coerceAtLeast(m.safeTop)) else cursorY
 
-        // Push below any overlapping occupied rect so lines NEVER attach or collide
+        val rightColX = (m.widthPx * 0.52f).coerceIn(m.safeLeft + 240f, (m.safeRight - 220f).coerceAtLeast(m.safeLeft))
         var guard = 0
-        while (guard++ < 12) {
-            val cand = Rect(x - 6f, y - 4f, x + estW + 6f, y + h)
+        while (guard++ < 16) {
+            val cand = Rect(x - 6f, y - 4f, x + estW + 8f, y + h + 6f)
             val hit = overlapsAny(cand) ?: break
-            y = hit.bottom + 14f
-            if (y + h > 630f && x < 540f) {
-                x = 650f
-                y = 78f
+            y = hit.bottom + 10f * d
+            if (y + h > m.safeBottom && x < rightColX - 40f) {
+                x = rightColX
+                y = m.safeTop
             }
         }
 
-        if (y + h > 630f && x < 540f) {
-            x = 650f
-            y = 78f
+        if (y + h > m.safeBottom && x < rightColX - 40f) {
+            x = rightColX
+            y = m.safeTop
         }
-        occupiedRects.add(Rect(x - 6f, y - 4f, x + estW + 6f, y + h))
+        occupiedRects.add(Rect(x - 6f, y - 4f, x + estW + 8f, y + h + 8f))
         cursorX = x
-        cursorY = y + h
+        cursorY = y + h + 8f * d
         return Offset(x, y)
     }
 
     suspend fun executeToolCall(name: String, args: JSONObject, actions: AgentActions, indexOffset: Int): String {
         val defX = 180f
         val defY = 130f + indexOffset * 48f
-        val cx = args.optDouble("cx", 640.0).toFloat()
-        val cy = args.optDouble("cy", 340.0).toFloat()
+        val defaultRightCx = (activeMetrics.widthPx * 0.74f).toDouble()
+        val defaultMidCy = (activeMetrics.safeTop + activeMetrics.safeHeight * 0.45f).toDouble()
+        val cx = args.optDouble("cx", defaultRightCx).toFloat()
+        val cy = args.optDouble("cy", defaultMidCy).toFloat()
 
         return when (name) {
             // === 1. WRITING, TYPOGRAPHY & HINDI/ENGLISH ===
             "analyze_board_image" -> {
+                actions.flushBoardAnimations()
                 val snap = actions.captureBoardImageBase64()
+                val audit = BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics())
                 JSONObject()
                     .put("status", if (snap != null) "captured" else "empty")
+                    .put("audit", audit.json)
                     .put("board", runCatching { JSONObject(actions.getBoardContextJson()) }.getOrDefault(JSONObject()))
-                    .put("note", "Board visual & JSON inspected.")
+                    .put("note", "Board visual & layout audit inspected.")
                     .toString()
+            }
+            "inspect_board_layout" -> {
+                actions.flushBoardAnimations()
+                BoardLayoutAgent.audit(actions.getBoardContextJson(), actions.getBoardMetrics()).json.toString()
             }
             "add_text", "draw_text", "add_hindi_text" -> {
                 val txt = cleanBoardText(args.optString("text", "Note"))
@@ -451,12 +483,7 @@ object AiToolRouter {
                 actions.drawText(title, titlePos, Color(0xFF2563EB), 20f, true, null)
                 list.forEach { item ->
                     val line = "• $item"
-                    val itemPos = Offset(titlePos.x + 14f, cursorY)
-                    cursorY += estimateBlockHeight(line, 16f, 920f)
-                    if (cursorY > 610f && cursorX < 500f) {
-                        cursorX = 660f
-                        cursorY = 78f
-                    }
+                    val itemPos = placeFlowBlock(JSONObject(), line, 16f)
                     actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
                 }
                 okJson("bullets", list.size.toString())
@@ -468,12 +495,7 @@ object AiToolRouter {
                 actions.drawText(title, titlePos, Color(0xFF7C3AED), 20f, true, null)
                 list.forEachIndexed { idx, item ->
                     val line = "${idx + 1}. $item"
-                    val itemPos = Offset(titlePos.x + 14f, cursorY)
-                    cursorY += estimateBlockHeight(line, 16f, 920f)
-                    if (cursorY > 610f && cursorX < 500f) {
-                        cursorX = 660f
-                        cursorY = 78f
-                    }
+                    val itemPos = placeFlowBlock(JSONObject(), line, 16f)
                     actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
                 }
                 okJson("steps", list.size.toString())
@@ -675,33 +697,36 @@ object AiToolRouter {
                 okJson("line", "drawn")
             }
             "draw_triangle_sss" -> {
+                val freeC = findFreeDiagramCenter(cx, cy, 180f * activeMetrics.diagramScale, 160f * activeMetrics.diagramScale)
                 val msg = AiDiagramEngine.drawTriangleSSS(
                     actions,
                     args.optDouble("aCm", 5.0).toFloat(),
                     args.optDouble("bCm", 6.0).toFloat(),
                     args.optDouble("cCm", 7.0).toFloat(),
                     args.optString("unit", "cm"),
-                    cx, cy
+                    freeC.x, freeC.y
                 )
                 okJson("triangle", msg)
             }
             "draw_right_triangle" -> {
+                val freeC = findFreeDiagramCenter(cx, cy, 170f * activeMetrics.diagramScale, 160f * activeMetrics.diagramScale)
                 AiDiagramEngine.drawRightTriangle(
                     actions,
                     args.optDouble("baseCm", 4.0).toFloat(),
                     args.optDouble("heightCm", 3.0).toFloat(),
                     args.optString("unit", "cm"),
-                    cx, cy
+                    freeC.x, freeC.y
                 )
                 okJson("right_triangle", "drawn")
             }
             "draw_circle_radius" -> {
+                val freeC = findFreeDiagramCenter(cx, cy, 170f * activeMetrics.diagramScale, 170f * activeMetrics.diagramScale)
                 AiDiagramEngine.drawCircleRadius(
                     actions,
                     args.optDouble("radiusCm", 4.0).toFloat(),
                     args.optString("unit", "cm"),
                     args.optBoolean("showDiameter", false),
-                    cx, cy
+                    freeC.x, freeC.y
                 )
                 okJson("circle", "drawn")
             }

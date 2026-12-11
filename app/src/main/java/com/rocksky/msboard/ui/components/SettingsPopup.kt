@@ -231,8 +231,13 @@ fun SettingsPopup(
             value = keyDraft,
             onValueChange = {
                 keyDraft = it
-                if (it.trim().startsWith("AIza")) selectedProvider = "Gemini"
-                else if (it.trim().startsWith("nvapi-")) selectedProvider = "NVIDIA"
+                if (it.trim().startsWith("AIza")) {
+                    selectedProvider = "Gemini"
+                    if (modelDraft.contains("/")) modelDraft = "gemini-2.5-flash"
+                } else if (it.trim().startsWith("nvapi-")) {
+                    selectedProvider = "NVIDIA"
+                    if (!modelDraft.contains("/")) modelDraft = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+                }
             },
             label = { Text("$selectedProvider API Key", fontSize = 10.sp) },
             singleLine = true,
@@ -280,7 +285,7 @@ fun SettingsPopup(
                                         val obj = arr.getJSONObject(i)
                                         val methods = obj.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
                                         val name = obj.optString("name", "").removePrefix("models/")
-                                        if (name.startsWith("gemini", ignoreCase = true) && methods.contains("generateContent")) {
+                                        if (name.isNotBlank() && methods.contains("generateContent") && !name.contains("embedding", ignoreCase = true)) {
                                             list.add(name)
                                         }
                                     }
@@ -310,8 +315,10 @@ fun SettingsPopup(
                         isFetchingModels = false
                         result.onSuccess { models ->
                             if (models.isNotEmpty()) {
-                                fetchedModels = models.take(24)
-                                modelDraft = models.first()
+                                fetchedModels = models.take(30)
+                                if (modelDraft.isBlank() || modelDraft.contains("/") || modelDraft == "gemini-2.5-flash") {
+                                    modelDraft = models.first()
+                                }
                                 fetchInfo = "Detected ${models.size} live $selectedProvider models!"
                             } else {
                                 fetchInfo = "No models returned; you can enter any Model ID manually."
@@ -333,10 +340,11 @@ fun SettingsPopup(
             fetchedModels.map { it.substringAfterLast("/") to it }
         } else if (selectedProvider == "Gemini") {
             listOf(
+                "gemini-3-flash-preview" to "gemini-3-flash-preview",
+                "gemini-2.5-pro" to "gemini-2.5-pro",
                 "gemini-2.5-flash" to "gemini-2.5-flash",
                 "gemini-2.5-flash-lite" to "gemini-2.5-flash-lite",
-                "gemini-2.0-flash" to "gemini-2.0-flash",
-                "gemini-2.5-pro" to "gemini-2.5-pro"
+                "gemini-2.0-flash" to "gemini-2.0-flash"
             )
         } else {
             listOf(
@@ -375,7 +383,7 @@ fun SettingsPopup(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Button(
-            onClick = { onSaveApiConfig(keyDraft.trim(), modelDraft.trim()) },
+            onClick = { onSaveApiConfig(keyDraft.trim(), modelDraft.trim().removePrefix("models/").trim()) },
             colors = ButtonDefaults.buttonColors(containerColor = SwitchBlue),
             modifier = Modifier.fillMaxWidth()
         ) {

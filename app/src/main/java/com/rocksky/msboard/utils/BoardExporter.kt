@@ -10,6 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.graphics.pdf.PdfDocument
 import android.os.Build
 import android.os.Environment
@@ -197,7 +200,14 @@ object BoardExporter {
         context.startActivity(Intent.createChooser(shareIntent, title))
     }
 
-    fun drawPageToCanvas(canvas: Canvas, page: BoardPage, w: Int, h: Int) {
+    fun drawPageToCanvas(
+        canvas: Canvas,
+        page: BoardPage,
+        w: Int,
+        h: Int,
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
+    ) {
         val bgColor = page.customBackgroundColor ?: when (page.background) {
             BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
             BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
@@ -206,12 +216,41 @@ object BoardExporter {
         canvas.drawColor(bgColor)
 
         page.backgroundBitmap?.let { bgBmp ->
-            canvas.drawBitmap(bgBmp, null, Rect(0, 0, w, h), null)
+            val bw = bgBmp.width.toFloat().coerceAtLeast(1f)
+            val bh = bgBmp.height.toFloat().coerceAtLeast(1f)
+            val bgScale = min(w.toFloat() / bw, h.toFloat() / bh)
+            val dw = (bw * bgScale).toInt().coerceAtLeast(1)
+            val dh = (bh * bgScale).toInt().coerceAtLeast(1)
+            val dx = (w - dw) / 2
+            val dy = (h - dh) / 2
+            canvas.drawBitmap(bgBmp, null, Rect(dx, dy, dx + dw, dy + dh), null)
         }
 
+        // Compute actual source board bounds so full-screen content never clips or shrinks to half-screen
+        val maxStrokeX = page.strokes.flatMap { it.points }.maxOfOrNull { it.x } ?: 0f
+        val maxStrokeY = page.strokes.flatMap { it.points }.maxOfOrNull { it.y } ?: 0f
+        val maxTextX = page.textItems.maxOfOrNull { it.position.x + 280f } ?: 0f
+        val maxTextY = page.textItems.maxOfOrNull { it.position.y + it.fontSizeSp * 3.5f } ?: 0f
+        val maxImgX = page.images.maxOfOrNull { it.position.x + it.sizeDp * 2.0f } ?: 0f
+        val maxImgY = page.images.maxOfOrNull { it.position.y + it.sizeDp * 2.0f } ?: 0f
+
+        val baseW = if (srcWidthPx > 200) srcWidthPx.toFloat() else 1280f
+        val baseH = if (srcHeightPx > 150) srcHeightPx.toFloat() else 720f
+        val srcW = maxOf(baseW, maxStrokeX + 36f, maxTextX + 36f, maxImgX + 36f)
+        val srcH = maxOf(baseH, maxStrokeY + 36f, maxTextY + 36f, maxImgY + 36f)
+
+        val fitScale = min(w.toFloat() / srcW, h.toFloat() / srcH)
+        val offsetX = (w.toFloat() - srcW * fitScale) * 0.5f
+        val offsetY = (h.toFloat() - srcH * fitScale) * 0.5f
+
+        canvas.save()
+        canvas.translate(offsetX, offsetY)
+        canvas.scale(fitScale, fitScale)
+
         // Draw inserted images preserving aspect ratio
+        val imgDensityFactor = (srcH / 540f).coerceIn(1.2f, 3.0f)
         for (img in page.images) {
-            val boxPx = img.sizeDp * 1.6f
+            val boxPx = img.sizeDp * imgDensityFactor
             val bw = img.bitmap.width.toFloat().coerceAtLeast(1f)
             val bh = img.bitmap.height.toFloat().coerceAtLeast(1f)
             val scale = min(boxPx / bw, boxPx / bh)
@@ -281,18 +320,41 @@ object BoardExporter {
             }
         }
 
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f }
+        val textDensity = (srcH / 460f).coerceIn(1.35f, 3.0f)
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         for (item in page.textItems) {
             textPaint.color = item.color.toArgb()
-            textPaint.textSize = item.fontSizeSp * 1.5f
+            textPaint.textSize = item.fontSizeSp * textDensity
             textPaint.isFakeBoldText = item.isBold
-            canvas.drawText(item.text, item.position.x, item.position.y + 30f, textPaint)
+            val maxWrapW = (srcW - item.position.x - 24f).coerceAtLeast(220f).toInt()
+            val layout = StaticLayout.Builder
+                .obtain(item.text, 0, item.text.length, textPaint, maxWrapW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setIncludePad(false)
+                .build()
+            if (item.bgColor != null) {
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = item.bgColor.toArgb() }
+                val pad = 10f * textDensity
+                val boxRect = RectF(
+                    item.position.x - pad * 0.4f,
+                    item.position.y - pad * 0.4f,
+                    item.position.x + layout.width + pad,
+                    item.position.y + layout.height + pad * 0.6f
+                )
+                canvas.drawRoundRect(boxRect, 12f * textDensity, 12f * textDensity, bgPaint)
+            }
+            canvas.save()
+            canvas.translate(item.position.x, item.position.y)
+            layout.draw(canvas)
+            canvas.restore()
         }
+
+        canvas.restore()
 
         val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x8864748B.toInt()
-            textSize = 22f
+            textSize = (h * 0.028f).coerceIn(14f, 24f)
         }
-        canvas.drawText("MsBoard - ${page.title}", 32f, h - 28f, wmPaint)
+        canvas.drawText("MsBoard - ${page.title}", 24f, h - 18f, wmPaint)
     }
 }

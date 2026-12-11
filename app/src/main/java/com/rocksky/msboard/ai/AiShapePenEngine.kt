@@ -106,37 +106,18 @@ object AiShapePenEngine {
         val cy = (minY + maxY) / 2f
         val sizePx = max(w, h).coerceIn(110f, 540f)
 
-        // Online AI path when API key is configured
-        if (apiKey.isNotBlank()) {
+        // Online AI path when API key is configured -> gather top ranked guesses + search all 1,170+ blueprints
+        val aiRankedNames = if (apiKey.isNotBlank()) {
             val sketchB64 = renderSketchBase64(strokes, minX, minY, w, h)
-            val guessedName = if (sketchB64.isNotBlank()) {
+            if (sketchB64.isNotBlank()) {
                 runCatching {
-                    recognizeWithAiFast(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h)
-                }.getOrNull()
-            } else null
+                    recognizeTopMatchesWithAi(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h)
+                }.getOrDefault(emptyList())
+            } else emptyList()
+        } else emptyList()
 
-            if (!guessedName.isNullOrBlank()) {
-                val builtStrokes = buildStrokesForMatch(
-                    name = guessedName,
-                    cx = cx,
-                    cy = cy,
-                    minX = minX,
-                    minY = minY,
-                    maxX = maxX,
-                    maxY = maxY,
-                    sizePx = sizePx,
-                    activeColor = activeColor,
-                    strokeWidth = strokeWidth,
-                    isRainbow = isRainbow
-                )
-                if (builtStrokes.isNotEmpty()) {
-                    return@withContext ShapePenOutcome.AutoReplaced(guessedName, builtStrokes)
-                }
-            }
-        }
-
-        // Offline / No-API / Network-Failed path -> show 10 ranked diagram candidates next to outlined sketch!
-        val candidates = rankTop10Candidates(strokes, w, h, activeColor, isRainbow)
+        // Always present Top-10 ranked similar diagrams (most similar first, across geometric shapes + 1,170+ blueprints)
+        val candidates = rankTop10Candidates(strokes, w, h, activeColor, isRainbow, aiRankedNames)
         ShapePenOutcome.OfflineCandidates(
             ShapePenOfflineState(
                 batchStrokes = strokes,
@@ -179,13 +160,29 @@ object AiShapePenEngine {
         w: Float,
         h: Float,
         activeColor: Color,
-        isRainbow: Boolean
+        isRainbow: Boolean,
+        aiRankedNames: List<String> = emptyList()
     ): List<ShapePenCandidate> {
         val aspect = w / h.coerceAtLeast(1f)
         val firstShape = if (strokes.size == 1) detectSingleStrokeKind(strokes.first().points) else null
         val names = linkedSetOf<String>()
+        val seenLower = hashSetOf<String>()
+        fun addUnique(raw: String) {
+            val clean = raw.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim()
+            if (clean.isBlank()) return
+            val key = clean.lowercase()
+            if (seenLower.add(key)) names.add(clean)
+        }
 
-        // Primary geometric guess first
+        // 1. Online AI ranked guesses + matching 1,170+ blueprints
+        for (aiGuess in aiRankedNames) {
+            addUnique(aiGuess)
+            AiBlueprintEngine.search(aiGuess, limit = 3).forEach { bp ->
+                addUnique(bp.name)
+            }
+        }
+
+        // 2. Local geometric & aspect-ratio ranked guesses
         when (firstShape) {
             ShapeKind.CIRCLE -> names.addAll(listOf("Circle", "Oval", "Sun", "Apple", "Football", "Wall Clock", "Orange", "Earth Layers", "Boy", "Sunflower"))
             ShapeKind.ELLIPSE -> names.addAll(listOf("Oval", "Circle", "Mango", "Human Brain", "Goldfish", "Cloud", "Watermelon", "Human Eye", "Saturn", "Rocket"))
@@ -209,12 +206,18 @@ object AiShapePenEngine {
             }
         }
 
-        // Pad to 10 guaranteed valid candidates
-        val fallbackPool = listOf("Circle", "Square", "Triangle", "Star", "Heart", "Apple", "Sun", "Cloud", "House", "Rocket", "Goldfish", "Butterfly", "Car", "Sunflower")
-        for (item in fallbackPool) {
-            if (names.size >= 10) break
-            names.add(item)
+        val ordered = linkedSetOf<String>()
+        val ordSeen = hashSetOf<String>()
+        for (n in names) {
+            if (ordSeen.add(n.lowercase())) ordered.add(n)
         }
+        val fallbackPool = listOf("Circle", "Square", "Rectangle", "Triangle", "Star", "Heart", "Diamond", "Apple", "Sun", "Cloud", "House", "Rocket", "Goldfish", "Butterfly", "Car", "Sunflower")
+        for (item in fallbackPool) {
+            if (ordered.size >= 10) break
+            if (ordSeen.add(item.lowercase())) ordered.add(item)
+        }
+        names.clear()
+        names.addAll(ordered)
 
         return names.take(10).map { nm ->
             val preview = buildStrokesForMatch(
@@ -271,14 +274,14 @@ object AiShapePenEngine {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun recognizeWithAiFast(
+    private fun recognizeTopMatchesWithAi(
         baseUrl: String,
         modelId: String,
         apiKey: String,
         sketchB64: String,
         strokeCount: Int,
         aspect: Float
-    ): String? {
+    ): List<String> {
         val cleanKey = apiKey.trim()
         val cleanModel = modelId.ifBlank { AiToolRouter.DEFAULT_MODEL_ID }.trim()
         val isGemini = baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
@@ -286,12 +289,17 @@ object AiShapePenEngine {
             cleanKey.startsWith("AIza")
 
         val promptText = "Identify this hand-drawn rough sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
-            "Reply with ONLY ONE exact matching name from this list (no extra words, no punctuation): $CATALOG_NAMES"
+            "Reply with ONLY 6 comma-separated best matching names ordered from MOST similar (#1) to least similar (#6), " +
+            "choosing from geometric shapes or real-world objects/diagrams in this catalog (e.g. Square, Rectangle, Diamond, House, Cube): $CATALOG_NAMES"
 
         var rawAnswer = ""
         if (isGemini) {
-            val primaryGm = if (cleanModel.startsWith("gemini", ignoreCase = true)) cleanModel else "gemini-2.5-flash"
-            val gmList = listOf(primaryGm, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash").distinct()
+            val normGm = cleanModel.removePrefix("models/").trim()
+            val gmList = if (normGm.isNotBlank() && !normGm.contains("/")) {
+                listOf(normGm)
+            } else {
+                listOf("gemini-2.5-flash", "gemini-2.0-flash")
+            }
             val body = JSONObject().put(
                 "contents",
                 JSONArray().put(
@@ -388,15 +396,13 @@ object AiShapePenEngine {
             }
         }
 
-        if (rawAnswer.isBlank()) return null
-        val cleaned = rawAnswer.trim().replace(Regex("""["'`.*#]"""), "").lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""
-        val catalogItems = CATALOG_NAMES.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val exact = catalogItems.firstOrNull { it.equals(cleaned, ignoreCase = true) }
-        if (exact != null) return exact
-        val contained = catalogItems
-            .sortedByDescending { it.length }
-            .firstOrNull { cleaned.contains(it, ignoreCase = true) || rawAnswer.contains(it, ignoreCase = true) }
-        return contained ?: cleaned.takeIf { it.isNotBlank() && it.length <= 40 }
+        if (rawAnswer.isBlank()) return emptyList()
+        val cleaned = rawAnswer.trim().replace(Regex("""["'`*#]"""), "").replace("\n", ",")
+        return cleaned.split(",", "|")
+            .map { it.replace(Regex("^[0-9]+[.)]\\s*"), "").trim().trimEnd('.') }
+            .filter { it.isNotBlank() && it.length <= 40 }
+            .distinctBy { it.lowercase() }
+            .take(8)
     }
 
     private fun detectSingleStrokeKind(raw: List<Offset>): ShapeKind? {
