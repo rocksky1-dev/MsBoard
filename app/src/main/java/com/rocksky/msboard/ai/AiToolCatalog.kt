@@ -175,7 +175,8 @@ object AiToolCatalog {
         ToolSpec("draw_blueprint", "Draw any of the 1,170+ built-in accurate 2D vector blueprints onto the board by name (e.g. Goku, Naruto, Tanjiro, Motu, Patlu, Doraemon, Spider-Man, Iron Man, Thor, Boy, Girl, Elephant, Apple, Taj Mahal, Rocket, Road, Cloud, Interstellar Black Hole)", mapOf("name" to "string", "x" to "number", "y" to "number", "sizePx" to "number", "showLabels" to "boolean")),
         ToolSpec("insert_periodic_elements", "Crop and insert real HD+ Periodic Table element cards onto the board by symbol, atomic number, or name (e.g. 'H, O' or 'Na, Cl' or 'Au' or '1, 6, 8')", mapOf("elements" to "string", "x" to "number", "y" to "number")),
         ToolSpec("draw_art_design", "Draw decorative art, patterns, or paintings on the board (mandala, starburst, sunset_landscape, floral_border, geometric_art, gradient_wave)", mapOf("style" to "string", "cx" to "number", "cy" to "number", "sizePx" to "number", "color" to "string")),
-        ToolSpec("open_periodic_table", "Open the interactive Periodic Table tool on the board", emptyMap())
+        ToolSpec("open_periodic_table", "Open the interactive Periodic Table tool on the board", emptyMap()),
+        ToolSpec("send_ppt_to_class", "Inspect the current board/PPT pages, pick a short crisp 2-4 word title (e.g. 'Cell Biology', 'Force & Motion'), and send the PPT to classroom students.", mapOf("title" to "string", "className" to "string"))
     )
 
     private val CORE_QA_TOOLS = setOf(
@@ -198,7 +199,7 @@ object AiToolCatalog {
             "hindi", "color", "pen", "brush", "background", "theme", "zoom", "undo", "redo",
             "save", "search", "wiki", "youtube", "browser", "mind map", "art", "mandala", "blueprint",
             "image", "photo", "science", "cell", "animal", "character", "kholo", "chala", "start",
-            "stop", "reset", "check", "dekho", "inspect", "highlight", "outline"
+            "stop", "reset", "check", "dekho", "inspect", "highlight", "outline", "theorem", "pythagoras", "perimeter", "area", "volume", "radius", "diameter", "chord", "tangent", "sin", "cos", "tan", "quadratic", "parabola", "bisector", "congruent", "isosceles", "equilateral", "hypotenuse", "mensuration", "trigonometry", "coordinate", "cylinder", "cone", "sphere", "cube", "send", "bhej", "bhj", "class", "student"
         )
         return keywords.any { q.contains(it) }
     }

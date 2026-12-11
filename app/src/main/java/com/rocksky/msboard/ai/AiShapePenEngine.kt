@@ -356,17 +356,18 @@ object AiShapePenEngine {
                 AiToolRouter.DEFAULT_BASE_URL
             } else rawBase
             val url = URL("$cleanBase/chat/completions")
-            val vlmCandidates = listOf(
-                cleanModel,
-                "meta/llama-3.2-11b-vision-instruct"
-            ).distinct()
+            val vlmCandidates = buildList {
+                if (AiToolRouter.isVisionCapableModel(cleanModel)) add(cleanModel)
+                add("nvidia/nemotron-3.5-super-vl-120b-a12b")
+                add("meta/llama-3.2-11b-vision-instruct")
+                add("qwen/qwen2.5-vl-72b-instruct")
+            }.distinct()
 
             for (mdl in vlmCandidates) {
                 val bodyObj = JSONObject()
                     .put("model", mdl)
-                    .put("temperature", 0.0)
-                    .put("max_tokens", 16384)
-                    .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+                    .put("temperature", 0.2)
+                    .put("max_tokens", 256)
                     .put(
                         "messages",
                         JSONArray().put(
@@ -378,18 +379,24 @@ object AiShapePenEngine {
                             )
                         )
                     )
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 8000
-                    readTimeout = 18000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $cleanKey")
+                var code = 0
+                var resp = ""
+                for (attempt in 0..1) {
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 8000
+                        readTimeout = 15000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $cleanKey")
+                    }
+                    conn.outputStream.use { it.write(bodyObj.toString().toByteArray(Charsets.UTF_8)) }
+                    code = conn.responseCode
+                    resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                    conn.disconnect()
+                    if (code in 200..299) break
+                    if (code == 503 && attempt == 0) Thread.sleep(350L) else break
                 }
-                conn.outputStream.use { it.write(bodyObj.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-                conn.disconnect()
                 if (code in 200..299) {
                     val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                     val contentStr = msgObj?.optString("content", "")?.takeIf { it != "null" }.orEmpty()

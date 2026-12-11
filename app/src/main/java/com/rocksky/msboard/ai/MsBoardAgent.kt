@@ -74,4 +74,5 @@ interface AgentActions {
     suspend fun flushBoardAnimations() {}
     fun captureBoardImageBase64(): String? = null
     fun exportPresentation(): String
+    suspend fun sendPptToClass(classNameOrId: String?, pptTitle: String): String = "{\"status\":\"unsupported\"}"
 }

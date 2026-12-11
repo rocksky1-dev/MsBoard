@@ -165,11 +165,33 @@ fun DraggableRulerOverlay(onDrawLine: ((Offset, Offset) -> Unit)? = null) {
             }
             .padding(bottom = 5.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(78.dp)) {
             val w = size.width; val h = size.height
-            // 3D Acrylic top bevel shine + subtle active drawing edge highlight
-            drawRect(Color(0x2838BDF8), Offset.Zero, Size(w, h * 0.44f))
-            drawLine(Color(0xCCFFFFFF), Offset(0f, 2f), Offset(w, 2f), 3f)
+            // 3D Acrylic Bevel, Specular Top Shine, & Recessed Finger Grip Groove
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xD8E0F2FE), Color(0xE0BAE6FD), Color(0xEE7DD3FC))),
+                topLeft = Offset.Zero,
+                size = Size(w, h)
+            )
+            drawRect(Color(0x45FFFFFF), Offset(0f, 1.5f), Size(w, h * 0.22f))
+            drawLine(Color.White, Offset(0f, 1.5f), Offset(w, 1.5f), 3.2f)
+            drawLine(Color(0x550F172A), Offset(0f, h - 1.5f), Offset(w, h - 1.5f), 2.5f)
+            // 3D Recessed Grip Bar along lower center
+            val gripW = w * 0.46f
+            val gripX = (w - gripW) / 2f
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0x440284C7), Color(0x66FFFFFF))),
+                topLeft = Offset(gripX, h * 0.64f),
+                size = Size(gripW, h * 0.22f),
+                cornerRadius = CornerRadius(8f, 8f)
+            )
+            drawRoundRect(
+                color = Color(0x440369A1),
+                topLeft = Offset(gripX, h * 0.64f),
+                size = Size(gripW, h * 0.22f),
+                cornerRadius = CornerRadius(8f, 8f),
+                style = Stroke(1.2f)
+            )
 
             // Live hand-drawn line preview along the cm edge
             if (drawStartX != null && drawEndX != null) {
@@ -280,29 +302,48 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
     ) {
         Canvas(modifier = Modifier.size(width = 340.dp, height = 180.dp)) {
             val w = size.width; val h = size.height
-            // 3D Translucent Acrylic D-Protractor Body
+            // 3D Crystal Acrylic D-Protractor Body with Specular Rim & Inner Bevel
             drawArc(
-                brush = Brush.radialGradient(listOf(Color(0xA6FFFFFF), Color(0xCCBAE6FD)), center = Offset(w / 2f, h)),
+                brush = Brush.radialGradient(listOf(Color(0xC8FFFFFF), Color(0xD6E0F2FE), Color(0xDD93C5FD)), center = Offset(w / 2f, h)),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
                 topLeft = Offset.Zero,
                 size = Size(w, h * 2f)
             )
-            // Inner cutout arc
+            // Specular glass highlight band
             drawArc(
-                color = Color(0x44FFFFFF),
+                color = Color(0x45FFFFFF),
+                startAngle = 195f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(10f, 10f),
+                size = Size(w - 20f, h * 2f - 20f),
+                style = Stroke(14f, cap = StrokeCap.Round)
+            )
+            // Inner cutout window with metallic bevel
+            drawArc(
+                color = Color(0x55FFFFFF),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
-                topLeft = Offset(w * 0.25f, h * 0.50f),
-                size = Size(w * 0.50f, h)
+                topLeft = Offset(w * 0.26f, h * 0.52f),
+                size = Size(w * 0.48f, h * 0.96f)
+            )
+            drawArc(
+                color = Color(0x8838BDF8),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(w * 0.26f, h * 0.52f),
+                size = Size(w * 0.48f, h * 0.96f),
+                style = Stroke(2f)
             )
             // Measured Angle Highlight
-            drawArc(Color(0x442563EB), 180f, measuredDeg, true, Offset.Zero, Size(w, h * 2f))
-            // 3D Bevel Rim
-            drawArc(Color.White.copy(alpha = 0.85f), 180f, 180f, true, Offset(1.5f, 1.5f), Size(w - 3f, h * 2f - 3f), style = Stroke(3f))
-            drawArc(MsColors.SelectBlue, 180f, 180f, true, Offset.Zero, Size(w, h * 2f), style = Stroke(2.5f))
+            drawArc(Color(0x482563EB), 180f, measuredDeg, true, Offset.Zero, Size(w, h * 2f))
+            // 3D Double Bevel Rim
+            drawArc(Color.White.copy(alpha = 0.92f), 180f, 180f, true, Offset(2f, 2f), Size(w - 4f, h * 2f - 4f), style = Stroke(3.5f))
+            drawArc(MsColors.SelectBlue, 180f, 180f, true, Offset.Zero, Size(w, h * 2f), style = Stroke(2.8f))
 
             // Invisible embossed "MsBoard" watermark inside protractor
             val wmLayout = textMeasurer.measure(
@@ -357,7 +398,10 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                 Offset((cx - (rOuter - 12f) * cos(mRad)).toFloat(), (cy - (rOuter - 12f) * sin(mRad)).toFloat()),
                 4f, StrokeCap.Round
             )
-            drawCircle(MsColors.SelectBlue, 6f, Offset(cx, cy))
+            // 3D Brass/Chrome Pivot Rivet + Crosshair
+            drawCircle(Color(0xFF0F172A), 9.5f, Offset(cx, cy))
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFDE68A), Color(0xFFD97706)), center = Offset(cx - 2f, cy - 2f)), 7f, Offset(cx, cy))
+            drawCircle(Color.White, 2.2f, Offset(cx - 1.5f, cy - 1.5f))
         }
         Row(
             modifier = Modifier
@@ -541,65 +585,129 @@ fun InteractiveCompassOverlay(
             )
             drawText(wmLayout, topLeft = Offset(needleCenter.x - wmLayout.size.width / 2f, needleCenter.y + 18f))
 
-            // 1. Left Metallic Chrome Needle Leg
+            // Soft 3D Ground Shadow under compass legs & pencil
+            drawLine(Color(0x280F172A), Offset(hingeTop.x + 6f, hingeTop.y + 8f), Offset(needleCenter.x + 5f, needleCenter.y + 7f), 13f, StrokeCap.Round)
+            drawLine(Color(0x280F172A), Offset(hingeTop.x + 6f, hingeTop.y + 8f), Offset(pencilTip.x + 5f, pencilTip.y + 7f), 13f, StrokeCap.Round)
+
+            // Center Threaded Lead-Screw Spindle + Knurled Brass Thumbwheel
+            val midLeft = Offset(hingeTop.x + (needleCenter.x - hingeTop.x) * 0.44f, hingeTop.y + (needleCenter.y - hingeTop.y) * 0.44f)
+            val midRight = Offset(hingeTop.x + (pencilTip.x - hingeTop.x) * 0.44f, hingeTop.y + (pencilTip.y - hingeTop.y) * 0.44f)
+            val wheelMid = Offset((midLeft.x + midRight.x) * 0.5f, (midLeft.y + midRight.y) * 0.5f)
+            drawLine(Color(0xFF475569), midLeft, midRight, 5f, StrokeCap.Round)
+            drawLine(Color(0xFFE2E8F0), Offset(midLeft.x, midLeft.y - 1f), Offset(midRight.x, midRight.y - 1f), 2f, StrokeCap.Round)
+            for (t in 1..7) {
+                val frac = t / 8f
+                val tx = midLeft.x + (midRight.x - midLeft.x) * frac
+                val ty = midLeft.y + (midRight.y - midLeft.y) * frac
+                drawLine(Color(0xFF334155), Offset(tx, ty - 3.5f), Offset(tx, ty + 3.5f), 1.3f)
+            }
+            // Knurled Brass Adjustment Wheel
+            drawRoundRect(
+                color = Color(0xFF78350F),
+                topLeft = Offset(wheelMid.x - 7.5f, wheelMid.y - 11f),
+                size = Size(15f, 22f),
+                cornerRadius = CornerRadius(4f, 4f)
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B), Color(0xFFB45309))),
+                topLeft = Offset(wheelMid.x - 6f, wheelMid.y - 9.5f),
+                size = Size(12f, 19f),
+                cornerRadius = CornerRadius(3f, 3f)
+            )
+            for (k in -2..2) {
+                drawLine(Color(0x8878350F), Offset(wheelMid.x - 5f, wheelMid.y + k * 3.2f), Offset(wheelMid.x + 5f, wheelMid.y + k * 3.2f), 1.1f)
+            }
+
+            // 1. Left Brushed-Titanium Needle Leg (3-layer 3D beveled metal + chuck collar + steel needle)
+            val needleShoulder = Offset(hingeTop.x + (needleCenter.x - hingeTop.x) * 0.80f, hingeTop.y + (needleCenter.y - hingeTop.y) * 0.80f)
+            drawLine(Color(0xFF1E293B), hingeTop, needleShoulder, 13f, StrokeCap.Round)
             drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF334155))),
+                brush = Brush.linearGradient(listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF64748B))),
                 start = hingeTop,
-                end = needleCenter,
-                strokeWidth = 9f,
+                end = needleShoulder,
+                strokeWidth = 10f,
                 cap = StrokeCap.Round
             )
-            // Steel needle tip
+            drawLine(Color(0xAAFFFFFF), Offset(hingeTop.x - 1.5f, hingeTop.y), Offset(needleShoulder.x - 1.5f, needleShoulder.y), 2.5f, StrokeCap.Round)
+            // Knurled Silver Needle Chuck
+            drawCircle(Color(0xFF475569), 9f, needleShoulder)
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFF94A3B8))), 6.5f, needleShoulder)
+            // Tapered Steel Needle + Glowing Cyan Crosshair Target
+            drawLine(Color(0xFF334155), needleShoulder, needleCenter, 4.5f, StrokeCap.Round)
+            drawLine(Color(0xFFE2E8F0), needleShoulder, needleCenter, 1.8f, StrokeCap.Round)
+            drawCircle(Color(0x440EA5E9), 15f, needleCenter, style = Stroke(1.6f))
             drawCircle(Color(0xFF0F172A), 5.5f, needleCenter)
             drawCircle(Color(0xFF38BDF8), 2.5f, needleCenter)
 
-            // 2. Right Metallic Chrome Leg + Knurled Pencil Clamp (1000391095.jpg style)
+            // 2. Right Brushed-Titanium Leg + Silver Thumbscrew Clamp + 3D Hexagonal Pencil
             val clampPos = Offset(
-                hingeTop.x + (pencilTip.x - hingeTop.x) * 0.68f,
-                hingeTop.y + (pencilTip.y - hingeTop.y) * 0.68f
+                hingeTop.x + (pencilTip.x - hingeTop.x) * 0.66f,
+                hingeTop.y + (pencilTip.y - hingeTop.y) * 0.66f
             )
+            drawLine(Color(0xFF1E293B), hingeTop, clampPos, 13f, StrokeCap.Round)
             drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8), Color(0xFF334155))),
+                brush = Brush.linearGradient(listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF64748B))),
                 start = hingeTop,
                 end = clampPos,
-                strokeWidth = 9f,
+                strokeWidth = 10f,
                 cap = StrokeCap.Round
             )
-            // Silver Knurled Clamp Collar + Thumb Screw
-            drawCircle(Color(0xFF64748B), 10f, clampPos)
-            drawCircle(Color(0xFFE2E8F0), 6.5f, clampPos)
-            // Blue-Wooden Pencil inside clamp down to pencilTip
+            drawLine(Color(0xAAFFFFFF), Offset(hingeTop.x + 1.5f, hingeTop.y), Offset(clampPos.x + 1.5f, clampPos.y), 2.5f, StrokeCap.Round)
+            // Silver Knurled Pencil Clamp + Side Thumbscrew
+            drawCircle(Color(0xFF334155), 11.5f, clampPos)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8))), 9f, clampPos)
+            drawCircle(Color(0xFF1E293B), 10.5f, Offset(clampPos.x + 11f, clampPos.y), style = Stroke(1.5f))
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFF1F5F9), Color(0xFF64748B))), 5f, Offset(clampPos.x + 12f, clampPos.y))
+            // 3D Blue Hexagonal Pencil Shaft + Wood Cone + Graphite Point
+            val pencilTop = Offset(clampPos.x + (clampPos.x - pencilTip.x) * 0.42f, clampPos.y + (clampPos.y - pencilTip.y) * 0.42f)
+            val woodBase = Offset(clampPos.x + (pencilTip.x - clampPos.x) * 0.72f, clampPos.y + (pencilTip.y - clampPos.y) * 0.72f)
+            drawLine(Color(0xFF1E3A8A), pencilTop, woodBase, 11f, StrokeCap.Butt)
             drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFF1D4ED8), Color(0xFF38BDF8))),
-                start = Offset(clampPos.x + (clampPos.x - pencilTip.x) * 0.35f, clampPos.y + (clampPos.y - pencilTip.y) * 0.35f),
-                end = pencilTip,
+                brush = Brush.linearGradient(listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1D4ED8))),
+                start = pencilTop,
+                end = woodBase,
                 strokeWidth = 8.5f,
+                cap = StrokeCap.Butt
+            )
+            drawLine(Color(0x88BAE6FD), Offset(pencilTop.x - 1.5f, pencilTop.y), Offset(woodBase.x - 1.5f, woodBase.y), 2f, StrokeCap.Round)
+            // Pink Eraser Cap on top of Pencil
+            drawCircle(Color(0xFFF472B6), 4.8f, pencilTop)
+            // Sharpened Wood Cone & Dark Graphite Lead
+            drawLine(Color(0xFFFDE68A), woodBase, pencilTip, 6.5f, StrokeCap.Round)
+            drawLine(Color(0xFFD97706), woodBase, pencilTip, 2f, StrokeCap.Round)
+            drawCircle(Color(0xFF0F172A), 3.4f, pencilTip)
+            drawCircle(Color(0x552563EB), 19f, pencilTip, style = Stroke(2.2f))
+
+            // 3. Top 3D Ribbed Cobalt-Blue Ergonomic Handle + Chrome Hinge Crown
+            drawLine(Color(0xFF1E3A8A), Offset(hingeTop.x, hingeTop.y - 40f), Offset(hingeTop.x, hingeTop.y - 8f), 15f, StrokeCap.Round)
+            drawLine(
+                brush = Brush.horizontalGradient(listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1E40AF)), startX = hingeTop.x - 7f, endX = hingeTop.x + 7f),
+                start = Offset(hingeTop.x, hingeTop.y - 38f),
+                end = Offset(hingeTop.x, hingeTop.y - 8f),
+                strokeWidth = 12f,
                 cap = StrokeCap.Round
             )
-            // Pencil wood tip + graphite point
-            drawCircle(Color(0xFFFDE68A), 6.5f, pencilTip)
-            drawCircle(MsColors.SelectBlue, 3.5f, pencilTip)
-            // Drag ring around pencil tip
-            drawCircle(Color(0x552563EB), 18f, pencilTip, style = Stroke(2f))
-
-            // 3. Top Blue Ribbed Plastic Hinge ("Click to move" - 1000391095.jpg)
-            drawLine(
-                color = Color(0xFF1D4ED8),
-                start = Offset(hingeTop.x, hingeTop.y - 34f),
-                end = Offset(hingeTop.x, hingeTop.y - 8f),
-                strokeWidth = 13f,
-                cap = StrokeCap.Round
+            for (g in -32..-14 step 5) {
+                drawLine(Color(0x55FFFFFF), Offset(hingeTop.x - 4f, hingeTop.y + g), Offset(hingeTop.x + 4f, hingeTop.y + g), 1.3f)
+            }
+            // Beveled Metallic Hinge Crown
+            drawRoundRect(
+                color = Color(0xFF1E3A8A),
+                topLeft = Offset(hingeTop.x - 18f, hingeTop.y - 17f),
+                size = Size(36f, 32f),
+                cornerRadius = CornerRadius(10f, 10f)
             )
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF1E40AF))),
-                topLeft = Offset(hingeTop.x - 16f, hingeTop.y - 16f),
-                size = Size(32f, 30f),
-                cornerRadius = CornerRadius(8f, 8f)
+                brush = Brush.verticalGradient(listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1E40AF))),
+                topLeft = Offset(hingeTop.x - 16.5f, hingeTop.y - 15.5f),
+                size = Size(33f, 29f),
+                cornerRadius = CornerRadius(9f, 9f)
             )
-            // Metallic Cross-Screw on Hinge
-            drawCircle(Color(0xFFE2E8F0), 7.5f, hingeTop)
-            drawLine(Color(0xFF475569), Offset(hingeTop.x - 4f, hingeTop.y), Offset(hingeTop.x + 4f, hingeTop.y), 2f)
-            drawLine(Color(0xFF475569), Offset(hingeTop.x, hingeTop.y - 4f), Offset(hingeTop.x, hingeTop.y + 4f), 2f)
+            // Chrome Pivot Screw Head
+            drawCircle(Color(0xFF334155), 9f, hingeTop)
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFFCBD5E1))), 7.5f, hingeTop)
+            drawLine(Color(0xFF475569), Offset(hingeTop.x - 4.2f, hingeTop.y), Offset(hingeTop.x + 4.2f, hingeTop.y), 2.1f)
+            drawLine(Color(0xFF475569), Offset(hingeTop.x, hingeTop.y - 4.2f), Offset(hingeTop.x, hingeTop.y + 4.2f), 2.1f)
 
             // Live Radius in cm badge
             val rCm = radiusPx / 36f
@@ -686,15 +794,28 @@ fun DraggableSetSquareOverlay(onStampTriangle: ((List<Offset>) -> Unit)? = null)
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(modifier = Modifier.size(200.dp)) {
+        Canvas(modifier = Modifier.size(220.dp)) {
             val w = size.width; val h = size.height
+            val shadowP = Path().apply { moveTo(6f, 6f); lineTo(6f, h + 6f); lineTo(w + 6f, h + 6f); close() }
+            drawPath(shadowP, Color(0x220F172A))
             val outer = Path().apply { moveTo(0f, 0f); lineTo(0f, h); lineTo(w, h); close() }
-            drawPath(outer, Brush.linearGradient(listOf(Color(0xAAFFFFFF), Color(0xBBBAE6FD))))
-            drawPath(outer, MsColors.SelectBlue, style = Stroke(3f, join = StrokeJoin.Round))
-            // Inner acrylic cutout triangle
-            val inner = Path().apply { moveTo(w * 0.16f, h * 0.36f); lineTo(w * 0.16f, h * 0.84f); lineTo(w * 0.64f, h * 0.84f); close() }
-            drawPath(inner, Color(0x55FFFFFF))
-            drawPath(inner, Color(0x882563EB), style = Stroke(1.8f))
+            drawPath(outer, Brush.linearGradient(listOf(Color(0xD8FFFFFF), Color(0xD8E0F2FE), Color(0xD893C5FD))))
+            drawPath(outer, Color.White.copy(alpha = 0.9f), style = Stroke(4f, join = StrokeJoin.Round))
+            drawPath(outer, MsColors.SelectBlue, style = Stroke(2.6f, join = StrokeJoin.Round))
+            // Inner acrylic bevel cutout triangle
+            val inner = Path().apply { moveTo(w * 0.18f, h * 0.38f); lineTo(w * 0.18f, h * 0.82f); lineTo(w * 0.62f, h * 0.82f); close() }
+            drawPath(inner, Color(0x58FFFFFF))
+            drawPath(inner, Color(0x992563EB), style = Stroke(2f, join = StrokeJoin.Round))
+            // Graduated cm/mm ticks along bottom & left edges
+            for (i in 1..20) {
+                val tx = i * (w / 22f)
+                val tLen = if (i % 2 == 0) 12f else 7f
+                drawLine(Color(0xCC0F172A), Offset(tx, h), Offset(tx, h - tLen), if (i % 2 == 0) 1.8f else 1f)
+                val ty = h - i * (h / 22f)
+                drawLine(Color(0xCC0F172A), Offset(0f, ty), Offset(tLen, ty), if (i % 2 == 0) 1.8f else 1f)
+            }
+            // 90° Right-Angle Square Mark
+            drawRect(Color(0xAA2563EB), Offset(0f, h - 20f), Size(20f, 20f), style = Stroke(1.8f))
 
             // Invisible embossed "MsBoard" watermark
             val wmLayout = textMeasurer.measure(

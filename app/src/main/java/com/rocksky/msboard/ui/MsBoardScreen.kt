@@ -515,11 +515,16 @@ fun MsBoardScreen() {
             }
         )
     }
+    val isAiKeyCustomized = remember { BoardRepository.loadConfig(context, "ai_key_customized") == "true" }
     var nvidiaApiKey by remember {
         mutableStateOf(
             BoardRepository.loadConfig(context, "nvidia_api_key").ifBlank {
                 val legacy = BoardRepository.loadConfig(context, "ai_api_key")
-                if (legacy.startsWith("nvapi-")) legacy else ""
+                when {
+                    legacy.startsWith("nvapi-") -> legacy
+                    !isAiKeyCustomized && legacy.isBlank() -> AiToolRouter.DEFAULT_NVIDIA_API_KEY
+                    else -> ""
+                }
             }
         )
     }
@@ -543,7 +548,10 @@ fun MsBoardScreen() {
     var aiApiKey by remember {
         mutableStateOf(
             if (activeAiProvider == "Gemini") geminiApiKey.ifBlank { BoardRepository.loadConfig(context, "ai_api_key") }
-            else nvidiaApiKey.ifBlank { BoardRepository.loadConfig(context, "ai_api_key") }
+            else nvidiaApiKey.ifBlank {
+                val saved = BoardRepository.loadConfig(context, "ai_api_key")
+                if (!isAiKeyCustomized && saved.isBlank()) AiToolRouter.DEFAULT_NVIDIA_API_KEY else saved
+            }
         )
     }
     var aiModelId by remember {
@@ -1529,6 +1537,48 @@ fun MsBoardScreen() {
                     android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
                 }.getOrNull()
             }
+            override suspend fun sendPptToClass(classNameOrId: String?, pptTitle: String): String {
+                val targetCls = if (!classNameOrId.isNullOrBlank()) {
+                    val q = classNameOrId.lowercase().replace("class", "").trim()
+                    classroomRepo.classes.firstOrNull {
+                        it.id.equals(q, true) || it.className.lowercase().contains(q) || q.contains(it.className.lowercase())
+                    } ?: classroomRepo.classes.firstOrNull()
+                } else {
+                    classroomRepo.classes.firstOrNull()
+                } ?: return """{"status":"error","message":"No classroom configured"}"""
+
+                val rawTitle = pptTitle.trim().ifBlank {
+                    pages.firstOrNull()?.textItems?.firstOrNull()?.text?.trim()?.take(28)
+                        ?: pages.firstOrNull()?.title?.trim()?.take(28)
+                        ?: "Board Notes"
+                }
+                val shortTitle = rawTitle.split(Regex("\\s+")).filter { it.isNotBlank() }.take(4).joinToString(" ").ifBlank { "Board Notes" }
+                val res = classroomRepo.sendBoardPagesAsCompressedPdf(
+                    classId = targetCls.id,
+                    pages = pages.toList(),
+                    titleInput = shortTitle,
+                    qualityP = 480,
+                    srcWidthPx = boardViewportSize.width,
+                    srcHeightPx = boardViewportSize.height
+                )
+                return res.fold(
+                    onSuccess = { msg ->
+                        org.json.JSONObject()
+                            .put("status", "sent")
+                            .put("class", "Class ${targetCls.className}")
+                            .put("title", shortTitle)
+                            .put("pages", pages.size)
+                            .put("detail", msg)
+                            .toString()
+                    },
+                    onFailure = { err ->
+                        org.json.JSONObject()
+                            .put("status", "error")
+                            .put("message", err.message ?: "Failed to send PPT")
+                            .toString()
+                    }
+                )
+            }
             override fun exportPresentation(): String {
                 val f = PptxExporter.exportSlidesToPptxAndShare(context, pages.toList())
                 return f.name
@@ -2342,6 +2392,7 @@ fun MsBoardScreen() {
                     activeAiProvider = prov
                     aiApiKey = key.trim()
                     aiModelId = mdl.trim()
+                    BoardRepository.saveConfig(context, "ai_key_customized", "true")
                     BoardRepository.saveConfig(context, "active_ai_provider", activeAiProvider)
                     BoardRepository.saveConfig(context, "ai_api_key", aiApiKey)
                     BoardRepository.saveConfig(context, "ai_model_id", aiModelId)
@@ -3472,7 +3523,7 @@ private fun BoxScope.AiAssistantChatPopup(
         val historySnapshot = aiMessages.toList()
         aiMessages.add(AgentMessage(System.nanoTime(), true, displayMsg))
         onAiPlanTitleChange("Thinking...")
-        onAiPlanDetailChange(AiToolRouter.buildInitialPlan(q))
+        onAiPlanDetailChange("")
         onAiLoadingChange(true)
         onBotAnimStateChange(BotAnimState.THINKING)
         scope.launch {
@@ -3675,43 +3726,55 @@ private fun BoxScope.AiAssistantChatPopup(
             }
             if (aiLoading) {
                 item(key = "ai_thinking_indicator") {
+                    var liveThinkingExpanded by remember { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xF6FFFFFF))
                             .border(1.dp, Color(0xCCBAE6FD), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            SkyBlueThinkingSpinner(spinning = true, sizeDp = 17.dp)
-                            Text(
-                                text = aiPlanTitle,
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
-                            )
-                        }
-                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .padding(start = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { liveThinkingExpanded = !liveThinkingExpanded }
+                                .padding(vertical = 2.dp)
                         ) {
-                            AnimatedVerticalThinkingBar()
+                            SkyBlueThinkingSpinner(spinning = true, sizeDp = 16.dp)
                             Text(
-                                text = aiPlanDetail,
+                                text = if (liveThinkingExpanded) "Thinking... ⌃" else "Thinking... ⌄",
                                 fontFamily = FontFamily.SansSerif,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.5.sp,
-                                color = Color(0xFF475569)
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0284C7),
+                                modifier = Modifier.weight(1f)
                             )
+                        }
+                        val liveSummary = aiPlanDetail.lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+                        if (aiPlanDetail.isNotBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
+                                    .padding(start = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                AnimatedVerticalThinkingBar()
+                                Text(
+                                    text = if (liveThinkingExpanded) aiPlanDetail else liveSummary,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.5.sp,
+                                    maxLines = if (liveThinkingExpanded) 5 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = Color(0xFF475569)
+                                )
+                            }
                         }
                     }
                 }

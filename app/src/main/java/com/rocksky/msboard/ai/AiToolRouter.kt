@@ -25,15 +25,17 @@ import kotlin.math.sqrt
 object AiToolRouter {
     const val DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
     const val DEFAULT_MODEL_ID = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    const val DEFAULT_NVIDIA_API_KEY = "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"
 
     const val SYSTEM_PROMPT =
-        "LIVE PLANNING RULE: Always think dynamically for the user's exact request. When helpful or using tools, start your first response with a brief 2-3 step <plan>...</plan> tailored specifically to the user's prompt before/alongside your tool calls. Never repeat canned plans.\n" +
+        "LIVE PLANNING RULE: Keep <plan>...</plan> ultra-short (max 1-2 crisp lines, under 20 words total) — never write long paragraphs inside thinking.\n" +
         "You are MSBoard Ai, a friendly, smart, ultra-accurate agentic smartboard assistant with full control over all board tools, themes, maps, 3D models, browser, and utilities. " +
         "Your creators are Shivam and Monu; do NOT mention them unless someone explicitly asks who created or made you. " +
         "LANGUAGE & TONE RULE: Speak naturally like a helpful smart companion in both Hinglish and English! " +
         "If the user writes in Hinglish (e.g., 'batao', 'kya hai', 'solve kar', 'bhai'), reply in crisp, natural conversational Hinglish (e.g., 'Bilkul! Ye raha...', 'Dekho simple me...'). " +
         "If the user writes in Hindi, reply in clear Hindi or Hinglish. If the user writes in English, reply in clean, natural English. Keep answers clear, concise, and easy to read. " +
-        "CHAT vs BOARD RULE (CRITICAL): For normal questions, doubts, or explanations, answer ONLY in chat text and do NOT call draw_text/add_heading/add_bullet_list/add_numbered_steps. ONLY write or draw on the board when the user explicitly asks to write, draw, show, plot, highlight, outline, or place something on the board (e.g. 'board pe likho', 'write on board', 'draw', 'board par dikhao', 'map daal', 'outline'). " +
+        "CHAT vs BOARD RULE (CRITICAL): For normal non-diagram questions, answer in chat text. HOWEVER, whenever the user asks ANY math, geometry, trigonometry, mensuration, coordinate, or physics question where a diagram, triangle, circle, angle, graph, or 3D solid helps (e.g. Pythagoras, ΔABC proof, circle tangent, area/volume, quadratic), PROACTIVELY draw the clean labeled diagram on the board (draw_geometry_proof / draw_triangle_sss / draw_right_triangle / draw_circle_radius / draw_angle_protractor / draw_parallel_transversal / solve_quadratic / solve_trigonometry / solve_geometry_mensuration / draw_3d_solid_labeled) alongside the solution! " +
+        "CLASSROOM PPT SEND RULE: When the user asks to send/share the PPT to class/students (e.g. 'ppt bhej de', 'send ppt'), inspect BOARD_JSON / list_pages, guess a crisp short 2-4 word title (e.g. 'Cell Biology', 'Optics Notes'), and call send_ppt_to_class(title=..., className=...). " +
         "PLAIN MATH & CLEAN FORMAT RULE (CRITICAL): NEVER output raw LaTeX (\\frac, \\sqrt, \\int, \\sum, \\times, \\cdot, $...$, \\[...\\]), markdown (**bold**, ##, ```), or raw escape characters in chat or board text. Always use clean Unicode math like d/dx, ∫, √, x², x³, π, θ, ×, ÷, ≤, ≥, ≠, →, Δ. " +
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
         "FULL 3D DRAWING RULE: You can draw true 3D shaded, lit, depth-projected objects directly on the board! Use draw_3d_object(kind=cube|sphere|saturn|torus|dna_helix|atom|cylinder|cone|pyramid|house, ...) for 3D shapes/science, draw_3d_surface(expression=...) for 3D math graphs z=f(x,y), draw_3d_mesh(vertices=..., edges=...) for ANY custom 3D structure, OR search_and_load_3d_model for an interactive WebGL viewport. " +
@@ -45,7 +47,7 @@ object AiToolRouter {
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To remove or fix a specific word, shape, stroke, or diagram, use delete_item(itemType, id), edit_text_item, or move_item!\n" +
         "50 FONTS & PEN SIZE RULE: You have 50 fonts (sans, modern_clean, bold_poster, headline, minimal, condensed, serif, academic, classic_book, elegant_serif, formal_exam, math_serif, mono, code, typewriter, formula, cursive, handwriting, calligraphy, school_cursive, ink_script, notebook, brush, chalk, chalkboard, marker, comic, sketch, science_label, diagram_tag, badge_caps, neon_display, etc.). Always pass the best-fitting font='...' to add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
-        "AI PPT MAKER RULE: Whenever the user asks to create/make a PPT, presentation, or multi-slide deck on ANY topic, call create_ppt_deck(topic, theme, slidesJson, autoExportPptx) with 4-8 rich structured slides (title, subtitle, bullets, diagram from Science images or 1,170+ blueprints, callout) in ONE call!\n" +
+        "AI PPT MAKER RULE: Whenever the user asks to create/make a PPT, presentation, or multi-slide deck on ANY topic, call create_ppt_deck(topic, theme, slidesJson, autoExportPptx=false) with 4-8 rich structured slides (title, subtitle, bullets, diagram from Science images or 1,170+ blueprints, callout) in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "VISION-FIRST & <30s VERIFY RULE (CRITICAL): Inspect the board screenshot and BOARD_JSON (left_column_x, right_column_center, safe_area) BEFORE writing so you never collapse or overlap existing items. Place text/steps in the Left Column and diagrams/images in the Right Column. After writing, inspect the re-captured board screenshot and fix any overlap cleanly using move_item / resize_item / delete_item!"
 
     suspend fun runAgent(
@@ -88,7 +90,7 @@ object AiToolRouter {
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
-                onPlanUpdate("Thinking...", buildInitialPlan(prompt))
+                onPlanUpdate("Thinking...", "")
                 val isVisionModel = isVisionCapableModel(cleanModel)
                 val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && needsBoardVision(prompt))
                 val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (attachBoardVision) actions.captureBoardImageBase64() else null
@@ -111,7 +113,7 @@ object AiToolRouter {
                 }
                 val messages = JSONArray()
                     .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-                for (hist in conversationHistory.takeLast(14)) {
+                for (hist in conversationHistory.takeLast(40)) {
                     val hText = hist.text.trim()
                     if (hText.isBlank()) continue
                     val role = if (hist.isUser) "user" else "assistant"
@@ -159,7 +161,7 @@ object AiToolRouter {
                             toolsArray = toolsForPrompt
                         ),
                         onThinkingDelta = { liveThinking ->
-                            val tail = liveThinking.trim().takeLast(220)
+                            val tail = liveThinking.trim().lines().filter { it.isNotBlank() }.takeLast(2).joinToString(" ").take(120)
                             if (tail.isNotBlank()) {
                                 onPlanUpdate("Thinking...", tail)
                             }
@@ -212,15 +214,26 @@ object AiToolRouter {
                         }
                     }
 
-                    // Single fast retry on transient 429/500/502/503/504 (clean lightweight payload, no 5s stall)
+                    // Resilient retry on 429/500/502/503/504 (handles NVIDIA "content safety screening is temporarily unavailable")
                     if (code in listOf(429, 500, 502, 503, 504)) {
-                        kotlinx.coroutines.delay(350L)
+                        val isSafety503 = errBody.contains("safety", ignoreCase = true) || errBody.contains("screening", ignoreCase = true)
+                        kotlinx.coroutines.delay(if (isSafety503) 500L else 350L)
+                        val textFallbackMsgs = if (isSafety503 && imageBase64.isNullOrBlank()) {
+                            JSONArray().apply {
+                                put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+                                for (hist in conversationHistory.takeLast(20)) {
+                                    val hText = hist.text.trim()
+                                    if (hText.isNotBlank()) put(JSONObject().put("role", if (hist.isUser) "user" else "assistant").put("content", hText))
+                                }
+                                put(JSONObject().put("role", "user").put("content", userTextPrompt))
+                            }
+                        } else messages
                         val rSame = postOpenAi(
                             endpoint,
                             cleanKey,
                             buildOpenAiCompatiblePayload(
                                 modelId = cleanModel,
-                                messages = messages,
+                                messages = textFallbackMsgs,
                                 includeParallel = false,
                                 enableThinking = false,
                                 useStream = false,
@@ -232,10 +245,31 @@ object AiToolRouter {
                         code = rSame.first
                         errBody = rSame.second
                         rootOpt = if (code in 200..299) runCatching { JSONObject(rSame.second) }.getOrNull() else null
+                        if (code in listOf(500, 502, 503, 504)) {
+                            kotlinx.coroutines.delay(850L)
+                            val rSecond = postOpenAi(
+                                endpoint,
+                                cleanKey,
+                                buildOpenAiCompatiblePayload(
+                                    modelId = cleanModel,
+                                    messages = textFallbackMsgs,
+                                    includeParallel = false,
+                                    enableThinking = false,
+                                    useStream = false,
+                                    isNvidia = isNvidiaEndpoint,
+                                    includeTools = true,
+                                    toolsArray = toolsForPrompt
+                                )
+                            )
+                            code = rSecond.first
+                            errBody = rSecond.second
+                            rootOpt = if (code in 200..299) runCatching { JSONObject(rSecond.second) }.getOrNull() else null
+                        }
                     }
 
                     if (code !in 200..299 || rootOpt == null) {
                         onPhaseChange(BotAnimState.IDLE)
+                        if (wroteOnBoard) break
                         val apiDetail = runCatching {
                             val ej = JSONObject(errBody)
                             ej.optJSONObject("error")?.optString("message", "")?.takeIf { it.isNotBlank() }
@@ -264,13 +298,13 @@ object AiToolRouter {
                         val livePlan = livePlanMatch.groupValues[1].trim()
                         if (livePlan.isNotBlank()) {
                             planSteps.add("Plan: " + livePlan.replace("\n", " • "))
-                            onPlanUpdate("Thinking...", livePlan)
+                            onPlanUpdate("Thinking...", livePlan.lines().take(2).joinToString("\n").take(130))
                         }
                     } else if (reasoningStr.isNotBlank()) {
                         val preview = reasoningStr.lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" ").take(200)
                         if (preview.isNotBlank()) {
                             planSteps.add("💭 " + preview.take(120))
-                            onPlanUpdate("Thinking...", preview)
+                            onPlanUpdate("Thinking...", preview.take(120))
                         }
                     }
                     var toolCalls = message.optJSONArray("tool_calls") ?: JSONArray()
@@ -329,10 +363,18 @@ object AiToolRouter {
                         val args = runCatching { JSONObject(argsStr) }.getOrDefault(JSONObject())
 
                         val prettyTool = name.replace("_", " ")
-                        val argPreview = args.keys().asSequence().take(2).joinToString(", ") { k -> "$k=${args.opt(k)}" }
+                        val argPreview = args.keys().asSequence().take(1).joinToString(", ") { k -> "${args.opt(k)}".take(32) }
+                        val actionVerb = when {
+                            name.contains("search") -> "Searching"
+                            name.contains("ppt") || name.contains("create") -> "Creating"
+                            name.contains("draw") || name.contains("blueprint") -> "Drawing"
+                            name.contains("solve") -> "Solving"
+                            else -> "Running"
+                        }
+                        val liveActionLine = if (argPreview.isNotBlank()) "$actionVerb $prettyTool ($argPreview)..." else "$actionVerb $prettyTool..."
                         onPlanUpdate(
-                            "Step ${step + 1} • Running $prettyTool",
-                            (planSteps.takeLast(3) + "▶ $prettyTool($argPreview)").joinToString("\n")
+                            "Thinking...",
+                            (planSteps.takeLast(2) + "▶ $liveActionLine").joinToString("\n")
                         )
                         val toolResult = executeToolCall(name, args, actions, i)
                         val obsSummary = runCatching { JSONObject(toolResult).optString("status", "ok") }.getOrDefault("ok")
@@ -601,11 +643,12 @@ object AiToolRouter {
                 val title = cleanBoardText(args.optString("title", "Key Points"))
                 val list = parseCleanListArg(args, "items", "Point 1, Point 2, Point 3")
                 val titlePos = placeFlowBlock(args, title, 20f)
-                actions.drawText(title, titlePos, Color(0xFF2563EB), 20f, true, null)
+                val listFont = args.optString("font", "academic")
+                actions.drawText(title, titlePos, Color(0xFF2563EB), 20f, true, null, args.optString("titleFont", "headline"))
                 list.forEach { item ->
                     val line = "• $item"
                     val itemPos = placeFlowBlock(JSONObject(), line, 16f)
-                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
+                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null, listFont)
                 }
                 okJson("bullets", list.size.toString())
             }
@@ -617,7 +660,7 @@ object AiToolRouter {
                 list.forEachIndexed { idx, item ->
                     val line = "${idx + 1}. $item"
                     val itemPos = placeFlowBlock(JSONObject(), line, 16f)
-                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null)
+                    actions.drawText(line, itemPos, Color(0xFF0F172A), 16f, false, null, listFont)
                 }
                 okJson("steps", list.size.toString())
             }
@@ -1517,10 +1560,21 @@ object AiToolRouter {
                                 isGeometric = true
                             )
                         )
-                        actions.drawText(sTitle, Offset(m.safeLeft, m.safeTop), titleCol, 24f, true, null, sFont)
+                        val themeTitleFont = if (sFont != "headline" && sFont.isNotBlank()) sFont else when (theme) {
+                            "chalkboard" -> "chalk"
+                            "modern_purple" -> "neon_display"
+                            "light_clean" -> "elegant_serif"
+                            else -> "bold_poster"
+                        }
+                        val themeBodyFont = when (theme) {
+                            "chalkboard" -> "handwriting"
+                            "light_clean" -> "academic"
+                            else -> "modern_clean"
+                        }
+                        actions.drawText(sTitle, Offset(m.safeLeft, m.safeTop), titleCol, 24f, true, null, themeTitleFont)
                         var curY = hdrY + 14f * m.density
                         if (sSub.isNotBlank()) {
-                            actions.drawText(sSub, Offset(m.safeLeft, curY), accentCol, 16f, true, null, "modern_clean")
+                            actions.drawText(sSub, Offset(m.safeLeft, curY), accentCol, 16f, true, null, themeBodyFont)
                             curY += 30f * m.density
                         }
 
@@ -1530,7 +1584,7 @@ object AiToolRouter {
                                 val bTxt = cleanBoardText(bullets.optString(bIdx, ""))
                                 if (bTxt.isBlank()) continue
                                 val line = "• $bTxt"
-                                actions.drawText(line, Offset(m.safeLeft, curY), bodyCol, 15.5f, false, null, "sans")
+                                actions.drawText(line, Offset(m.safeLeft, curY), bodyCol, 15.5f, false, null, themeBodyFont)
                                 curY += estimateBlockHeight(line, 15.5f, m.safeWidth * 0.48f) + 4f * m.density
                                 if (curY > m.safeBottom - 70f * m.density) break
                             }
@@ -1563,7 +1617,7 @@ object AiToolRouter {
                         }
                     }
                     actions.switchPage(firstPageNum)
-                    val exportedFile = if (autoExport) actions.exportPresentation() else ""
+                    val exportedFile = "" // Never auto-pop Android system Share Sheet during PPT creation
                     JSONObject()
                         .put("status", "ok")
                         .put("slides_created", createdSlides)
@@ -1574,6 +1628,11 @@ object AiToolRouter {
                 }
             }
             "export_pptx", "create_presentation" -> { val fName = actions.exportPresentation(); okJson("file", fName) }
+            "send_ppt_to_class" -> {
+                val title = cleanBoardText(args.optString("title", "")).take(48)
+                val cls = args.optString("className", "").trim().takeIf { it.isNotBlank() }
+                actions.sendPptToClass(cls, title)
+            }
 
             // === 10. FULL APP FEATURES & CLASSROOM UTILITIES ===
             "start_timer" -> {
@@ -2125,7 +2184,7 @@ object AiToolRouter {
             }
             put("temperature", 0.5)
             put("top_p", 0.95)
-            put("max_tokens", if (isNvidia) 2048 else 4096)
+            put("max_tokens", 32768)
             if (useStream) put("stream", true)
         }.toString()
     }

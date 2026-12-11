@@ -34,11 +34,11 @@ object GeminiToolAgent {
         AiToolRouter.resetLayoutCursor(actions.getBoardContextJson(), actions.getBoardMetrics())
         val initPlan = AiToolRouter.buildInitialPlan(prompt)
         planSteps.add(initPlan)
-        onPlanUpdate("Thinking...", initPlan)
+        onPlanUpdate("Thinking...", "")
         return withContext(Dispatchers.IO) {
             runCatching {
                 val contents = JSONArray()
-                for (hist in conversationHistory.takeLast(14)) {
+                for (hist in conversationHistory.takeLast(40)) {
                     val hText = hist.text.trim()
                     if (hText.isBlank()) continue
                     val role = if (hist.isUser) "user" else "model"
@@ -51,7 +51,7 @@ object GeminiToolAgent {
                             .put("parts", JSONArray().put(JSONObject().put("text", contentWithTools)))
                     )
                 }
-                onPlanUpdate("Thinking...", initPlan)
+                onPlanUpdate("Thinking...", "")
                 val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (AiToolRouter.needsBoardVision(prompt)) actions.captureBoardImageBase64() else null
                 contents.put(
                     JSONObject()
@@ -94,7 +94,7 @@ object GeminiToolAgent {
                         put("systemInstruction", sysInstr)
                         put("contents", contents)
                         put("tools", toolsJson)
-                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 16384))
+                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 32768))
                     }.toString()
 
                     var code = 0
@@ -153,7 +153,7 @@ object GeminiToolAgent {
                                 val lp = pm.groupValues[1].trim()
                                 if (lp.isNotBlank()) {
                                     planSteps.add(lp)
-                                    onPlanUpdate("Step ${step + 1} • AI Live Plan", lp)
+                                    onPlanUpdate("Thinking...", lp.lines().take(2).joinToString("\n").take(130))
                                 }
                             }
                             val cleanT = rawT.replace(Regex("<plan>.*?</plan>", RegexOption.DOT_MATCHES_ALL), "").trim()
@@ -166,7 +166,14 @@ object GeminiToolAgent {
                             val name = fc.optString("name")
                             val args = fc.optJSONObject("args") ?: JSONObject()
                             val prettyTool = name.replace("_", " ")
-                            onPlanUpdate("Step ${step + 1}: $prettyTool", "Thought: Running $prettyTool\n" + planSteps.takeLast(3).joinToString("\n"))
+                            val actionVerb = when {
+                                name.contains("search") -> "Searching"
+                                name.contains("ppt") || name.contains("create") -> "Creating"
+                                name.contains("draw") || name.contains("blueprint") -> "Drawing"
+                                name.contains("solve") -> "Solving"
+                                else -> "Running"
+                            }
+                            onPlanUpdate("Thinking...", "$actionVerb $prettyTool...")
                             planSteps.add("✓ $prettyTool")
                             val resJson = AiToolRouter.executeToolCall(name, args, actions, i)
                             allExecuted.add(name)
