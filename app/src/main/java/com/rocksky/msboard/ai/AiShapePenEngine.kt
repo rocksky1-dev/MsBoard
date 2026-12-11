@@ -190,9 +190,9 @@ object AiShapePenEngine {
             ShapeKind.TRIANGLE, ShapeKind.RIGHT_TRIANGLE -> names.addAll(listOf("Triangle", "Right Triangle", "Cone", "Pyramid", "Pine Tree", "Carrot", "Sailboat", "Rocket", "Arrow", "Diamond"))
             ShapeKind.PENTAGON -> names.addAll(listOf("Pentagon", "House", "Hexagon", "Diamond", "Square", "Star", "Cone", "Pyramid", "Octagon", "Shield"))
             ShapeKind.HEXAGON -> names.addAll(listOf("Hexagon", "Octagon", "Pentagon", "Cube", "Circle", "Diamond", "Star", "Square", "Benzene", "Nut"))
-            ShapeKind.STAR -> names.addAll(listOf("Star", "Starfish", "Sun", "Sunflower", "Trophy", "Star", "Rocket", "Trophy", "Diamond", "Pentagon"))
-            ShapeKind.HEART -> names.addAll(listOf("Heart", "Human Heart", "Apple", "Strawberry", "Butterfly", "Rose", "Sunflower", "Mango", "Mango", "Cherry"))
-            ShapeKind.DIAMOND, ShapeKind.RHOMBUS -> names.addAll(listOf("Diamond", "Square", "Diamond", "Star", "Arrow", "Triangle", "Hexagon", "Pentagon", "Hexagon", "Pyramid"))
+            ShapeKind.STAR -> names.addAll(listOf("Star", "Starfish", "Sun", "Sunflower", "Trophy", "Rocket", "Diamond", "Pentagon", "Octagon", "Heart"))
+            ShapeKind.HEART -> names.addAll(listOf("Heart", "Human Heart", "Apple", "Strawberry", "Butterfly", "Rose", "Sunflower", "Mango", "Cherry", "Peach"))
+            ShapeKind.DIAMOND, ShapeKind.RHOMBUS -> names.addAll(listOf("Diamond", "Rhombus", "Square", "Star", "Arrow", "Triangle", "Hexagon", "Pentagon", "Pyramid", "Cube"))
             ShapeKind.ARROW, ShapeKind.DOUBLE_ARROW, ShapeKind.LINE -> names.addAll(listOf("Arrow", "Double Arrow", "Line", "Road", "Rocket", "Airplane", "Rainbow Sky", "Arrow", "Banana", "Snake"))
             else -> {
                 when {
@@ -246,18 +246,18 @@ object AiShapePenEngine {
         w: Float,
         h: Float
     ): String {
-        val dim = 320
-        val pad = 28f
+        val dim = 400
+        val pad = 36f
         val scale = (dim - pad * 2f) / max(w, h).coerceAtLeast(1f)
         val ox = (dim - w * scale) / 2f - minX * scale
         val oy = (dim - h * scale) / 2f - minY * scale
-        val bmp = Bitmap.createBitmap(dim, dim, Bitmap.Config.RGB_565)
+        val bmp = Bitmap.createBitmap(dim, dim, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(android.graphics.Color.WHITE)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             style = Paint.Style.STROKE
-            strokeWidth = 7.2f
+            strokeWidth = 8.5f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -294,9 +294,9 @@ object AiShapePenEngine {
                 baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
         }
 
-        val promptText = "Identify this hand-drawn rough sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
+        val promptText = "Do NOT output <think> or explanations. Look closely at this hand-drawn sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
             "Reply with ONLY 6 comma-separated best matching names ordered from MOST similar (#1) to least similar (#6), " +
-            "choosing from geometric shapes or real-world objects/diagrams in this catalog (e.g. Square, Rectangle, Diamond, House, Cube): $CATALOG_NAMES"
+            "choosing from geometric shapes or real-world objects/diagrams in this catalog: $CATALOG_NAMES"
 
         var rawAnswer = ""
         if (isGemini) {
@@ -359,6 +359,7 @@ object AiShapePenEngine {
             val vlmCandidates = buildList {
                 if (AiToolRouter.isVisionCapableModel(cleanModel)) add(cleanModel)
                 add("nvidia/nemotron-3.5-super-vl-120b-a12b")
+                add("meta/llama-3.2-90b-vision-instruct")
                 add("meta/llama-3.2-11b-vision-instruct")
                 add("qwen/qwen2.5-vl-72b-instruct")
             }.distinct()
@@ -366,8 +367,8 @@ object AiShapePenEngine {
             for (mdl in vlmCandidates) {
                 val bodyObj = JSONObject()
                     .put("model", mdl)
-                    .put("temperature", 0.2)
-                    .put("max_tokens", 256)
+                    .put("temperature", 0.15)
+                    .put("max_tokens", 1024)
                     .put(
                         "messages",
                         JSONArray().put(
@@ -403,6 +404,7 @@ object AiShapePenEngine {
                     val reasonStr = msgObj?.optString("reasoning_content", "")?.takeIf { it != "null" }.orEmpty()
                     val stripped = (if (contentStr.isNotBlank()) contentStr else reasonStr)
                         .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                        .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
                         .trim()
                     if (stripped.isNotBlank()) {
                         rawAnswer = stripped

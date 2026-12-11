@@ -1530,9 +1530,22 @@ fun MsBoardScreen() {
             override fun captureBoardImageBase64(): String? {
                 return runCatching {
                     val m = getBoardMetrics()
-                    val bmp = BoardExporter.renderPageBitmap(pages[currentPageIdx], m.widthPx.toInt().coerceIn(800, 1280), m.heightPx.toInt().coerceIn(450, 720))
+                    val idx = currentPageIdx.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                    val pageSnap = pages.getOrNull(idx) ?: return null
+                    val outW = 1280
+                    val outH = ((1280f * (m.heightPx / m.widthPx.coerceAtLeast(1f))).toInt()).coerceIn(600, 960)
+                    val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    val canvas = android.graphics.Canvas(bmp)
+                    BoardExporter.drawPageToCanvas(
+                        canvas = canvas,
+                        page = pageSnap,
+                        w = outW,
+                        h = outH,
+                        srcWidthPx = m.widthPx.toInt(),
+                        srcHeightPx = m.heightPx.toInt()
+                    )
                     val baos = java.io.ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                     bmp.recycle()
                     android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
                 }.getOrNull()

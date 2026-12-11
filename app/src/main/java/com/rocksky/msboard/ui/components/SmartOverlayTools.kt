@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
@@ -285,22 +286,57 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
     var posX by remember { mutableFloatStateOf(370f) }
     var posY by remember { mutableFloatStateOf(230f) }
     var measuredDeg by remember { mutableFloatStateOf(45f) }
+    var rotationDeg by remember { mutableFloatStateOf(0f) }
+    var protCanvasSize by remember { mutableStateOf(IntSize(850, 450)) }
     val textMeasurer = rememberTextMeasurer()
+    val curRot by rememberUpdatedState(rotationDeg)
 
     Column(
         modifier = Modifier
             .offset { IntOffset(posX.roundToInt(), posY.roundToInt()) }
+            .graphicsLayer(rotationZ = rotationDeg)
             .width(340.dp)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    posX += dragAmount.x
-                    posY += dragAmount.y
+                    val rad = Math.toRadians(curRot.toDouble())
+                    posX += dragAmount.x * cos(rad).toFloat() - dragAmount.y * sin(rad).toFloat()
+                    posY += dragAmount.x * sin(rad).toFloat() + dragAmount.y * cos(rad).toFloat()
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(modifier = Modifier.size(width = 340.dp, height = 180.dp)) {
+        Canvas(
+            modifier = Modifier
+                .size(width = 340.dp, height = 180.dp)
+                .onSizeChanged { protCanvasSize = it }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val cx = size.width / 2f
+                        val cy = size.height.toFloat()
+                        val rOuter = size.width / 2f
+                        val d = hypot(down.position.x - cx, down.position.y - cy)
+                        // Touching outer degree band or near needle adjusts angle directly; inner area moves protractor
+                        if (d in (rOuter * 0.42f)..(rOuter * 1.08f) && down.position.y <= cy + 16f) {
+                            down.consume()
+                            fun updateDeg(pt: Offset) {
+                                val dx = cx - pt.x
+                                val dy = (cy - pt.y).coerceAtLeast(0f)
+                                val deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat().coerceIn(0f, 180f)
+                                measuredDeg = deg
+                            }
+                            updateDeg(down.position)
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.pressed } ?: break
+                                ch.consume()
+                                updateDeg(ch.position)
+                            }
+                        }
+                    }
+                }
+        ) {
             val w = size.width; val h = size.height
             // 3D Crystal Acrylic D-Protractor Body with Specular Rim & Inner Bevel
             drawArc(
@@ -419,6 +455,8 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                 valueRange = 0f..180f,
                 modifier = Modifier.width(120.dp).height(24.dp)
             )
+            Text("⟲15°", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { rotationDeg -= 15f })
+            Text("⟳15°", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { rotationDeg += 15f })
             if (onStampAngle != null) {
                 Text(
                     text = "✎",
@@ -428,7 +466,11 @@ fun DraggableProtractorOverlay(onStampAngle: ((Offset, Float, Float) -> Unit)? =
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(MsColors.SelectBlue)
-                        .clickable { onStampAngle(Offset(posX + 240f, posY + 250f), measuredDeg, 190f) }
+                        .clickable {
+                            val pivot = Offset(posX + protCanvasSize.width / 2f, posY + protCanvasSize.height.toFloat())
+                            val rayLen = (protCanvasSize.width * 0.46f).coerceIn(160f, 340f)
+                            onStampAngle(pivot, measuredDeg, rayLen)
+                        }
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
@@ -442,9 +484,13 @@ fun InteractiveCompassOverlay(
     onDrawArc: ((List<Offset>) -> Unit)? = null
 ) {
     var needleCenter by remember { mutableStateOf(Offset(580f, 360f)) }
-    var radiusPx by remember { mutableFloatStateOf(140f) }
+    var radiusPx by remember { mutableFloatStateOf(160f) }
     var pencilAngleDeg by remember { mutableFloatStateOf(20f) }
     var lockRadius by remember { mutableStateOf(false) }
+    var boxSize by remember { mutableStateOf(IntSize(1280, 800)) }
+    val density = LocalDensity.current
+    val tipHitPx = with(density) { 48.dp.toPx() }
+    val bodyHitPx = with(density) { 44.dp.toPx() }
 
     val liveArcPoints = remember { mutableStateListOf<Offset>() }
     val sweepAnim = remember { Animatable(0f) }
@@ -455,6 +501,15 @@ fun InteractiveCompassOverlay(
     val curOnDrawArc by rememberUpdatedState(onDrawArc)
     val curLockRadius by rememberUpdatedState(lockRadius)
 
+    fun distToSeg(pt: Offset, a: Offset, b: Offset): Float {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val lenSq = dx * dx + dy * dy
+        if (lenSq < 1e-3f) return hypot(pt.x - a.x, pt.y - a.y)
+        val t = (((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq).coerceIn(0f, 1f)
+        return hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy))
+    }
+
     fun computeHingeAndTip(c: Offset, r: Float, angleDeg: Float): Pair<Offset, Offset> {
         val rad = Math.toRadians(angleDeg.toDouble())
         val tip = Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat())
@@ -464,7 +519,7 @@ fun InteractiveCompassOverlay(
         return Offset(midX, midY) to tip
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().onSizeChanged { boxSize = it }) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -473,18 +528,21 @@ fun InteractiveCompassOverlay(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val (hingeTop, pencilTip) = computeHingeAndTip(needleCenter, radiusPx, pencilAngleDeg)
                         val clampPos = Offset(
-                            hingeTop.x + (pencilTip.x - hingeTop.x) * 0.68f,
-                            hingeTop.y + (pencilTip.y - hingeTop.y) * 0.68f
+                            hingeTop.x + (pencilTip.x - hingeTop.x) * 0.66f,
+                            hingeTop.y + (pencilTip.y - hingeTop.y) * 0.66f
                         )
                         val distHinge = hypot(down.position.x - hingeTop.x, down.position.y - hingeTop.y)
                         val distTip = hypot(down.position.x - pencilTip.x, down.position.y - pencilTip.y)
                         val distCenter = hypot(down.position.x - needleCenter.x, down.position.y - needleCenter.y)
                         val distClamp = hypot(down.position.x - clampPos.x, down.position.y - clampPos.y)
+                        val distLeftLeg = distToSeg(down.position, hingeTop, needleCenter)
+                        val distRightLeg = distToSeg(down.position, hingeTop, pencilTip)
 
                         val mode = when {
-                            distTip <= 76f -> 2 // Rotate pencil tip to draw clean arc/circle at locked radius
-                            distClamp <= 64f -> 3 // Drag clamp to adjust radius cleanly WITHOUT drawing
-                            distHinge <= 76f || distCenter <= 58f -> 1 // Move entire compass
+                            distTip <= tipHitPx -> 2 // Rotate pencil tip to draw clean arc/circle at locked radius
+                            (distClamp <= bodyHitPx || distRightLeg <= bodyHitPx * 0.65f) && !curLockRadius -> 3 // Adjust radius
+                            distHinge <= bodyHitPx || distCenter <= bodyHitPx || distLeftLeg <= bodyHitPx * 0.75f -> 1 // Move compass
+                            distRightLeg <= bodyHitPx * 0.75f && curLockRadius -> 2 // Rotate & draw when radius locked
                             else -> 0
                         }
                         if (mode == 0) return@awaitEachGesture
@@ -721,7 +779,14 @@ fun InteractiveCompassOverlay(
         // Compact Floating Controls Pill anchored under compass needle
         Row(
             modifier = Modifier
-                .offset { IntOffset((needleCenter.x - 120f).roundToInt(), (needleCenter.y + radiusPx + 18f).roundToInt().coerceAtMost(640)) }
+                .offset {
+                    val maxX = (boxSize.width - 320).coerceAtLeast(24)
+                    val maxY = (boxSize.height - 150).coerceAtLeast(120)
+                    IntOffset(
+                        (needleCenter.x - 135f).roundToInt().coerceIn(16, maxX),
+                        (needleCenter.y + radiusPx + 18f).roundToInt().coerceIn(24, maxY)
+                    )
+                }
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xF5FFFFFF))
                 .border(1.dp, MsColors.DockBorder, RoundedCornerShape(14.dp))
@@ -753,6 +818,15 @@ fun InteractiveCompassOverlay(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
             Text(
+                text = if (lockRadius) "🔒" else "🔓",
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (lockRadius) Color(0xFFDBEAFE) else Color(0xFFF1F5F9))
+                    .clickable { lockRadius = !lockRadius }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Text(
                 text = "◯",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -779,7 +853,9 @@ fun DraggableSetSquareOverlay(onStampTriangle: ((List<Offset>) -> Unit)? = null)
     var posX by remember { mutableFloatStateOf(360f) }
     var posY by remember { mutableFloatStateOf(240f) }
     var rotDeg by remember { mutableFloatStateOf(0f) }
+    var sqCanvasSize by remember { mutableStateOf(IntSize(550, 550)) }
     val textMeasurer = rememberTextMeasurer()
+    val curRot by rememberUpdatedState(rotDeg)
 
     Column(
         modifier = Modifier
@@ -788,13 +864,14 @@ fun DraggableSetSquareOverlay(onStampTriangle: ((List<Offset>) -> Unit)? = null)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    posX += dragAmount.x
-                    posY += dragAmount.y
+                    val rad = Math.toRadians(curRot.toDouble())
+                    posX += dragAmount.x * cos(rad).toFloat() - dragAmount.y * sin(rad).toFloat()
+                    posY += dragAmount.x * sin(rad).toFloat() + dragAmount.y * cos(rad).toFloat()
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(modifier = Modifier.size(220.dp)) {
+        Canvas(modifier = Modifier.size(220.dp).onSizeChanged { sqCanvasSize = it }) {
             val w = size.width; val h = size.height
             val shadowP = Path().apply { moveTo(6f, 6f); lineTo(6f, h + 6f); lineTo(w + 6f, h + 6f); close() }
             drawPath(shadowP, Color(0x220F172A))
@@ -834,6 +911,7 @@ fun DraggableSetSquareOverlay(onStampTriangle: ((List<Offset>) -> Unit)? = null)
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("45°/90°", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.InkDark)
+            Text("⟲15°", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue, modifier = Modifier.clickable { rotDeg -= 15f })
             Text("⟳15°", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue, modifier = Modifier.clickable { rotDeg += 15f })
             if (onStampTriangle != null) {
                 Text(
@@ -845,13 +923,21 @@ fun DraggableSetSquareOverlay(onStampTriangle: ((List<Offset>) -> Unit)? = null)
                         .clip(RoundedCornerShape(6.dp))
                         .background(MsColors.SelectBlue)
                         .clickable {
-                            val s = 220f
-                            val pts = listOf(
-                                Offset(posX, posY),
-                                Offset(posX, posY + s),
-                                Offset(posX + s, posY + s),
-                                Offset(posX, posY)
-                            )
+                            val sw = sqCanvasSize.width.toFloat().coerceAtLeast(220f)
+                            val sh = sqCanvasSize.height.toFloat().coerceAtLeast(220f)
+                            val cx = posX + sw / 2f
+                            val cy = posY + sh / 2f
+                            val rad = Math.toRadians(rotDeg.toDouble())
+                            fun rotPt(lx: Float, ly: Float): Offset {
+                                val dx = lx - sw / 2f
+                                val dy = ly - sh / 2f
+                                return Offset(
+                                    cx + dx * cos(rad).toFloat() - dy * sin(rad).toFloat(),
+                                    cy + dx * sin(rad).toFloat() + dy * cos(rad).toFloat()
+                                )
+                            }
+                            val p0 = rotPt(0f, 0f)
+                            val pts = listOf(p0, rotPt(0f, sh), rotPt(sw, sh), p0)
                             onStampTriangle(pts)
                         }
                         .padding(horizontal = 8.dp, vertical = 2.dp)

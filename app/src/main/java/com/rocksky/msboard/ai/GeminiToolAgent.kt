@@ -52,7 +52,7 @@ object GeminiToolAgent {
                     )
                 }
                 onPlanUpdate("Thinking...", "")
-                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (AiToolRouter.needsBoardVision(prompt)) actions.captureBoardImageBase64() else null
+                val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (AiToolRouter.needsBoardVision(prompt) || AiToolCatalog.hasBoardOrActionIntent(prompt)) actions.captureBoardImageBase64() else null
                 contents.put(
                     JSONObject()
                         .put("role", "user")
@@ -71,7 +71,7 @@ object GeminiToolAgent {
                         })
                 )
                 val toolsJson = JSONArray().put(
-                    JSONObject().put("functionDeclarations", AiToolCatalog.buildGeminiDeclarationsJson())
+                    JSONObject().put("functionDeclarations", AiToolCatalog.buildGeminiDeclarationsJson(includePpt = AiToolCatalog.hasPptIntent(prompt)))
                 )
                 val sysInstr = JSONObject().put(
                     "parts",
@@ -79,12 +79,13 @@ object GeminiToolAgent {
                 )
 
                 val allExecuted = mutableListOf<String>()
+                val executedSignatures = hashSetOf<String>()
                 val finalReplies = mutableListOf<String>()
                 var wroteOnBoard = false
                 var didSelfCheck = false
 
                 val loopStartMs = System.currentTimeMillis()
-                for (step in 0 until 8) {
+                for (step in 0 until 4) {
                     if (step > 0 && System.currentTimeMillis() - loopStartMs > 23_500L) {
                         planSteps.add("⏱ Completed within 30s budget")
                         break
@@ -94,7 +95,7 @@ object GeminiToolAgent {
                         put("systemInstruction", sysInstr)
                         put("contents", contents)
                         put("tools", toolsJson)
-                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 32768))
+                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 16384))
                     }.toString()
 
                     var code = 0
@@ -175,9 +176,18 @@ object GeminiToolAgent {
                             }
                             onPlanUpdate("Thinking...", "$actionVerb $prettyTool...")
                             planSteps.add("✓ $prettyTool")
-                            val resJson = AiToolRouter.executeToolCall(name, args, actions, i)
+                            val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
+                            val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
+                            val resJson = when {
+                                didSelfCheck && AiToolRouter.isBoardWriteTool(name) && !isLayoutFixTool ->
+                                    """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
+                                !isLayoutFixTool && !executedSignatures.add(sig) ->
+                                    """{"status":"skipped_duplicate","note":"Already executed this exact action on the board. Do not repeat."}"""
+                                else -> AiToolRouter.executeToolCall(name, args, actions, i)
+                            }
+                            val resStatus = runCatching { JSONObject(resJson).optString("status", "ok") }.getOrDefault("ok")
                             allExecuted.add(name)
-                            if (AiToolRouter.isBoardWriteTool(name)) wroteOnBoard = true
+                            if (AiToolRouter.isBoardWriteTool(name) && !resStatus.startsWith("skipped")) wroteOnBoard = true
                             val resObj = runCatching { JSONObject(resJson) }.getOrDefault(JSONObject().put("result", resJson))
                             fnResponses.put(
                                 JSONObject().put(
@@ -191,7 +201,7 @@ object GeminiToolAgent {
                     }
 
                     if (!hadFnCall) {
-                        if (wroteOnBoard && !didSelfCheck && step < 7 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
+                        if (wroteOnBoard && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
                             onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
@@ -205,7 +215,7 @@ object GeminiToolAgent {
                                     JSONObject()
                                         .put("role", "user")
                                         .put("parts", JSONArray().apply {
-                                            put(JSONObject().put("text", "[POST-WRITE SCREEN & AUDIT]\n${audit.json}\nFix any remaining overlap or clipping with move_item / resize_item / delete_item. NEVER call clear_page."))
+                                            put(JSONObject().put("text", "[POST-WRITE SCREEN & AUDIT]\n${audit.json}\nFix ONLY the reported overlap or clipping with move_item / resize_item / delete_item. NEVER re-draw existing items and NEVER call clear_page."))
                                             put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", postSnap)))
                                         })
                                 )
@@ -243,6 +253,10 @@ object GeminiToolAgent {
                         }
                     }
                     contents.put(JSONObject().put("role", "user").put("parts", fnResponses))
+                    if (didSelfCheck) {
+                        onPlanUpdate("Verified Clean ✓", "Layout refined & complete")
+                        break
+                    }
                 }
 
                 if (wroteOnBoard) {

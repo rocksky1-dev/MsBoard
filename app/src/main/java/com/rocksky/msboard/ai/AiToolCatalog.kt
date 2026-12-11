@@ -142,7 +142,7 @@ object AiToolCatalog {
         ToolSpec("zoom_canvas", "Set board zoom (0.5 to 3.0)", mapOf("zoom" to "number")),
         ToolSpec("reset_viewport", "Reset board zoom to 1.0 and pan to 0,0", emptyMap()),
         ToolSpec("toggle_split_mode", "Enable or disable split screen board mode", mapOf("enabled" to "boolean")),
-        ToolSpec("create_ppt_deck", "AI PPT Maker: generate a complete multi-slide presentation on the board. theme: dark_pro|light_clean|chalkboard|modern_purple; slidesJson: JSON array of slides [{\"title\":\"...\",\"subtitle\":\"...\",\"bullets\":[\"...\"],\"diagram\":\"...\",\"callout\":\"...\",\"font\":\"headline\"}]", mapOf("topic" to "string", "theme" to "string", "slidesJson" to "string", "autoExportPptx" to "boolean")),
+        ToolSpec("create_ppt_deck", "AI PPT Maker with 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple). slidesJson: JSON array of slides [{\"title\":\"...\",\"subtitle\":\"...\",\"bullets\":[\"...\"],\"diagram\":\"...\",\"callout\":\"...\",\"font\":\"headline\"}]", mapOf("topic" to "string", "templateId" to "string", "theme" to "string", "slidesJson" to "string", "autoExportPptx" to "boolean")),
         ToolSpec("export_pptx", "Export all board pages as PPTX presentation", emptyMap()),
 
         // === 10. CLASSROOM UTILITIES & HUD TOOLS (6) ===
@@ -204,8 +204,16 @@ object AiToolCatalog {
         return keywords.any { q.contains(it) }
     }
 
+    private val PPT_ONLY_TOOLS = setOf("create_ppt_deck", "export_pptx", "create_presentation")
+
+    fun hasPptIntent(prompt: String): Boolean {
+        val q = prompt.lowercase()
+        return listOf("ppt", "presentation", "powerpoint", "slides", "slide deck", "deck bana", "deck create")
+            .any { q.contains(it) }
+    }
+
     fun buildOpenAiToolsJsonForPrompt(prompt: String): JSONArray {
-        if (hasBoardOrActionIntent(prompt)) return buildOpenAiToolsJson()
+        if (hasBoardOrActionIntent(prompt)) return buildOpenAiToolsJson(includePpt = hasPptIntent(prompt))
         val arr = JSONArray()
         for (spec in TOOL_SPECS) {
             if (spec.name !in CORE_QA_TOOLS) continue
@@ -231,9 +239,10 @@ object AiToolCatalog {
         return arr
     }
 
-    fun buildOpenAiToolsJson(): JSONArray {
+    fun buildOpenAiToolsJson(includePpt: Boolean = false): JSONArray {
         val arr = JSONArray()
         for (spec in TOOL_SPECS) {
+            if (!includePpt && spec.name in PPT_ONLY_TOOLS) continue
             val propObj = JSONObject()
             spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t)) }
             arr.put(
@@ -256,9 +265,10 @@ object AiToolCatalog {
         return arr
     }
 
-    fun buildGeminiDeclarationsJson(): JSONArray {
+    fun buildGeminiDeclarationsJson(includePpt: Boolean = false): JSONArray {
         val arr = JSONArray()
         for (spec in TOOL_SPECS) {
+            if (!includePpt && spec.name in PPT_ONLY_TOOLS) continue
             val propObj = JSONObject()
             spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t.uppercase())) }
             arr.put(

@@ -34,7 +34,8 @@ object AiToolRouter {
         "LANGUAGE & TONE RULE: Speak naturally like a helpful smart companion in both Hinglish and English! " +
         "If the user writes in Hinglish (e.g., 'batao', 'kya hai', 'solve kar', 'bhai'), reply in crisp, natural conversational Hinglish (e.g., 'Bilkul! Ye raha...', 'Dekho simple me...'). " +
         "If the user writes in Hindi, reply in clear Hindi or Hinglish. If the user writes in English, reply in clean, natural English. Keep answers clear, concise, and easy to read. " +
-        "CHAT vs BOARD RULE (CRITICAL): For normal non-diagram questions, answer in chat text. HOWEVER, whenever the user asks ANY math, geometry, trigonometry, mensuration, coordinate, or physics question where a diagram, triangle, circle, angle, graph, or 3D solid helps (e.g. Pythagoras, ΔABC proof, circle tangent, area/volume, quadratic), PROACTIVELY draw the clean labeled diagram on the board (draw_geometry_proof / draw_triangle_sss / draw_right_triangle / draw_circle_radius / draw_angle_protractor / draw_parallel_transversal / solve_quadratic / solve_trigonometry / solve_geometry_mensuration / draw_3d_solid_labeled) alongside the solution! " +
+        "STRICT SCOPE RULE (CRITICAL): Do ONLY what the user explicitly asked for! If the user asks ONLY to draw/place/show a diagram, animal, fruit, character, or 3D model (e.g. 'plant cell ka diagram laga', 'heart diagram dikhao', 'mango draw kar'), ONLY draw/insert that diagram cleanly — do NOT write unrequested explanations, definitions, or bullet lists on the board or long essays in chat! " +
+        "CHAT vs BOARD RULE: For normal non-diagram questions, answer in chat text. HOWEVER, whenever the user asks ANY math, geometry, trigonometry, mensuration, coordinate, or physics question where a diagram helps (e.g. Pythagoras, ΔABC proof, circle tangent, area/volume, quadratic), PROACTIVELY draw the clean labeled diagram on the board alongside the solution! " +
         "CLASSROOM PPT SEND RULE: When the user asks to send/share the PPT to class/students (e.g. 'ppt bhej de', 'send ppt'), inspect BOARD_JSON / list_pages, guess a crisp short 2-4 word title (e.g. 'Cell Biology', 'Optics Notes'), and call send_ppt_to_class(title=..., className=...). " +
         "PLAIN MATH & CLEAN FORMAT RULE (CRITICAL): NEVER output raw LaTeX (\\frac, \\sqrt, \\int, \\sum, \\times, \\cdot, $...$, \\[...\\]), markdown (**bold**, ##, ```), or raw escape characters in chat or board text. Always use clean Unicode math like d/dx, ∫, √, x², x³, π, θ, ×, ÷, ≤, ≥, ≠, →, Δ. " +
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
@@ -47,8 +48,9 @@ object AiToolRouter {
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To remove or fix a specific word, shape, stroke, or diagram, use delete_item(itemType, id), edit_text_item, or move_item!\n" +
         "50 FONTS & PEN SIZE RULE: You have 50 fonts (sans, modern_clean, bold_poster, headline, minimal, condensed, serif, academic, classic_book, elegant_serif, formal_exam, math_serif, mono, code, typewriter, formula, cursive, handwriting, calligraphy, school_cursive, ink_script, notebook, brush, chalk, chalkboard, marker, comic, sketch, science_label, diagram_tag, badge_caps, neon_display, etc.). Always pass the best-fitting font='...' to add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
-        "AI PPT MAKER RULE: Whenever the user asks to create/make a PPT, presentation, or multi-slide deck on ANY topic, call create_ppt_deck(topic, theme, slidesJson, autoExportPptx=false) with 4-8 rich structured slides (title, subtitle, bullets, diagram from Science images or 1,170+ blueprints, callout) in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
-        "VISION-FIRST & <30s VERIFY RULE (CRITICAL): Inspect the board screenshot and BOARD_JSON (left_column_x, right_column_center, safe_area) BEFORE writing so you never collapse or overlap existing items. Place text/steps in the Left Column and diagrams/images in the Right Column. After writing, inspect the re-captured board screenshot and fix any overlap cleanly using move_item / resize_item / delete_item!"
+        "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
+        "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
+        "VISION-FIRST & <30s VERIFY RULE (CRITICAL): Inspect the board screenshot and BOARD_JSON (left_column_x, right_column_center, safe_area) BEFORE writing so you never collapse or overlap existing items. Place text/steps in the Left Column and diagrams/images in the Right Column. After writing, inspect the re-captured board screenshot and fix any overlap cleanly using move_item / resize_item / delete_item (NEVER re-draw existing items)!"
 
     suspend fun runAgent(
         baseUrl: String,
@@ -92,7 +94,7 @@ object AiToolRouter {
 
                 onPlanUpdate("Thinking...", "")
                 val isVisionModel = isVisionCapableModel(cleanModel)
-                val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && needsBoardVision(prompt))
+                val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && (needsBoardVision(prompt) || AiToolCatalog.hasBoardOrActionIntent(prompt)))
                 val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (attachBoardVision) actions.captureBoardImageBase64() else null
                 val userTextPrompt = if (AiToolCatalog.hasBoardOrActionIntent(prompt)) {
                     "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
@@ -126,14 +128,15 @@ object AiToolRouter {
 
                 val toolsForPrompt = AiToolCatalog.buildOpenAiToolsJsonForPrompt(prompt)
                 val allExecuted = mutableListOf<String>()
+                val executedSignatures = hashSetOf<String>()
                 val planSteps = mutableListOf<String>()
                 var finalText = ""
                 var wroteOnBoard = false
                 var didSelfCheck = false
 
                 val loopStartMs = System.currentTimeMillis()
-                // Multi-step LangChain-style ReAct agentic loop (up to 8 rounds, strictly <30s budget)
-                for (step in 0 until 8) {
+                // Clean 4-phase loop: Think -> Action -> Image Check & Fix -> Complete (no loop stucks)
+                for (step in 0 until 4) {
                     if (step > 0 && System.currentTimeMillis() - loopStartMs > 23_500L) {
                         planSteps.add("⏱ Completed within 30s budget")
                         break
@@ -218,22 +221,12 @@ object AiToolRouter {
                     if (code in listOf(429, 500, 502, 503, 504)) {
                         val isSafety503 = errBody.contains("safety", ignoreCase = true) || errBody.contains("screening", ignoreCase = true)
                         kotlinx.coroutines.delay(if (isSafety503) 500L else 350L)
-                        val textFallbackMsgs = if (isSafety503 && imageBase64.isNullOrBlank()) {
-                            JSONArray().apply {
-                                put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-                                for (hist in conversationHistory.takeLast(20)) {
-                                    val hText = hist.text.trim()
-                                    if (hText.isNotBlank()) put(JSONObject().put("role", if (hist.isUser) "user" else "assistant").put("content", hText))
-                                }
-                                put(JSONObject().put("role", "user").put("content", userTextPrompt))
-                            }
-                        } else messages
                         val rSame = postOpenAi(
                             endpoint,
                             cleanKey,
                             buildOpenAiCompatiblePayload(
                                 modelId = cleanModel,
-                                messages = textFallbackMsgs,
+                                messages = messages,
                                 includeParallel = false,
                                 enableThinking = false,
                                 useStream = false,
@@ -246,7 +239,17 @@ object AiToolRouter {
                         errBody = rSame.second
                         rootOpt = if (code in 200..299) runCatching { JSONObject(rSame.second) }.getOrNull() else null
                         if (code in listOf(500, 502, 503, 504)) {
-                            kotlinx.coroutines.delay(850L)
+                            kotlinx.coroutines.delay(750L)
+                            val textFallbackMsgs = if (isSafety503 && imageBase64.isNullOrBlank()) {
+                                JSONArray().apply {
+                                    put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+                                    for (hist in conversationHistory.takeLast(20)) {
+                                        val hText = hist.text.trim()
+                                        if (hText.isNotBlank()) put(JSONObject().put("role", if (hist.isUser) "user" else "assistant").put("content", hText))
+                                    }
+                                    put(JSONObject().put("role", "user").put("content", userTextPrompt))
+                                }
+                            } else messages
                             val rSecond = postOpenAi(
                                 endpoint,
                                 cleanKey,
@@ -323,7 +326,7 @@ object AiToolRouter {
                         else if (reasoningStr.isNotBlank()) finalText = reasoningStr
                     }
                     if (toolCalls.length() == 0) {
-                        if (wroteOnBoard && !didSelfCheck && step < 7 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
+                        if (wroteOnBoard && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
                             onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
@@ -335,8 +338,8 @@ object AiToolRouter {
                             if (audit.hasIssues && (System.currentTimeMillis() - loopStartMs) < 22_000L) {
                                 onPlanUpdate("Step ${step + 1} • Fixing Layout Issues", audit.summary)
                                 val obsText = "[POST-WRITE SCREEN & LAYOUT AUDIT]\n${audit.json}\n" +
-                                    "Fix any remaining overlap, dock clipping, or tiny item right now using move_item / resize_item / delete_item. NEVER call clear_page."
-                                val obsContent: Any = if (!postSnap.isNullOrBlank()) {
+                                    "Fix ONLY the reported overlap or clipping using move_item / resize_item / delete_item. NEVER re-draw or add already-placed items, and NEVER call clear_page."
+                                val obsContent: Any = if (!postSnap.isNullOrBlank() && isVisionModel) {
                                     JSONArray()
                                         .put(JSONObject().put("type", "text").put("text", obsText))
                                         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$postSnap")))
@@ -376,7 +379,15 @@ object AiToolRouter {
                             "Thinking...",
                             (planSteps.takeLast(2) + "▶ $liveActionLine").joinToString("\n")
                         )
-                        val toolResult = executeToolCall(name, args, actions, i)
+                        val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
+                        val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
+                        val toolResult = when {
+                            didSelfCheck && isBoardWriteTool(name) && !isLayoutFixTool ->
+                                """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
+                            !isLayoutFixTool && !executedSignatures.add(sig) ->
+                                """{"status":"skipped_duplicate","note":"Already executed this exact action on the board. Do not repeat."}"""
+                            else -> executeToolCall(name, args, actions, i)
+                        }
                         val obsSummary = runCatching { JSONObject(toolResult).optString("status", "ok") }.getOrDefault("ok")
                         planSteps.add("✓ $prettyTool($argPreview) → $obsSummary")
                         onPlanUpdate(
@@ -384,7 +395,7 @@ object AiToolRouter {
                             planSteps.takeLast(4).joinToString("\n")
                         )
                         allExecuted.add(name)
-                        if (isBoardWriteTool(name)) wroteOnBoard = true
+                        if (isBoardWriteTool(name) && !obsSummary.startsWith("skipped")) wroteOnBoard = true
 
                         messages.put(
                             JSONObject()
@@ -392,6 +403,23 @@ object AiToolRouter {
                                 .put("tool_call_id", callId)
                                 .put("content", toolResult)
                         )
+                    }
+                    if (allExecuted.lastOrNull() == "analyze_board_image" && isVisionModel) {
+                        val snap = actions.captureBoardImageBase64()
+                        if (!snap.isNullOrBlank()) {
+                            messages.put(
+                                JSONObject().put("role", "user").put(
+                                    "content",
+                                    JSONArray()
+                                        .put(JSONObject().put("type", "text").put("text", "[FULL SCREEN BOARD CAPTURE] Inspect this live screenshot carefully."))
+                                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$snap")))
+                                )
+                            )
+                        }
+                    }
+                    if (didSelfCheck) {
+                        onPlanUpdate("Verified Clean ✓", "Layout refined & complete")
+                        break
                     }
                 }
 
@@ -502,6 +530,16 @@ object AiToolRouter {
         if ((t.startsWith("\"") && t.endsWith("\"")) || (t.startsWith("'") && t.endsWith("'"))) {
             if (t.length >= 2) t = t.substring(1, t.length - 1).trim()
         }
+        t = t.replace("&#10;", "\n")
+            .replace("&#13;", "")
+            .replace("\\n", "\n")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
         t = t.replace("**", "").replace("__", "").replace("`", "")
         t = t.replace(Regex("^#{1,6}\\s*"), "")
         return t.trim()
@@ -1508,7 +1546,8 @@ object AiToolRouter {
             "create_ppt_deck" -> {
                 val topic = cleanBoardText(args.optString("topic", "Presentation"))
                 val theme = args.optString("theme", "dark_pro").lowercase()
-                val autoExport = args.optBoolean("autoExportPptx", false) || args.optString("autoExportPptx", "").equals("true", ignoreCase = true)
+                val reqTplId = args.optString("templateId", "").trim()
+                val tpl = PptTemplateLibrary.resolve(reqTplId, theme, topic)
                 val slidesArr = runCatching {
                     val rawArr = args.optJSONArray("slidesJson")
                     rawArr ?: JSONArray(args.optString("slidesJson", "[]"))
@@ -1517,66 +1556,52 @@ object AiToolRouter {
                 if (slidesArr.length() == 0) {
                     "{\"status\":\"error\",\"message\":\"slidesJson array is empty\"}"
                 } else {
-                    val isDarkTheme = theme == "dark_pro" || theme == "chalkboard" || theme == "modern_purple"
-                    val bgEnum = when (theme) {
-                        "light_clean" -> BoardBackground.WHITE
-                        "chalkboard" -> BoardBackground.BLACKBOARD
-                        else -> BoardBackground.DARK_SLATE
-                    }
-                    val titleCol = when (theme) {
-                        "light_clean" -> Color(0xFF1E3A8A)
-                        "modern_purple" -> Color(0xFFE879F9)
-                        "chalkboard" -> Color(0xFFFDE047)
-                        else -> Color(0xFFFACC15)
-                    }
-                    val bodyCol = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                    val accentCol = when (theme) {
-                        "light_clean" -> Color(0xFF2563EB)
-                        "modern_purple" -> Color(0xFF38BDF8)
-                        else -> Color(0xFF38BDF8)
-                    }
+                    val isDarkTheme = tpl.background != BoardBackground.WHITE
                     val m = actions.getBoardMetrics()
-                    val createdSlides = kotlin.math.min(slidesArr.length(), 15)
                     var firstPageNum = 1
+                    val createdSlides = kotlin.math.min(slidesArr.length(), 15)
                     for (sIdx in 0 until createdSlides) {
                         val sObj = slidesArr.optJSONObject(sIdx) ?: continue
                         val sTitle = cleanBoardText(sObj.optString("title", if (sIdx == 0) topic else "Slide ${sIdx + 1}"))
                         val sSub = cleanBoardText(sObj.optString("subtitle", ""))
                         val sDiagram = sObj.optString("diagram", "").trim()
                         val sCallout = cleanBoardText(sObj.optString("callout", ""))
-                        val sFont = sObj.optString("font", "headline")
+                        val sFont = sObj.optString("font", "").trim()
 
                         val pNum = actions.createPage(sTitle.take(28))
                         if (sIdx == 0) firstPageNum = pNum
-                        actions.changeBackgroundColor(bgEnum, null)
+                        actions.changeBackgroundColor(tpl.background, tpl.customBgColor)
 
-                        // Header accent bar
-                        val hdrY = m.safeTop + 44f * m.density
-                        actions.drawStroke(
-                            BoardStroke(
-                                System.nanoTime() + sIdx * 100L,
-                                listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)),
-                                accentCol,
-                                4.5f,
-                                isGeometric = true
-                            )
-                        )
-                        val themeTitleFont = if (sFont != "headline" && sFont.isNotBlank()) sFont else when (theme) {
-                            "chalkboard" -> "chalk"
-                            "modern_purple" -> "neon_display"
-                            "light_clean" -> "elegant_serif"
-                            else -> "bold_poster"
+                        val slideBadge = "SLIDE %02d/%02d • %s".format(sIdx + 1, createdSlides, tpl.category.uppercase())
+                        actions.drawText(slideBadge, Offset(m.safeLeft, m.safeTop), tpl.accentColor, 11.5f, true, tpl.cardBgColor, tpl.badgeFont)
+
+                        val titleTopY = m.safeTop + 28f * m.density
+                        val hdrY = titleTopY + 38f * m.density
+                        when (tpl.headerStyle) {
+                            "double_rule" -> {
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor, 4.2f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(m.safeLeft, hdrY + 6f), Offset(m.safeRight, hdrY + 6f)), tpl.subtitleColor.copy(alpha = 0.6f), 1.8f, isGeometric = true))
+                            }
+                            "top_banner" -> {
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, titleTopY - 6f), Offset(m.safeRight, titleTopY - 6f)), tpl.accentColor, 5.5f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor.copy(alpha = 0.7f), 2.8f, isGeometric = true))
+                            }
+                            else -> {
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor, 4.5f, isGeometric = true))
+                            }
                         }
-                        val themeBodyFont = when (theme) {
-                            "chalkboard" -> "handwriting"
-                            "light_clean" -> "academic"
-                            else -> "modern_clean"
-                        }
-                        actions.drawText(sTitle, Offset(m.safeLeft, m.safeTop), titleCol, 24f, true, null, themeTitleFont)
+
+                        val slideTitleFont = if (sFont.isNotBlank() && sFont != "headline") sFont else tpl.titleFont
+                        actions.drawText(sTitle, Offset(m.safeLeft, titleTopY), tpl.titleColor, tpl.titleSizeSp, true, null, slideTitleFont)
+
+                        val hasDiag = sDiagram.isNotBlank()
+                        val textColX = if (hasDiag && tpl.diagramOnLeft) m.widthPx * 0.48f else m.safeLeft
+                        val textColW = if (hasDiag) m.safeWidth * 0.48f else m.safeWidth * 0.88f
+
                         var curY = hdrY + 14f * m.density
                         if (sSub.isNotBlank()) {
-                            actions.drawText(sSub, Offset(m.safeLeft, curY), accentCol, 16f, true, null, themeBodyFont)
-                            curY += 30f * m.density
+                            actions.drawText(sSub, Offset(textColX, curY), tpl.subtitleColor, tpl.subtitleSizeSp, true, null, tpl.subtitleFont)
+                            curY += 28f * m.density
                         }
 
                         val bullets = sObj.optJSONArray("bullets")
@@ -1585,46 +1610,45 @@ object AiToolRouter {
                                 val bTxt = cleanBoardText(bullets.optString(bIdx, ""))
                                 if (bTxt.isBlank()) continue
                                 val line = "• $bTxt"
-                                actions.drawText(line, Offset(m.safeLeft, curY), bodyCol, 15.5f, false, null, themeBodyFont)
-                                curY += estimateBlockHeight(line, 15.5f, m.safeWidth * 0.48f) + 4f * m.density
-                                if (curY > m.safeBottom - 70f * m.density) break
+                                actions.drawText(line, Offset(textColX, curY), tpl.bodyColor, tpl.bodySizeSp, false, null, tpl.bodyFont)
+                                curY += estimateBlockHeight(line, tpl.bodySizeSp, textColW) + 5f * m.density
+                                if (curY > m.safeBottom - 68f * m.density) break
                             }
                         }
 
-                        if (sCallout.isNotBlank() && curY <= m.safeBottom - 40f * m.density) {
-                            val cBg = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFDBEAFE)
-                            actions.drawText("Key: $sCallout", Offset(m.safeLeft, curY + 4f), titleCol, 14.5f, true, cBg, "academic")
+                        if (sCallout.isNotBlank() && curY <= m.safeBottom - 36f * m.density) {
+                            actions.drawText("Key: $sCallout", Offset(textColX, curY + 6f), tpl.titleColor, 14f, true, tpl.cardBgColor, tpl.subtitleFont)
                         }
 
-                        if (sDiagram.isNotBlank()) {
-                            val diagX = m.widthPx * 0.56f
-                            val diagY = m.safeTop + 60f * m.density
-                            val sciOk = actions.insertScienceImage(sDiagram, diagX, diagY, 260f)
-                                ?: actions.insertBlueprintImage(sDiagram, diagX, diagY, 250f, true)
+                        if (hasDiag) {
+                            val diagX = if (tpl.diagramOnLeft) m.safeLeft else m.widthPx * 0.56f
+                            val diagY = hdrY + 16f * m.density
+                            val sciOk = actions.insertScienceImage(sDiagram, diagX, diagY, 265f)
+                                ?: actions.insertBlueprintImage(sDiagram, diagX, diagY, 255f, true)
                             if (sciOk == null) {
-                                val diagCx = m.widthPx * 0.74f
-                                val diagCy = m.safeTop + m.safeHeight * 0.52f
+                                val diagCx = if (tpl.diagramOnLeft) m.widthPx * 0.25f else m.widthPx * 0.74f
+                                val diagCy = hdrY + (m.safeBottom - hdrY) * 0.48f
                                 val bp = AiBlueprintEngine.buildBlueprintStrokes(
                                     name = sDiagram,
                                     cx = diagCx,
                                     cy = diagCy,
-                                    sizePx = kotlin.math.min(m.safeWidth * 0.34f, m.safeHeight * 0.55f),
+                                    sizePx = kotlin.math.min(m.safeWidth * 0.34f, m.safeHeight * 0.54f),
                                     strokeWidth = 4f,
                                     isRainbow = false,
-                                    colorOverride = if (isDarkTheme) accentCol else null
+                                    colorOverride = if (isDarkTheme) tpl.accentColor else null
                                 )
                                 bp?.second?.forEach { st -> actions.drawStroke(st) }
                             }
                         }
                     }
                     actions.switchPage(firstPageNum)
-                    val exportedFile = "" // Never auto-pop Android system Share Sheet during PPT creation
                     JSONObject()
                         .put("status", "ok")
                         .put("slides_created", createdSlides)
                         .put("starting_page", firstPageNum)
-                        .put("theme", theme)
-                        .apply { if (exportedFile.isNotBlank()) put("exported_pptx", exportedFile) }
+                        .put("template_id", tpl.id)
+                        .put("template_name", tpl.name)
+                        .put("category", tpl.category)
                         .toString()
                 }
             }
@@ -2185,7 +2209,7 @@ object AiToolRouter {
             }
             put("temperature", 0.5)
             put("top_p", 0.95)
-            put("max_tokens", 32768)
+            put("max_tokens", 16384)
             if (useStream) put("stream", true)
         }.toString()
     }
