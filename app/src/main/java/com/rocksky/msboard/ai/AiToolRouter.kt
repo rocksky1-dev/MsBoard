@@ -1333,7 +1333,7 @@ object AiToolRouter {
                 val y = args.optDouble("y", 160.0).toFloat()
                 val inserted = actions.insertPeriodicElements(q, x, y)
                 if (inserted.isNotEmpty()) okJson("inserted_elements", inserted.joinToString(", "))
-                else "{"status":"not_found","query":"$q"}"
+                else """{"status":"not_found","query":"$q"}"""
             }
             "open_periodic_table" -> { actions.openUtilityTool("periodic_table"); okJson("opened", "periodic_table") }
             "draw_art_design" -> {

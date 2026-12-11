@@ -71,65 +71,6 @@ class RestClassroomBackend : ClassroomBackend {
             }
         }
 
-    override suspend fun upsertStudent(endpointUrl: String, student: StudentProfile): Boolean =
-        withContext(Dispatchers.IO) {
-            if (endpointUrl.isBlank()) return@withContext false
-            return@withContext runCatching {
-                val base = endpointUrl.trimEnd('/')
-                val payload = JSONObject().apply {
-                    put("id", student.id)
-                    put("name", student.name)
-                    put("rollNumber", student.rollNumber)
-                    put("classId", student.classId)
-                    put("online", student.present)
-                    put("present", student.present)
-                    put("performancePct", student.performancePct)
-                    put("remarks", student.remarks)
-                }.toString()
-                val conn = (URL("$base/students").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                conn.disconnect()
-                code in 200..299
-            }.getOrDefault(false)
-        }
-
-    override suspend fun postMessage(endpointUrl: String, message: ClassMessage): DeliveryStatus =
-        withContext(Dispatchers.IO) {
-            if (endpointUrl.isBlank()) return@withContext DeliveryStatus.BACKEND_NOT_CONFIGURED
-            return@withContext runCatching {
-                val base = endpointUrl.trimEnd('/')
-                val payload = JSONObject().apply {
-                    put("id", message.id)
-                    put("classId", message.classId)
-                    put("sender", message.sender)
-                    put("text", message.text)
-                    message.attachmentName?.let { put("attachmentName", it) }
-                    put("timestampMs", message.timestampMs)
-                }.toString()
-                val conn = (URL("$base/messages").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                conn.disconnect()
-                if (code in 200..299) {
-                    trimOldMessages(endpointUrl, message.classId, keep = 40)
-                    DeliveryStatus.SYNCED_TO_BACKEND
-                } else DeliveryStatus.LOCAL_ONLY
-            }.getOrDefault(DeliveryStatus.LOCAL_ONLY)
-        }
-
     suspend fun uploadRichPdfMaterial(
         endpointUrl: String,
         classId: String,
@@ -212,6 +153,65 @@ class RestClassroomBackend : ClassroomBackend {
             "Delivered '$title' ($quality PDF, $pageCount pages) to $classId!"
         }
     }
+
+    override suspend fun upsertStudent(endpointUrl: String, student: StudentProfile): Boolean =
+        withContext(Dispatchers.IO) {
+            if (endpointUrl.isBlank()) return@withContext false
+            return@withContext runCatching {
+                val base = endpointUrl.trimEnd('/')
+                val payload = JSONObject().apply {
+                    put("id", student.id)
+                    put("name", student.name)
+                    put("rollNumber", student.rollNumber)
+                    put("classId", student.classId)
+                    put("online", student.present)
+                    put("present", student.present)
+                    put("performancePct", student.performancePct)
+                    put("remarks", student.remarks)
+                }.toString()
+                val conn = (URL("$base/students").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                conn.disconnect()
+                code in 200..299
+            }.getOrDefault(false)
+        }
+
+    override suspend fun postMessage(endpointUrl: String, message: ClassMessage): DeliveryStatus =
+        withContext(Dispatchers.IO) {
+            if (endpointUrl.isBlank()) return@withContext DeliveryStatus.BACKEND_NOT_CONFIGURED
+            return@withContext runCatching {
+                val base = endpointUrl.trimEnd('/')
+                val payload = JSONObject().apply {
+                    put("id", message.id)
+                    put("classId", message.classId)
+                    put("sender", message.sender)
+                    put("text", message.text)
+                    message.attachmentName?.let { put("attachmentName", it) }
+                    put("timestampMs", message.timestampMs)
+                }.toString()
+                val conn = (URL("$base/messages").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code in 200..299) {
+                    DeliveryStatus.SYNCED_TO_BACKEND
+                } else DeliveryStatus.LOCAL_ONLY
+            }.getOrDefault(DeliveryStatus.LOCAL_ONLY)
+        }
+
 
     override suspend fun sendPptFile(endpointUrl: String, classId: String, fileName: String, bytes: ByteArray): Result<String> =
         withContext(Dispatchers.IO) {

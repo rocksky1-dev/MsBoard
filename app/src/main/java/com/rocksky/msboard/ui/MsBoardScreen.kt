@@ -89,6 +89,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -175,8 +176,6 @@ import com.rocksky.msboard.ui.tools.CalculatorToolWindow
 import com.rocksky.msboard.ui.tools.CaptureScreenToolWindow
 import com.rocksky.msboard.ui.tools.DiceRollerToolWindow
 import com.rocksky.msboard.ui.tools.GamesHubToolWindow
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import com.rocksky.msboard.ui.tools.BrowserPopupWindow
 import com.rocksky.msboard.ui.tools.MapsToolHelper
@@ -194,7 +193,6 @@ import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.components.InteractiveCompassOverlay
 import com.rocksky.msboard.ui.components.SpotlightOverlay
 import com.rocksky.msboard.ui.icons.AiChipIcon
-import com.rocksky.msboard.ui.icons.Cube3DIcon
 import com.rocksky.msboard.ui.icons.EraserToolIcon
 import com.rocksky.msboard.ui.icons.ClearBoardIcon
 import com.rocksky.msboard.ui.icons.ChevronLeftIcon
@@ -241,7 +239,6 @@ import com.rocksky.msboard.ui.icons.SizePlusIcon
 import com.rocksky.msboard.ui.icons.TimerClockIcon
 import com.rocksky.msboard.ui.icons.UndoIcon
 import com.rocksky.msboard.ui.theme.MsColors
-import com.rocksky.msboard.utils.BoardExporter
 import com.rocksky.msboard.utils.PptxExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

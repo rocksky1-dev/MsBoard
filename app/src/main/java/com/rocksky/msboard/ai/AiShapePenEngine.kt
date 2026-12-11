@@ -498,7 +498,7 @@ object AiShapePenEngine {
         )
         if (bpMatch != null) {
             return bpMatch.second.map { st ->
-                st.copy(strokeWidth = (st.strokeWidth * 1.32f).coerceIn(3.6f, 7.2f))
+                st.copy(width = (st.width * 1.32f).coerceIn(3.6f, 7.2f))
             }
         }
 
