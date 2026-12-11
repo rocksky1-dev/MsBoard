@@ -1570,7 +1570,7 @@ object AiToolRouter {
 
                         val pNum = actions.createPage(sTitle.take(28))
                         if (sIdx == 0) firstPageNum = pNum
-                        actions.changeBackgroundColor(tpl.background, tpl.customBgColor)
+                        actions.changeBackgroundColor(tpl.background, tpl.customBgColor?.value?.toInt())
 
                         val slideBadge = "SLIDE %02d/%02d • %s".format(sIdx + 1, createdSlides, tpl.category.uppercase())
                         actions.drawText(slideBadge, Offset(m.safeLeft, m.safeTop), tpl.accentColor, 11.5f, true, tpl.cardBgColor, tpl.badgeFont)
