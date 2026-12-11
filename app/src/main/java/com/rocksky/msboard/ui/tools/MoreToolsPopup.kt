@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -195,9 +199,14 @@ fun MoreToolsMenuPopover(
     onSelectTool: (MoreToolId) -> Unit,
     onClose: () -> Unit
 ) {
+    val cfg = LocalConfiguration.current
+    val maxPopupHeight = (cfg.screenHeightDp - 104).coerceIn(220, 460).dp
+    val maxPopupWidth = (cfg.screenWidthDp - 24).coerceIn(280, 472).dp
     Column(
         modifier = Modifier
+            .widthIn(max = maxPopupWidth)
             .width(472.dp)
+            .heightIn(max = maxPopupHeight)
             .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x382563EB))
             .clip(RoundedCornerShape(24.dp))
             .background(
@@ -211,7 +220,7 @@ fun MoreToolsMenuPopover(
                 RoundedCornerShape(24.dp)
             )
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header Row
         Row(
@@ -244,6 +253,14 @@ fun MoreToolsMenuPopover(
             }
         }
 
+        // Scrollable Tools Body so bottom tools are always reachable on compact screens
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         // Row 1: Calculator, Import, Stopwatch, Points Counter
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -417,6 +434,7 @@ fun MoreToolsMenuPopover(
                 )
             }
 
+        }
         }
     }
 }

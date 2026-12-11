@@ -80,8 +80,8 @@ object BoardLayoutAgent {
                     val id = o.optLong("id", -1L)
                     val sx = o.optDouble("minX", 0.0).toFloat()
                     val sy = o.optDouble("minY", 0.0).toFloat()
-                    val ex = o.optDouble("maxX", (sx + 40f)).toFloat()
-                    val ey = o.optDouble("maxY", (sy + 40f)).toFloat()
+                    val ex = o.optDouble("maxX", (sx + 40f).toDouble()).toFloat()
+                    val ey = o.optDouble("maxY", (sy + 40f).toDouble()).toFloat()
                     items.add(BoxItem(id, "stroke", "stroke#$id", Rect(sx, sy, max(ex, sx + 8f), max(ey, sy + 8f))))
                 }
             }

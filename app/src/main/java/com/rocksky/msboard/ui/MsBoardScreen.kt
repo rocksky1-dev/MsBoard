@@ -123,6 +123,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -130,6 +131,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rocksky.msboard.R
 import com.rocksky.msboard.ai.AgentActions
+import com.rocksky.msboard.ai.BoardMetrics
 import com.rocksky.msboard.ai.AgentMessage
 import com.rocksky.msboard.ai.AiBlueprintEngine
 import com.rocksky.msboard.ai.AiShapePenEngine
@@ -3132,8 +3134,8 @@ private fun OfflineShapePickerOverlay(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            gridItems(picker.candidates.size) { idx ->
-                val cand = picker.candidates[idx]
+            gridItems(picker.candidates) { cand ->
+                val idx = picker.candidates.indexOf(cand)
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))

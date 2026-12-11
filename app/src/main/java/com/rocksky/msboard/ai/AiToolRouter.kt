@@ -75,14 +75,7 @@ object AiToolRouter {
             runCatching {
                 if (isGemini) {
                     val res = GeminiToolAgent.runWithGemini(cleanKey, cleanModel, prompt, actions, onPhaseChange, imageBase64, onPlanUpdate, conversationHistory)
-                    if (wroteOnBoard) {
-                    actions.flushBoardAnimations()
-                    val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
-                    if (autoFixes > 0) {
-                        planSteps.add("✓ Auto-Refined $autoFixes overlapping/clipped item(s)")
-                    }
-                }
-                onPhaseChange(BotAnimState.IDLE)
+                    onPhaseChange(BotAnimState.IDLE)
                     return@withContext res.copy(text = cleanMathAndMarkup(res.text))
                 }
 
@@ -240,6 +233,14 @@ object AiToolRouter {
                                 .put("tool_call_id", callId)
                                 .put("content", toolResult)
                         )
+                    }
+                }
+
+                if (wroteOnBoard) {
+                    actions.flushBoardAnimations()
+                    val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
+                    if (autoFixes > 0) {
+                        planSteps.add("✓ Auto-Refined $autoFixes overlapping/clipped item(s)")
                     }
                 }
 
