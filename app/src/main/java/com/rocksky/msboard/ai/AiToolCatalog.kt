@@ -142,7 +142,7 @@ object AiToolCatalog {
         ToolSpec("zoom_canvas", "Set board zoom (0.5 to 3.0)", mapOf("zoom" to "number")),
         ToolSpec("reset_viewport", "Reset board zoom to 1.0 and pan to 0,0", emptyMap()),
         ToolSpec("toggle_split_mode", "Enable or disable split screen board mode", mapOf("enabled" to "boolean")),
-        ToolSpec("create_ppt_deck", "AI PPT Maker: generate a complete multi-slide presentation on the board with themed backgrounds, titles, bullets, diagrams/science images, callouts, and optional PPTX export", mapOf("topic" to "Presentation topic", "theme" to "dark_pro|light_clean|chalkboard|modern_purple", "slidesJson" to "JSON array of slides: [{\"title\":\"...\",\"subtitle\":\"...\",\"bullets\":[\"...\"],\"diagram\":\"...\",\"callout\":\"...\",\"font\":\"headline\"}]", "autoExportPptx" to "true|false")),
+        ToolSpec("create_ppt_deck", "AI PPT Maker: generate a complete multi-slide presentation on the board. theme: dark_pro|light_clean|chalkboard|modern_purple; slidesJson: JSON array of slides [{\"title\":\"...\",\"subtitle\":\"...\",\"bullets\":[\"...\"],\"diagram\":\"...\",\"callout\":\"...\",\"font\":\"headline\"}]", mapOf("topic" to "string", "theme" to "string", "slidesJson" to "string", "autoExportPptx" to "boolean")),
         ToolSpec("export_pptx", "Export all board pages as PPTX presentation", emptyMap()),
 
         // === 10. CLASSROOM UTILITIES & HUD TOOLS (6) ===

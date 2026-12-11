@@ -573,21 +573,10 @@ fun ClassroomControlPanel(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
-                            Text(
-                                text = if (showAddStudent) "Cancel" else "(+ Add)",
-                                color = ControlBlue,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xCCDBEAFE))
-                                    .border(0.8.dp, Color(0x9993C5FD), RoundedCornerShape(999.dp))
-                                    .clickable { showAddStudent = !showAddStudent }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+
                         }
 
-                        if (showAddStudent) {
+                        if (false && showAddStudent) {
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = newStudentName,

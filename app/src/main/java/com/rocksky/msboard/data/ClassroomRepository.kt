@@ -434,8 +434,72 @@ class FirebaseClassroomBackend(
             val now = Date()
             val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(now)
             val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
-            val pdfB64 = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
-            val payload = JSONObject().apply {
+            // 1. Try Firebase Storage first for large multi-page PDFs (avoids RTDB 16MB JSON limit)
+            var downloadUrl: String? = null
+            val projectId = extractFirebaseProjectId(endpointUrl)
+            if (projectId != null && pdfBytes.size > 1_500_000) {
+                val objPath = URLEncoder.encode("msboard/$classId/${matId}_$fileName", "UTF-8")
+                for (bucket in listOf("$projectId.appspot.com", "$projectId.firebasestorage.app")) {
+                    val uploadRes = runCatching {
+                        val storageUrl = "https://firebasestorage.googleapis.com/v0/b/$bucket/o?uploadType=media&name=$objPath"
+                        val sConn = (URL(storageUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 12000
+                            readTimeout = 45000
+                            doOutput = true
+                            setFixedLengthStreamingMode(pdfBytes.size)
+                            setRequestProperty("Content-Type", "application/pdf")
+                        }
+                        sConn.outputStream.use { it.write(pdfBytes) }
+                        val sCode = sConn.responseCode
+                        val sResp = (if (sCode in 200..299) sConn.inputStream else sConn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                        sConn.disconnect()
+                        if (sCode in 200..299) {
+                            val j = JSONObject(sResp)
+                            val tok = j.optString("downloadTokens", "")
+                            if (tok.isNotBlank()) "https://firebasestorage.googleapis.com/v0/b/$bucket/o/$objPath?alt=media&token=$tok"
+                            else "https://firebasestorage.googleapis.com/v0/b/$bucket/o/$objPath?alt=media"
+                        } else null
+                    }.getOrNull()
+                    if (uploadRes != null) {
+                        downloadUrl = uploadRes
+                        break
+                    }
+                }
+            }
+
+            val pdfB64 = if (downloadUrl == null) android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP) else ""
+            val chunkSize = 512 * 1024 // 512 KB per RTDB chunk
+            val useChunks = downloadUrl == null && pdfB64.length > 2_000_000
+            var chunkCount = 0
+
+            if (useChunks) {
+                var offset = 0
+                while (offset < pdfB64.length) {
+                    val end = minOf(offset + chunkSize, pdfB64.length)
+                    val part = pdfB64.substring(offset, end)
+                    val chunkJson = JSONObject.quote(part).toByteArray(Charsets.UTF_8)
+                    val cConn = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$matId/chunks/$chunkCount")).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "PUT"
+                        connectTimeout = 12000
+                        readTimeout = 30000
+                        doOutput = true
+                        setFixedLengthStreamingMode(chunkJson.size)
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    cConn.outputStream.use { it.write(chunkJson) }
+                    val cCode = cConn.responseCode
+                    val cErr = if (cCode !in 200..299) cConn.errorStream?.bufferedReader()?.readText().orEmpty() else ""
+                    cConn.disconnect()
+                    if (cCode !in 200..299) {
+                        throw IllegalStateException("Firebase RTDB chunk $chunkCount HTTP $cCode: $cErr")
+                    }
+                    chunkCount++
+                    offset = end
+                }
+            }
+
+            val payloadObj = JSONObject().apply {
                 put("id", matId)
                 put("classId", classId)
                 put("title", title)
@@ -448,18 +512,26 @@ class FirebaseClassroomBackend(
                 put("timeStr", timeStr)
                 put("timestampMs", System.currentTimeMillis())
                 put("previewBase64", previewBase64)
-                put("pdfBase64", pdfB64)
                 put("sizeBytes", pdfBytes.size)
-            }.toString()
-
-            val conn = (URL(rtdbUrl(endpointUrl, "classes/$classId/materials/$matId")).openConnection() as HttpURLConnection).apply {
-                requestMethod = "PUT"
-                connectTimeout = 10000
-                readTimeout = 18000
+                if (downloadUrl != null) {
+                    put("downloadUrl", downloadUrl)
+                } else if (useChunks) {
+                    put("chunkCount", chunkCount)
+                } else {
+                    put("pdfBase64", pdfB64)
+                }
+            }
+            val payloadBytes = payloadObj.toString().toByteArray(Charsets.UTF_8)
+            val endpoint = if (useChunks) rtdbUrl(endpointUrl, "classes/$classId/materials/$matId") else rtdbUrl(endpointUrl, "classes/$classId/materials/$matId")
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = if (useChunks) "PATCH" else "PUT"
+                connectTimeout = 12000
+                readTimeout = 30000
                 doOutput = true
+                setFixedLengthStreamingMode(payloadBytes.size)
                 setRequestProperty("Content-Type", "application/json")
             }
-            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            conn.outputStream.use { it.write(payloadBytes) }
             val code = conn.responseCode
             val errBody = if (code !in 200..299) conn.errorStream?.bufferedReader()?.readText().orEmpty() else ""
             conn.disconnect()
@@ -816,9 +888,25 @@ class ClassroomRepository(private val context: Context) {
         if (pages.isEmpty()) return@withContext Result.failure(IllegalStateException("Board has no pages to send."))
         val cleanTitle = titleInput.trim().ifBlank { "Class_${classId}_Notes" }
         val safeFile = cleanTitle.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim().ifBlank { "Notes" } + ".pdf"
-        val outW = if (qualityP >= 720) 1280 else 960
-        val outH = if (qualityP >= 720) 720 else 540
-        val jpegQ = if (qualityP >= 720) 72 else 62
+        val largeDeck = pages.size > 12
+        val outW = when {
+            qualityP >= 720 && pages.size > 18 -> 1024
+            qualityP >= 720 -> 1280
+            largeDeck -> 800
+            else -> 960
+        }
+        val outH = when {
+            qualityP >= 720 && pages.size > 18 -> 576
+            qualityP >= 720 -> 720
+            largeDeck -> 450
+            else -> 540
+        }
+        val jpegQ = when {
+            qualityP >= 720 && pages.size > 18 -> 62
+            qualityP >= 720 -> 72
+            largeDeck -> 54
+            else -> 62
+        }
 
         val pdfBytes = ByteArrayOutputStream()
         var previewB64 = ""

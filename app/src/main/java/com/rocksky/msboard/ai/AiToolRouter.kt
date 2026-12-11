@@ -193,6 +193,28 @@ object AiToolRouter {
                         }
                     }
 
+                    // Transient 429/500/502/503/504 retry on the SAME selected model (clean standard payload, no model switching)
+                    if (code in listOf(429, 500, 502, 503, 504)) {
+                        for (waitMs in listOf(600L, 1400L)) {
+                            kotlinx.coroutines.delay(waitMs)
+                            val rSame = postOpenAi(
+                                endpoint,
+                                cleanKey,
+                                buildOpenAiCompatiblePayload(
+                                    modelId = cleanModel,
+                                    messages = messages,
+                                    includeParallel = false,
+                                    enableThinking = false,
+                                    useStream = false,
+                                    isNvidia = isNvidiaEndpoint
+                                )
+                            )
+                            code = rSame.first
+                            rootOpt = if (code in 200..299) runCatching { JSONObject(rSame.second) }.getOrNull() else null
+                            if (code in 200..299 && rootOpt != null) break
+                        }
+                    }
+
                     if (code !in 200..299 || rootOpt == null) {
                         onPhaseChange(BotAnimState.IDLE)
                         return@withContext AgentMessage(
@@ -2032,7 +2054,7 @@ object AiToolRouter {
                 put("seed", 42)
                 put("chat_template_kwargs", JSONObject().put("enable_thinking", true))
             } else {
-                val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 16384 else 16384
+                val maxTok = if (modelId.contains("nemotron", ignoreCase = true) || modelId.contains("nvidia", ignoreCase = true)) 4096 else 8192
                 put("max_tokens", maxTok)
             }
             if (useStream) put("stream", true)

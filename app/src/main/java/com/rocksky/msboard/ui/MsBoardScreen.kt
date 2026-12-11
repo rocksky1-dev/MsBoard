@@ -381,8 +381,11 @@ fun MsBoardScreen() {
     var showProtractor by remember { mutableStateOf(false) }
     var showSpotlight by remember { mutableStateOf(false) }
     var showCurtain by remember { mutableStateOf(false) }
-    var canvasZoom by remember { mutableFloatStateOf(1f) }
-    var canvasPan by remember { mutableStateOf(Offset.Zero) }
+    val pageZooms = remember { mutableStateMapOf<Long, Float>() }
+    val pagePans = remember { mutableStateMapOf<Long, Offset>() }
+    val activePageId = pages[currentPageIdx].id
+    val canvasZoom = pageZooms[activePageId] ?: 1f
+    val canvasPan = pagePans[activePageId] ?: Offset.Zero
     var showCompass by remember { mutableStateOf(false) }
     var showSetSquare by remember { mutableStateOf(false) }
     var showTimer by remember { mutableStateOf(false) }
@@ -683,8 +686,8 @@ fun MsBoardScreen() {
                     }
                     renderer.close()
                     if (count > 0) currentPageIdx = pages.size - count
-                        canvasZoom = 1f
-                        canvasPan = Offset.Zero
+                        pageZooms[pages[currentPageIdx].id] = 1f
+                        pagePans[pages[currentPageIdx].id] = Offset.Zero
                 }
             }
             activePopup = ActivePopup.NONE
@@ -722,8 +725,8 @@ fun MsBoardScreen() {
                         pages.addAll(imported)
                         currentPageIdx = 0
                         menuStatusMsg = "Opened ${imported.size} slides from PPTX."
-                        canvasZoom = 1f
-                        canvasPan = Offset.Zero
+                        pageZooms[pages[currentPageIdx].id] = 1f
+                        pagePans[pages[currentPageIdx].id] = Offset.Zero
                         activePopup = ActivePopup.NONE
                         showOpenProjectDialog = false
                     } else {
@@ -889,8 +892,8 @@ fun MsBoardScreen() {
                         if (importedPages.isNotEmpty()) {
                             pages.addAll(importedPages)
                             currentPageIdx = pages.size - importedPages.size
-                        canvasZoom = 1f
-                        canvasPan = Offset.Zero
+                        pageZooms[pages[currentPageIdx].id] = 1f
+                        pagePans[pages[currentPageIdx].id] = Offset.Zero
                             activePopup = ActivePopup.NONE
                         } else {
                             menuStatusMsg = "PDF import failed."
@@ -912,8 +915,8 @@ fun MsBoardScreen() {
                         if (imported.isNotEmpty()) {
                             pages.addAll(imported)
                             currentPageIdx = pages.size - imported.size
-                        canvasZoom = 1f
-                        canvasPan = Offset.Zero
+                        pageZooms[pages[currentPageIdx].id] = 1f
+                        pagePans[pages[currentPageIdx].id] = Offset.Zero
                             activePopup = ActivePopup.NONE
                         } else {
                             menuStatusMsg = "No slides found in PPTX."
@@ -1348,8 +1351,8 @@ fun MsBoardScreen() {
                 }
             }
             override fun setZoomPan(zoom: Float, pan: Offset) {
-                canvasZoom = zoom
-                canvasPan = pan
+                pageZooms[pages[currentPageIdx].id] = zoom
+                pagePans[pages[currentPageIdx].id] = pan
             }
             override fun toggleSplitMode(enabled: Boolean) {
                 splitMode = enabled
@@ -1541,8 +1544,8 @@ fun MsBoardScreen() {
     ) {
         val uiScale = (maxWidth.value / 1120f).coerceIn(0.60f, 1.15f)
         val sqSize = (50f * uiScale).dp
-        val dockH = (56f * uiScale).dp
-        val iconSz = (19f * uiScale).dp
+        val dockH = (64f * uiScale).coerceAtLeast(52f).dp
+        val iconSz = (18f * uiScale).dp
         val labelSp = (9.5f * uiScale).sp
 
         fun geomScreenToBoard(screenPt: Offset): Offset {
@@ -1558,8 +1561,9 @@ fun MsBoardScreen() {
             canvasZoom = canvasZoom,
             canvasPan = canvasPan,
             onTransformCanvas = { z, p ->
-                canvasZoom = (canvasZoom * z).coerceIn(0.0005f, 12f)
-                canvasPan += p
+                val pid = pages[currentPageIdx].id
+                pageZooms[pid] = ((pageZooms[pid] ?: 1f) * z).coerceIn(0.0005f, 12f)
+                pagePans[pid] = (pagePans[pid] ?: Offset.Zero) + p
             },
             activeTool = activeTool,
             penStyle = penStyle,
@@ -2242,8 +2246,8 @@ fun MsBoardScreen() {
                     activeColor = Color.White
                     currentPageIdx = 0
                     selectedStrokeId = null
-                    canvasZoom = 1f
-                    canvasPan = Offset.Zero
+                    pageZooms[pages[currentPageIdx].id] = 1f
+                    pagePans[pages[currentPageIdx].id] = Offset.Zero
                 },
                 onOpenProject = {
                     activePopup = ActivePopup.NONE
@@ -2634,7 +2638,7 @@ fun MsBoardScreen() {
                                 )
                                 selectedStrokeId = null
                             }
-                            .padding(horizontal = (6f * uiScale).dp, vertical = (4f * uiScale).dp),
+                            .padding(horizontal = (6f * uiScale).dp, vertical = (2f * uiScale).dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -2655,7 +2659,7 @@ fun MsBoardScreen() {
                                 )
                                 selectedStrokeId = null
                             }
-                            .padding(horizontal = (6f * uiScale).dp, vertical = (4f * uiScale).dp),
+                            .padding(horizontal = (6f * uiScale).dp, vertical = (2f * uiScale).dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -3026,13 +3030,13 @@ private fun ScaledToolBtn(
                 else Modifier
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = (7f * uiScale).dp, vertical = (4f * uiScale).dp),
+            .padding(horizontal = (7f * uiScale).dp, vertical = (2f * uiScale).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         icon(tint)
         Spacer(modifier = Modifier.height(1.dp))
-        Text(label, color = tint, fontSize = labelSp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        Text(label, color = tint, fontSize = labelSp, lineHeight = labelSp * 1.1f, maxLines = 1, softWrap = false, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
