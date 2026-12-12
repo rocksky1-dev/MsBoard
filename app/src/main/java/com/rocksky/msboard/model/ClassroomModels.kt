@@ -11,6 +11,13 @@ enum class DeliveryStatus(val label: String) {
     BACKEND_NOT_CONFIGURED("Pending (No Backend URL)")
 }
 
+const val DEVELOPER_PHONE = "9931313628"
+
+fun isDeveloperPhone(phone: String?): Boolean {
+    val digits = phone.orEmpty().filter { it.isDigit() }
+    return digits == DEVELOPER_PHONE || digits.endsWith(DEVELOPER_PHONE)
+}
+
 data class ClassSection(
     val id: String,
     val className: String,
@@ -25,7 +32,8 @@ data class StudentProfile(
     val classId: String,
     val present: Boolean,
     val performancePct: Int,
-    val remarks: String
+    val remarks: String,
+    val phone: String = ""
 )
 
 data class ClassMessage(
@@ -36,7 +44,9 @@ data class ClassMessage(
     val text: String,
     val attachmentName: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
-    val status: DeliveryStatus = DeliveryStatus.LOCAL_ONLY
+    val status: DeliveryStatus = DeliveryStatus.LOCAL_ONLY,
+    val senderPhone: String = "",
+    val senderId: String = ""
 )
 
 data class SharedMaterial(

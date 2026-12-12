@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.LinearProgressIndicator
 import com.rocksky.msboard.model.BoardMediaItem
 import com.rocksky.msboard.model.BoardMediaType
@@ -1065,7 +1066,7 @@ fun MsBoardScreen() {
             override fun createPage(title: String): Int {
                 val newId = pages.size + 1
                 val cur = pages[currentPageIdx]
-                pages.add(BoardPage(id = newId, title = "$title $newId", background = cur.background, customBackgroundColor = cur.customBackgroundColor, isGridVisible = cur.isGridVisible))
+                pages.add(BoardPage(id = newId, title = "$title $newId", background = cur.background, customBackgroundColor = cur.customBackgroundColor))
                 currentPageIdx = pages.lastIndex
                 return newId
             }
@@ -2847,7 +2848,7 @@ fun MsBoardScreen() {
                 }
                 GlassSquareBtn(pageBtnH, glassBrush, glassBorder, {
                     val newId = pages.size + 1
-                    pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background, customBackgroundColor = currentPage.customBackgroundColor, isGridVisible = currentPage.isGridVisible))
+                    pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background, customBackgroundColor = currentPage.customBackgroundColor))
                     currentPageIdx = pages.lastIndex
                 }) {
                     PlusPageIcon(MsColors.InkDark, (23f * uiScale).dp)

@@ -87,6 +87,7 @@ class RestClassroomBackend : ClassroomBackend {
                     put("present", student.present)
                     put("performancePct", student.performancePct)
                     put("remarks", student.remarks)
+                    if (student.phone.isNotBlank()) put("phone", student.phone)
                 }.toString()
                 val conn = (URL("$base/students").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -220,6 +221,11 @@ class FirebaseClassroomBackend(
         } else {
             o.optBoolean("online", o.optBoolean("present", false))
         }
+        val phoneVal = o.optString("phone", "")
+            .ifBlank { o.optString("mobile", "") }
+            .ifBlank { o.optString("phoneNumber", "") }
+            .ifBlank { o.optString("number", "") }
+            .ifBlank { if (id.filter { it.isDigit() }.length >= 10) id else "" }
         return StudentProfile(
             id = id,
             name = o.optString("name", "Student"),
@@ -227,7 +233,8 @@ class FirebaseClassroomBackend(
             classId = classId,
             present = isOnline,
             performancePct = o.optInt("performancePct", 85),
-            remarks = o.optString("remarks", "")
+            remarks = o.optString("remarks", ""),
+            phone = phoneVal
         )
     }
 
@@ -410,7 +417,11 @@ class FirebaseClassroomBackend(
                             text = o.optString("text", ""),
                             attachmentName = if (o.has("attachmentName")) o.optString("attachmentName") else null,
                             timestampMs = o.optLong("timestampMs", System.currentTimeMillis()),
-                            status = DeliveryStatus.SYNCED_TO_BACKEND
+                            status = DeliveryStatus.SYNCED_TO_BACKEND,
+                            senderPhone = o.optString("senderPhone", "")
+                                .ifBlank { o.optString("phone", "") }
+                                .ifBlank { o.optString("mobile", "") },
+                            senderId = o.optString("senderId", "")
                         )
                     )
                 }

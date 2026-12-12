@@ -44,7 +44,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.input.ImeAction
+import com.rocksky.msboard.model.isDeveloperPhone
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -93,9 +99,11 @@ import java.util.Locale
 
 private val ControlNavy = Color(0xFF0F172A)
 private val ControlBlue = Color(0xFF2563EB)
-private val IceGlassBg = Brush.verticalGradient(listOf(Color(0xF0F4F9FF), Color(0xE8E2EEFF)))
-private val IcePanelBg = Brush.verticalGradient(listOf(Color(0xDCFFFFFF), Color(0xCCEDF5FF)))
-private val IceBorder = Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xAA93C5FD), Color(0xEBFFFFFF)))
+private val TeacherGold = Color(0xFFD97706)
+private val TeacherGoldLight = Color(0xFFF59E0B)
+private val IceGlassBg = Brush.verticalGradient(listOf(Color(0xF5F6FAFF), Color(0xEBE4F0FF)))
+private val IcePanelBg = Brush.verticalGradient(listOf(Color(0xE8FFFFFF), Color(0xD9EFF6FF)))
+private val IceBorder = Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xB893C5FD), Color(0xF0FFFFFF)))
 
 @Composable
 fun ClassroomControlPanel(
@@ -180,6 +188,15 @@ fun ClassroomControlPanel(
         repo.messages.filter { it.classId == cls.id }
     }
     val onlineCount = classStudents.count { it.present }
+    val devStudentIds = remember(classStudents) {
+        classStudents.filter { isDeveloperPhone(it.phone) || isDeveloperPhone(it.id) }.map { it.id }.toSet()
+    }
+    val devStudentNames = remember(classStudents) {
+        classStudents.filter { isDeveloperPhone(it.phone) || isDeveloperPhone(it.id) }
+            .map { it.name.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
     val chatListState = rememberLazyListState()
 
     LaunchedEffect(classMessages.size) {
@@ -634,13 +651,22 @@ fun ClassroomControlPanel(
                                 }
                             }
                             items(classStudents, key = { it.id }) { stu ->
+                                val isDev = isDeveloperPhone(stu.phone) || isDeveloperPhone(stu.id)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x140F172A))
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xEAFFFFFF))
-                                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(14.dp))
+                                        .shadow(if (isDev) 6.dp else 3.dp, RoundedCornerShape(16.dp), ambientColor = if (isDev) Color(0x336366F1) else Color(0x180F172A))
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (isDev) Brush.horizontalGradient(listOf(Color(0xF5FFFFFF), Color(0xFFEFF6FF)))
+                                            else Brush.horizontalGradient(listOf(Color(0xF2FFFFFF), Color(0xE6F8FAFC)))
+                                        )
+                                        .border(
+                                            width = if (isDev) 1.2.dp else 1.dp,
+                                            brush = if (isDev) Brush.linearGradient(listOf(Color(0x99818CF8), Color(0x99F59E0B)))
+                                            else Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0x99CBD5E1))),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
                                         .clickable {
                                             scope.launch {
                                                 repo.toggleAttendance(stu.id)
@@ -651,16 +677,25 @@ fun ClassroomControlPanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Person3DAvatar(sizeDp = 24)
-                                    Text(
-                                        text = stu.name,
-                                        color = ControlNavy,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Letter3DAvatar(name = stu.name, sizeDp = 28)
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = stu.name,
+                                            color = Color.Black,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isDev) {
+                                            AnimatedDeveloperTag(compact = true)
+                                        }
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -684,20 +719,22 @@ fun ClassroomControlPanel(
                         }
                     }
 
-                    // RIGHT COLUMN: CHATS (LIVE)
+                    // RIGHT COLUMN: CONNECTED CHATS (LIVE) — iOS 27 3D FROSTED GLASS
                     Column(
                         modifier = Modifier
                             .weight(1.12f)
                             .fillMaxHeight()
-                            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x1E0284C7))
-                            .clip(RoundedCornerShape(18.dp))
+                            .shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x280284C7))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(IcePanelBg)
-                            .border(1.2.dp, Color(0xCCFFFFFF), RoundedCornerShape(18.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                            .border(1.3.dp, IceBorder, RoundedCornerShape(20.dp))
                     ) {
+                        // Connected Glass Header
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Brush.horizontalGradient(listOf(Color(0xEBFFFFFF), Color(0xD9EFF6FF))))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -711,104 +748,158 @@ fun ClassroomControlPanel(
                                 )
                             }
                             Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0x1822C55E))
+                                    .border(0.8.dp, Color(0x4422C55E), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+                                Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(Color(0xFF22C55E)))
                                 Text(
                                     text = "$onlineCount online",
-                                    fontSize = 10.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF16A34A)
+                                    color = Color(0xFF15803D)
                                 )
                             }
                         }
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xB3FFFFFF)))
 
-                        if (classMessages.isEmpty()) {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ChatBubblesIcon(ControlBlue)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text("No chat yet", color = ControlNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Text("Live class messages appear here", color = Color(0xFF64748B), fontSize = 10.sp)
+                        // Messages Area
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            if (classMessages.isEmpty()) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        ChatBubblesIcon(ControlBlue)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text("No chat yet", color = ControlNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Live class messages appear here", color = Color(0xFF64748B), fontSize = 10.sp)
+                                    }
                                 }
-                            }
-                        } else {
-                            LazyColumn(
-                                state = chatListState,
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(vertical = 2.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(classMessages, key = { it.id }) { msg ->
-                                    val isTeacher = msg.sender.equals("Teacher", ignoreCase = true)
-                                    val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(msg.timestampMs))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = if (isTeacher) Arrangement.End else Arrangement.Start,
-                                        verticalAlignment = Alignment.Bottom
-                                    ) {
-                                        if (!isTeacher) {
-                                            Person3DAvatar(sizeDp = 24)
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                        }
-                                        Column(
-                                            horizontalAlignment = if (isTeacher) Alignment.End else Alignment.Start,
-                                            modifier = Modifier.fillMaxWidth(0.82f)
+                            } else {
+                                LazyColumn(
+                                    state = chatListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    items(classMessages, key = { it.id }) { msg ->
+                                        val cleanSender = msg.sender.trim().ifBlank { "Student" }
+                                        val isTeacher = cleanSender.equals("Teacher", ignoreCase = true)
+                                        val isDevMsg = !isTeacher && (
+                                            isDeveloperPhone(msg.senderPhone) ||
+                                            isDeveloperPhone(msg.senderId) ||
+                                            devStudentIds.contains(msg.senderId) ||
+                                            devStudentNames.contains(cleanSender.lowercase())
+                                        )
+                                        val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(msg.timestampMs))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = if (isTeacher) Arrangement.End else Arrangement.Start,
+                                            verticalAlignment = Alignment.Bottom
                                         ) {
-                                            Text(
-                                                text = "${msg.sender} • $timeStr",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF64748B)
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x1A2563EB))
-                                                    .clip(
-                                                        RoundedCornerShape(
-                                                            topStart = 14.dp,
-                                                            topEnd = 14.dp,
-                                                            bottomStart = if (isTeacher) 14.dp else 4.dp,
-                                                            bottomEnd = if (isTeacher) 4.dp else 14.dp
-                                                        )
-                                                    )
-                                                    .background(
-                                                        if (isTeacher) Brush.horizontalGradient(listOf(Color(0xFF93C5FD), Color(0xFFBFDBFE)))
-                                                        else Brush.horizontalGradient(listOf(Color(0xF5FFFFFF), Color(0xE8F1F5F9)))
-                                                    )
-                                                    .border(
-                                                        1.dp,
-                                                        if (isTeacher) Color(0xFF60A5FA) else Color(0xCCFFFFFF),
-                                                        RoundedCornerShape(
-                                                            topStart = 14.dp,
-                                                            topEnd = 14.dp,
-                                                            bottomStart = if (isTeacher) 14.dp else 4.dp,
-                                                            bottomEnd = if (isTeacher) 4.dp else 14.dp
-                                                        )
-                                                    )
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = msg.text,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = ControlNavy
-                                                )
+                                            if (!isTeacher) {
+                                                Letter3DAvatar(name = cleanSender, sizeDp = 26)
+                                                Spacer(modifier = Modifier.width(6.dp))
                                             }
-                                        }
-                                        if (isTeacher) {
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(24.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFDBEAFE))
-                                                    .border(1.dp, Color(0xFF93C5FD), CircleShape),
-                                                contentAlignment = Alignment.Center
+                                            Column(
+                                                horizontalAlignment = if (isTeacher) Alignment.End else Alignment.Start,
+                                                modifier = Modifier.fillMaxWidth(0.84f)
                                             ) {
-                                                GradCap3DIcon(sizeDp = 14)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    if (isTeacher) {
+                                                        Text(
+                                                            text = "Teacher",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = TeacherGold
+                                                        )
+                                                    } else {
+                                                        Text(
+                                                            text = cleanSender,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.Black
+                                                        )
+                                                        if (isDevMsg) {
+                                                            AnimatedDeveloperTag(compact = true)
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "• $timeStr",
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = Color(0xFF64748B)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .shadow(
+                                                            elevation = 4.dp,
+                                                            shape = RoundedCornerShape(
+                                                                topStart = 15.dp,
+                                                                topEnd = 15.dp,
+                                                                bottomStart = if (isTeacher) 15.dp else 4.dp,
+                                                                bottomEnd = if (isTeacher) 4.dp else 15.dp
+                                                            ),
+                                                            ambientColor = if (isTeacher) Color(0x282563EB) else Color(0x180F172A)
+                                                        )
+                                                        .clip(
+                                                            RoundedCornerShape(
+                                                                topStart = 15.dp,
+                                                                topEnd = 15.dp,
+                                                                bottomStart = if (isTeacher) 15.dp else 4.dp,
+                                                                bottomEnd = if (isTeacher) 4.dp else 15.dp
+                                                            )
+                                                        )
+                                                        .background(
+                                                            if (isTeacher) Brush.linearGradient(listOf(Color(0xFFE0F2FE), Color(0xFFBFDBFE)))
+                                                            else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xEDF1F5F9)))
+                                                        )
+                                                        .border(
+                                                            1.dp,
+                                                            if (isTeacher) Color(0xFF60A5FA) else Color(0xE6FFFFFF),
+                                                            RoundedCornerShape(
+                                                                topStart = 15.dp,
+                                                                topEnd = 15.dp,
+                                                                bottomStart = if (isTeacher) 15.dp else 4.dp,
+                                                                bottomEnd = if (isTeacher) 4.dp else 15.dp
+                                                            )
+                                                        )
+                                                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                                                ) {
+                                                    Text(
+                                                        text = msg.text,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = ControlNavy
+                                                    )
+                                                }
+                                            }
+                                            if (isTeacher) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .shadow(4.dp, CircleShape, ambientColor = Color(0x44F59E0B))
+                                                        .clip(CircleShape)
+                                                        .background(Brush.linearGradient(listOf(Color(0xFFFEF3C7), Color(0xFFFDE68A))))
+                                                        .border(1.dp, Color(0xFFF59E0B), CircleShape),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    GradCap3DIcon(sizeDp = 14)
+                                                }
                                             }
                                         }
                                     }
@@ -825,13 +916,29 @@ fun ClassroomControlPanel(
                                 text = "${typingNames.joinToString(", ")} typing...",
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = ControlBlue
+                                color = ControlBlue,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                             )
                         }
 
-                        // BOTTOM FROSTED INPUT BAR
+                        // CONNECTED FROSTED GLASS INPUT BAR (docked flush with chat section)
+                        val sendCurrentMessage = {
+                            if (chatInput.isNotBlank()) {
+                                val txt = chatInput.trim()
+                                chatInput = ""
+                                scope.launch {
+                                    repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
+                                    repo.sendMessage(cls.id, "Teacher", txt)
+                                    refreshTick++
+                                }
+                            }
+                        }
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xB8FFFFFF)))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(Color(0xE8F8FBFF), Color(0xF5FFFFFF))))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -839,10 +946,10 @@ fun ClassroomControlPanel(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp)
-                                    .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x140F172A))
+                                    .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x180284C7))
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xF5FFFFFF))
-                                    .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
+                                    .background(Color(0xFAFFFFFF))
+                                    .border(1.1.dp, Color(0xCC93C5FD), RoundedCornerShape(999.dp))
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -856,6 +963,8 @@ fun ClassroomControlPanel(
                                         value = chatInput,
                                         onValueChange = { chatInput = it },
                                         singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        keyboardActions = KeyboardActions(onSend = { sendCurrentMessage() }),
                                         textStyle = TextStyle(color = ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                                         cursorBrush = SolidColor(ControlBlue),
                                         modifier = Modifier.fillMaxWidth()
@@ -867,19 +976,9 @@ fun ClassroomControlPanel(
                                     .size(38.dp)
                                     .shadow(8.dp, CircleShape, ambientColor = Color(0x552563EB))
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
-                                    .border(1.dp, Color(0x99FFFFFF), CircleShape)
-                                    .clickable {
-                                        if (chatInput.isNotBlank()) {
-                                            val txt = chatInput.trim()
-                                            chatInput = ""
-                                            scope.launch {
-                                                repo.setTypingStatus(cls.id, "TEACHER", "Teacher", false)
-                                                repo.sendMessage(cls.id, "Teacher", txt)
-                                                refreshTick++
-                                            }
-                                        }
-                                    },
+                                    .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
+                                    .border(1.2.dp, Color(0xB3FFFFFF), CircleShape)
+                                    .clickable { sendCurrentMessage() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 PaperPlaneIcon(Color.White)
@@ -1137,5 +1236,157 @@ private fun ChatBubblesIcon(tint: Color) {
         for (x in listOf(0.28f, 0.42f, 0.56f)) {
             drawCircle(Color.White, w * 0.04f, Offset(w * x, h * 0.36f))
         }
+    }
+}
+
+
+// Curated 26 A-Z iOS 27 3D Jewel Gradient Palette (auto-assigned by student's first letter)
+private val Letter3DPalette = listOf(
+    Pair(Color(0xFF38BDF8), Color(0xFF0284C7)), // A
+    Pair(Color(0xFF818CF8), Color(0xFF4F46E5)), // B
+    Pair(Color(0xFF34D399), Color(0xFF059669)), // C
+    Pair(Color(0xFFFBBF24), Color(0xFFD97706)), // D
+    Pair(Color(0xFFF472B6), Color(0xFFDB2777)), // E
+    Pair(Color(0xFFA78BFA), Color(0xFF7C3AED)), // F
+    Pair(Color(0xFF2DD4BF), Color(0xFF0D9488)), // G
+    Pair(Color(0xFFFB7185), Color(0xFFE11D48)), // H
+    Pair(Color(0xFF60A5FA), Color(0xFF2563EB)), // I
+    Pair(Color(0xFF4ADE80), Color(0xFF16A34A)), // J
+    Pair(Color(0xFFF97316), Color(0xFFEA580C)), // K
+    Pair(Color(0xFF22D3EE), Color(0xFF0891B2)), // L
+    Pair(Color(0xFFC084FC), Color(0xFF9333EA)), // M
+    Pair(Color(0xFFFACC15), Color(0xFFCA8A04)), // N
+    Pair(Color(0xFF38BDF8), Color(0xFF1D4ED8)), // O
+    Pair(Color(0xFFEC4899), Color(0xFFBE185D)), // P
+    Pair(Color(0xFF10B981), Color(0xFF047857)), // Q
+    Pair(Color(0xFFEF4444), Color(0xFFB91C1C)), // R
+    Pair(Color(0xFF6366F1), Color(0xFF4338CA)), // S
+    Pair(Color(0xFF14B8A6), Color(0xFF0F766E)), // T
+    Pair(Color(0xFFF59E0B), Color(0xFFB45309)), // U
+    Pair(Color(0xFF8B5CF6), Color(0xFF6D28D9)), // V
+    Pair(Color(0xFF06B6D4), Color(0xFF0E7490)), // W
+    Pair(Color(0xFFF43F5E), Color(0xFF9F1239)), // X
+    Pair(Color(0xFF84CC16), Color(0xFF4D7C0F)), // Y
+    Pair(Color(0xFF3B82F6), Color(0xFF1E40AF))  // Z
+)
+
+@Composable
+private fun Letter3DAvatar(name: String, sizeDp: Int = 26) {
+    val ch = name.trim().firstOrNull()?.uppercaseChar() ?: 'S'
+    val letter = if (ch in 'A'..'Z') ch else '#'
+    val idx = if (ch in 'A'..'Z') (ch - 'A') else 18
+    val (topCol, botCol) = Letter3DPalette[idx]
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .shadow(5.dp, CircleShape, ambientColor = botCol.copy(alpha = 0.45f))
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(topCol, botCol), Offset.Zero, Offset(sizeDp * 2f, sizeDp * 2f)))
+            .border(1.1.dp, Color(0xB3FFFFFF), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            // 3D top specular glass highlight
+            drawOval(
+                brush = Brush.verticalGradient(listOf(Color(0x88FFFFFF), Color.Transparent)),
+                topLeft = Offset(w * 0.16f, h * 0.07f),
+                size = Size(w * 0.68f, h * 0.36f)
+            )
+            // Bottom rim bounce light
+            drawArc(
+                color = Color(0x44FFFFFF),
+                startAngle = 25f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(w * 0.10f, h * 0.10f),
+                size = Size(w * 0.80f, h * 0.80f),
+                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
+            )
+        }
+        Text(
+            text = letter.toString(),
+            color = Color.White,
+            fontSize = (sizeDp * 0.46f).sp,
+            fontWeight = FontWeight.ExtraBold,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = Color(0x66000000),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 3f
+                )
+            )
+        )
+    }
+}
+
+@Composable
+private fun AnimatedDev3DIcon(sizeDp: Int = 14) {
+    val inf = rememberInfiniteTransition(label = "dev3dIcon")
+    val pulse by inf.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "devPulse"
+    )
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .graphicsLayer { scaleX = pulse; scaleY = pulse },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            // 3D isometric rounded cube base
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFF59E0B))),
+                topLeft = Offset(w * 0.06f, h * 0.06f),
+                size = Size(w * 0.88f, h * 0.88f),
+                cornerRadius = CornerRadius(w * 0.28f)
+            )
+            // Code brackets </>
+            val sw = (w * 0.13f).coerceAtLeast(1.4f)
+            val ink = Color(0xFF1E1B4B)
+            drawLine(ink, Offset(w * 0.36f, h * 0.32f), Offset(w * 0.20f, h * 0.50f), sw, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.20f, h * 0.50f), Offset(w * 0.36f, h * 0.68f), sw, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.64f, h * 0.32f), Offset(w * 0.80f, h * 0.50f), sw, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.80f, h * 0.50f), Offset(w * 0.64f, h * 0.68f), sw, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.55f, h * 0.26f), Offset(w * 0.45f, h * 0.74f), sw, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun AnimatedDeveloperTag(compact: Boolean = false) {
+    val inf = rememberInfiniteTransition(label = "devTagShimmer")
+    val shift by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 160f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse),
+        label = "devTagShift"
+    )
+    Row(
+        modifier = Modifier
+            .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x666366F1))
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF4F46E5), Color(0xFF9333EA), Color(0xFFF59E0B)),
+                    start = Offset(shift - 80f, 0f),
+                    end = Offset(shift + 90f, 40f)
+                )
+            )
+            .border(0.9.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
+            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        AnimatedDev3DIcon(sizeDp = if (compact) 11 else 13)
+        Text(
+            text = "Developer",
+            color = Color.White,
+            fontSize = if (compact) 8.sp else 9.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
