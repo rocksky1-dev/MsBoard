@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.Slider
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -1611,8 +1614,8 @@ fun MsBoardScreen() {
         val hScale = maxHeight.value / 640f
         val uiScale = kotlin.math.min(wScale, hScale).coerceIn(0.62f, 1.45f)
         val sqSize = (50f * uiScale).dp
-        val dockH = (64f * uiScale).coerceAtLeast(52f).dp
-        val iconSz = (18f * uiScale).dp
+        val dockH = (66f * uiScale).coerceAtLeast(58f).dp
+        val iconSz = (26f * uiScale).dp
         val labelSp = (9.5f * uiScale).sp
 
         fun geomScreenToBoard(screenPt: Offset): Offset {
@@ -2450,7 +2453,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (96f * uiScale).dp, bottom = (70f * uiScale).dp)
+                    .padding(start = (82f * uiScale).dp, bottom = (76f * uiScale).dp)
             )
         }
 
@@ -2737,48 +2740,85 @@ fun MsBoardScreen() {
                             .height((28f * uiScale).dp)
                             .background(Color(0x4494A3B8))
                     )
-                    ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
-                    ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, labelSp, {
-                        activeTool = DockTool.PEN
-                        activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
-                    }) { PenToolIcon(it, iconSz) }
-                    ScaledToolBtn("Eraser", activeTool == DockTool.ERASER, uiScale, labelSp, {
-                        activeTool = DockTool.ERASER
-                        activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
-                    }) { EraserToolIcon(it, iconSz) }
-                    ScaledToolBtn("Clear All", false, uiScale, labelSp, {
-                        mutatePage { cur ->
-                            cur.copy(
-                                strokes = emptyList(),
-                                textItems = emptyList(),
-                                models3D = emptyList(),
-                                sketchfabModels = emptyList(),
-                                images = emptyList()
-                            )
+                    val toolSlotW = (54f * uiScale).dp
+                    val toolGap = (2f * uiScale).dp
+                    val activeToolIdx = when (activeTool) {
+                        DockTool.SELECT -> 0
+                        DockTool.PEN -> 1
+                        DockTool.ERASER -> 2
+                        DockTool.SHAPES -> 4
+                        DockTool.MODEL_3D -> 5
+                        DockTool.GEOMETRY -> 6
+                        DockTool.INSERT -> 7
+                        DockTool.MORE -> 8
+                    }
+                    val bubbleOffsetX by animateDpAsState(
+                        targetValue = (toolSlotW + toolGap) * activeToolIdx,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                        label = "dockBubbleX"
+                    )
+                    val dockDensity = LocalDensity.current
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    translationX = with(dockDensity) { bubbleOffsetX.toPx() }
+                                }
+                                .width(toolSlotW)
+                                .height(dockH - (8f * uiScale).dp)
+                                .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x660284C7), spotColor = Color(0x660284C7))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MsColors.LiquidGlassActiveFill)
+                                .border(1.3.dp, MsColors.LiquidGlassActiveBorder, RoundedCornerShape(14.dp))
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(toolGap),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
+                            ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.PEN
+                                activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
+                            }) { PenToolIcon(it, iconSz) }
+                            ScaledToolBtn("Eraser", activeTool == DockTool.ERASER, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.ERASER
+                                activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
+                            }) { EraserToolIcon(it, iconSz) }
+                            ScaledToolBtn("Clear All", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                mutatePage { cur ->
+                                    cur.copy(
+                                        strokes = emptyList(),
+                                        textItems = emptyList(),
+                                        models3D = emptyList(),
+                                        sketchfabModels = emptyList(),
+                                        images = emptyList()
+                                    )
+                                }
+                                selectedStrokeId = null
+                                activePopup = ActivePopup.NONE
+                            }) { ClearBoardIcon(it, iconSz) }
+                            ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.SHAPES
+                                activePopup = if (activePopup == ActivePopup.SHAPES) ActivePopup.NONE else ActivePopup.SHAPES
+                            }) { ShapesToolIcon(it, iconSz) }
+                            ScaledToolBtn("3D Model", activeTool == DockTool.MODEL_3D, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.MODEL_3D
+                                activePopup = if (activePopup == ActivePopup.MODEL_3D) ActivePopup.NONE else ActivePopup.MODEL_3D
+                            }) { Cube3DIcon(it, iconSz) }
+                            ScaledToolBtn("Geometry", activeTool == DockTool.GEOMETRY, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.GEOMETRY
+                                activePopup = if (activePopup == ActivePopup.GEOMETRY) ActivePopup.NONE else ActivePopup.GEOMETRY
+                            }) { GeometryToolIcon(it, iconSz) }
+                            ScaledToolBtn("Insert", activeTool == DockTool.INSERT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.INSERT
+                                activePopup = if (activePopup == ActivePopup.INSERT) ActivePopup.NONE else ActivePopup.INSERT
+                            }) { InsertPlusBoxIcon(it, iconSz) }
+                            ScaledToolBtn("More", activeTool == DockTool.MORE, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                activeTool = DockTool.MORE
+                                activePopup = if (activePopup == ActivePopup.MORE) ActivePopup.NONE else ActivePopup.MORE
+                            }) { MoreDotsIcon(it, iconSz) }
                         }
-                        selectedStrokeId = null
-                        activePopup = ActivePopup.NONE
-                    }) { ClearBoardIcon(it, iconSz) }
-                    ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, labelSp, {
-                        activeTool = DockTool.SHAPES
-                        activePopup = if (activePopup == ActivePopup.SHAPES) ActivePopup.NONE else ActivePopup.SHAPES
-                    }) { ShapesToolIcon(it, iconSz) }
-                    ScaledToolBtn("3D Model", activeTool == DockTool.MODEL_3D, uiScale, labelSp, {
-                        activeTool = DockTool.MODEL_3D
-                        activePopup = if (activePopup == ActivePopup.MODEL_3D) ActivePopup.NONE else ActivePopup.MODEL_3D
-                    }) { Cube3DIcon(it, iconSz) }
-                    ScaledToolBtn("Geometry", activeTool == DockTool.GEOMETRY, uiScale, labelSp, {
-                        activeTool = DockTool.GEOMETRY
-                        activePopup = if (activePopup == ActivePopup.GEOMETRY) ActivePopup.NONE else ActivePopup.GEOMETRY
-                    }) { GeometryToolIcon(it, iconSz) }
-                    ScaledToolBtn("Insert", activeTool == DockTool.INSERT, uiScale, labelSp, {
-                        activeTool = DockTool.INSERT
-                        activePopup = if (activePopup == ActivePopup.INSERT) ActivePopup.NONE else ActivePopup.INSERT
-                    }) { InsertPlusBoxIcon(it, iconSz) }
-                    ScaledToolBtn("More", activeTool == DockTool.MORE, uiScale, labelSp, {
-                        activeTool = DockTool.MORE
-                        activePopup = if (activePopup == ActivePopup.MORE) ActivePopup.NONE else ActivePopup.MORE
-                    }) { MoreDotsIcon(it, iconSz) }
+                    }
                 }
 
                 // Glowing 3D Robot AI Icon
@@ -3075,29 +3115,32 @@ private fun ScaledToolBtn(
     label: String,
     selected: Boolean,
     uiScale: Float,
+    slotWidth: Dp,
+    slotHeight: Dp,
     labelSp: androidx.compose.ui.unit.TextUnit,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
     val tint = if (selected) MsColors.SelectBlue else MsColors.InkDark
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.08f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "dockIconScale"
+    )
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) MsColors.LiquidGlassActiveFill
-                else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-            )
-            .then(
-                if (selected) Modifier.border(1.dp, MsColors.LiquidGlassActiveBorder, RoundedCornerShape(12.dp))
-                else Modifier
-            )
+            .width(slotWidth)
+            .height(slotHeight)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = (7f * uiScale).dp, vertical = (2f * uiScale).dp),
+            .padding(horizontal = (2f * uiScale).dp, vertical = (2f * uiScale).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        icon(tint)
-        Spacer(modifier = Modifier.height(1.dp))
+        Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+            icon(tint)
+        }
+        Spacer(modifier = Modifier.height(2.dp))
         Text(label, color = tint, fontSize = labelSp, lineHeight = labelSp * 1.1f, maxLines = 1, softWrap = false, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
@@ -3466,17 +3509,41 @@ private fun OfflineShapePickerOverlay(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Canvas(modifier = Modifier.size(54.dp)) {
-                        val sx = size.width / 100f
-                        val sy = size.height / 100f
-                        for (st in cand.previewStrokes) {
-                            if (st.points.size < 2) continue
-                            val p = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(st.points.first().x * sx, st.points.first().y * sy)
-                                for (i in 1 until st.points.size) lineTo(st.points[i].x * sx, st.points[i].y * sy)
+                        val allPts = cand.previewStrokes.flatMap { it.points }
+                        if (allPts.isNotEmpty()) {
+                            var minX = Float.POSITIVE_INFINITY
+                            var maxX = Float.NEGATIVE_INFINITY
+                            var minY = Float.POSITIVE_INFINITY
+                            var maxY = Float.NEGATIVE_INFINITY
+                            for (pt in allPts) {
+                                if (pt.x < minX) minX = pt.x
+                                if (pt.x > maxX) maxX = pt.x
+                                if (pt.y < minY) minY = pt.y
+                                if (pt.y > maxY) maxY = pt.y
                             }
-                            val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
-                            val previewCol = if (lum > 0.85f) Color(0xFF0284C7) else st.color
-                            drawPath(p, previewCol, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+                            val bw = (maxX - minX).coerceAtLeast(1f)
+                            val bh = (maxY - minY).coerceAtLeast(1f)
+                            val pad = with(density) { 5.dp.toPx() }
+                            val availW = (size.width - pad * 2f).coerceAtLeast(8f)
+                            val availH = (size.height - pad * 2f).coerceAtLeast(8f)
+                            val scale = kotlin.math.min(availW / bw, availH / bh)
+                            val bCx = (minX + maxX) * 0.5f
+                            val bCy = (minY + maxY) * 0.5f
+                            val cCx = size.width * 0.5f
+                            val cCy = size.height * 0.5f
+                            val strokePx = with(density) { 2.4.dp.toPx() }
+                            for (st in cand.previewStrokes) {
+                                if (st.points.size < 2) continue
+                                val p = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo((st.points.first().x - bCx) * scale + cCx, (st.points.first().y - bCy) * scale + cCy)
+                                    for (i in 1 until st.points.size) {
+                                        lineTo((st.points[i].x - bCx) * scale + cCx, (st.points[i].y - bCy) * scale + cCy)
+                                    }
+                                }
+                                val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+                                val previewCol = if (lum > 0.78f) Color(0xFF0284C7) else st.color
+                                drawPath(p, previewCol, style = Stroke(width = strokePx, cap = StrokeCap.Round))
+                            }
                         }
                     }
                     Text(

@@ -29,6 +29,7 @@ object AiToolCatalog {
         ToolSpec("add_definition_card", "Write term and definition card", mapOf("term" to "string", "definition" to "string", "x" to "number", "y" to "number")),
         ToolSpec("add_hindi_text", "Write Hindi Devanagari text on board with optional font", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string", "fontSizeSp" to "number", "font" to "string")),
         ToolSpec("edit_text_item", "Update existing text item by id from BOARD_JSON", mapOf("id" to "number", "newText" to "string")),
+        ToolSpec("translate_board_region", "Translate text visible on board screenshot (Hindi/English/any language) and place translated text at exact normalized screen coordinates (normX, normY in 0.0..1.0) with matching background cover.", mapOf("translatedText" to "string", "normX" to "number", "normY" to "number", "itemId" to "number", "fontSizeSp" to "number", "colorHex" to "string", "bgColorHex" to "string", "font" to "string")),
         ToolSpec("resize_text_item", "Change font size of existing text item", mapOf("id" to "number", "scale" to "number")),
 
         // === 2. STEP-BY-STEP QUESTION SOLVING & ASSESSMENT (10) ===
@@ -199,7 +200,7 @@ object AiToolCatalog {
             "hindi", "color", "pen", "brush", "background", "theme", "zoom", "undo", "redo",
             "save", "search", "wiki", "youtube", "browser", "mind map", "art", "mandala", "blueprint",
             "image", "photo", "science", "cell", "animal", "character", "kholo", "chala", "start",
-            "stop", "reset", "check", "dekho", "inspect", "highlight", "outline", "theorem", "pythagoras", "perimeter", "area", "volume", "radius", "diameter", "chord", "tangent", "sin", "cos", "tan", "quadratic", "parabola", "bisector", "congruent", "isosceles", "equilateral", "hypotenuse", "mensuration", "trigonometry", "coordinate", "cylinder", "cone", "sphere", "cube", "send", "bhej", "bhj", "class", "student"
+            "stop", "reset", "check", "dekho", "inspect", "highlight", "outline", "theorem", "pythagoras", "perimeter", "area", "volume", "radius", "diameter", "chord", "tangent", "sin", "cos", "tan", "quadratic", "parabola", "bisector", "congruent", "isosceles", "equilateral", "hypotenuse", "mensuration", "trigonometry", "coordinate", "cylinder", "cone", "sphere", "cube", "send", "bhej", "bhj", "class", "student", "translate", "translation", "anuvad", "hindi me", "english me", "bhasha", "language", "karke de"
         )
         return keywords.any { q.contains(it) }
     }

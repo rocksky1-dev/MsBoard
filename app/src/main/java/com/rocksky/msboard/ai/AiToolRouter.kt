@@ -37,6 +37,7 @@ object AiToolRouter {
         "If the user writes in Hindi, reply in clear Hindi or Hinglish. If the user writes in English, reply in clean, natural English. Keep answers clear, concise, and easy to read. " +
         "STRICT SCOPE RULE (CRITICAL): Do ONLY what the user explicitly asked for! If the user asks ONLY to draw/place/show a diagram, animal, fruit, character, or 3D model (e.g. 'plant cell ka diagram laga', 'heart diagram dikhao', 'mango draw kar'), ONLY draw/insert that diagram cleanly — do NOT write unrequested explanations, definitions, or bullet lists on the board or long essays in chat! " +
         "CHAT vs BOARD RULE: For normal non-diagram questions, answer in chat text. HOWEVER, whenever the user asks ANY math, geometry, trigonometry, mensuration, coordinate, or physics question where a diagram helps (e.g. Pythagoras, ΔABC proof, circle tangent, area/volume, quadratic), PROACTIVELY draw the clean labeled diagram on the board alongside the solution! " +
+        "BOARD TRANSLATOR RULE: When the user asks to translate text on the board/screen/slide/PDF (e.g. 'hindi ko english me translate kar', 'translate this board to English'), FIRST inspect the live board screenshot via analyze_board_image (if not already attached), read every visible word/sentence accurately, and call translate_board_region(translatedText=..., normX=..., normY=..., itemId=-1 or matching text item id from BOARD_JSON, fontSizeSp=..., colorHex=..., bgColorHex=..., font='modern_clean') for each text block so the translation lands cleanly at the exact same screen position with a matching background cover! " +
         "CLASSROOM PPT SEND RULE: When the user asks to send/share the PPT to class/students (e.g. 'ppt bhej de', 'send ppt'), inspect BOARD_JSON / list_pages, guess a crisp short 2-4 word title (e.g. 'Cell Biology', 'Optics Notes'), and call send_ppt_to_class(title=..., className=...). " +
         "PLAIN MATH & CLEAN FORMAT RULE (CRITICAL): NEVER output raw LaTeX (\\frac, \\sqrt, \\int, \\sum, \\times, \\cdot, $...$, \\[...\\]), markdown (**bold**, ##, ```), or raw escape characters in chat or board text. Always use clean Unicode math like d/dx, ∫, √, x², x³, π, θ, ×, ÷, ≤, ≥, ≠, →, Δ. " +
         "BOARD COLOR & MULTI-COLOR RULE: Always inspect is_dark_background and recommended_colors in BOARD_JSON! On dark boards (DARK_SLATE, BLACKBOARD), pick bright contrasting colors like white, yellow, cyan, lime, orange, pink, or rainbow/multicolor (NEVER black). On light boards, pick black, blue, red, green, or purple. You can also call set_pen_color with 'rainbow' or pass color='rainbow' to draw_stroke/draw_shape for multi-color drawing. " +
@@ -381,7 +382,7 @@ object AiToolRouter {
                             (planSteps.takeLast(2) + "▶ $liveActionLine").joinToString("\n")
                         )
                         val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
-                        val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
+                        val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "translate_board_region", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
                         val toolResult = when {
                             didSelfCheck && isBoardWriteTool(name) && !isLayoutFixTool ->
                                 """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
@@ -750,6 +751,25 @@ object AiToolRouter {
                 val newText = args.optString("newText", "")
                 val ok = actions.editTextItem(id, newText)
                 "{\"status\":\"${if (ok) "ok" else "not_found"}\"}"
+            }
+            "translate_board_region" -> {
+                val translated = cleanBoardText(args.optString("translatedText", ""))
+                val itemId = args.optLong("itemId", -1L)
+                if (itemId > 0L && actions.editTextItem(itemId, translated)) {
+                    okJson("translated_item", translated)
+                } else {
+                    val boardW = activeMetrics.widthPx.coerceAtLeast(1080f)
+                    val boardH = activeMetrics.heightPx.coerceAtLeast(640f)
+                    val px = args.optDouble("normX", 0.15).toFloat().coerceIn(0.02f, 0.90f) * boardW
+                    val py = args.optDouble("normY", 0.22).toFloat().coerceIn(0.04f, 0.84f) * boardH
+                    val fontSize = args.optDouble("fontSizeSp", 18.0).toFloat().coerceIn(12f, 44f)
+                    val fgColor = parseColor(args.optString("colorHex", "black"))
+                    val bgRaw = args.optString("bgColorHex", "").trim()
+                    val bgColor = if (bgRaw.isNotBlank()) parseColor(bgRaw) else null
+                    val fontName = args.optString("font", "modern_clean")
+                    actions.drawText(translated, Offset(px, py), fgColor, fontSize, false, bgColor, fontName)
+                    okJson("translated", translated)
+                }
             }
             "resize_text_item" -> {
                 val id = args.optLong("id", -1L)
@@ -2035,7 +2055,7 @@ object AiToolRouter {
         return listOf(
             "board", "image", "png", "jpg", "photo", "diagram", "solve", "explain this",
             "check", "read", "analyze", "kya likha", "dekho", "likha", "batao",
-            "overlap", "layout", "screen", "canvas"
+            "overlap", "layout", "screen", "canvas", "translate", "translation", "anuvad", "hindi me", "english me", "bhasha", "language"
         ).any { q.contains(it) }
     }
 

@@ -174,15 +174,37 @@ object AiShapePenEngine {
             if (seenLower.add(key)) names.add(clean)
         }
 
-        // 1. Online AI ranked guesses + matching 1,170+ blueprints
+        // 1. If single-stroke geometric shape is clearly detected, put its exact geometric match #1 first!
+        val primaryGeomName = when (firstShape) {
+            ShapeKind.CIRCLE -> "Circle"
+            ShapeKind.ELLIPSE -> "Oval"
+            ShapeKind.SQUARE -> "Square"
+            ShapeKind.RECTANGLE -> "Rectangle"
+            ShapeKind.TRIANGLE -> "Triangle"
+            ShapeKind.RIGHT_TRIANGLE -> "Right Triangle"
+            ShapeKind.PENTAGON -> "Pentagon"
+            ShapeKind.HEXAGON -> "Hexagon"
+            ShapeKind.STAR -> "Star"
+            ShapeKind.HEART -> "Heart"
+            ShapeKind.DIAMOND, ShapeKind.RHOMBUS -> "Diamond"
+            ShapeKind.ARROW -> "Arrow"
+            ShapeKind.DOUBLE_ARROW -> "Double Arrow"
+            ShapeKind.LINE -> "Line"
+            else -> null
+        }
+        if (primaryGeomName != null) {
+            addUnique(primaryGeomName)
+        }
+
+        // 2. Online AI ranked guesses + matching 1,170+ blueprints
         for (aiGuess in aiRankedNames) {
             addUnique(aiGuess)
-            AiBlueprintEngine.search(aiGuess, limit = 3).forEach { bp ->
+            AiBlueprintEngine.search(aiGuess, limit = 2).forEach { bp ->
                 addUnique(bp.name)
             }
         }
 
-        // 2. Local geometric & aspect-ratio ranked guesses
+        // 3. Local geometric & aspect-ratio ranked guesses
         when (firstShape) {
             ShapeKind.CIRCLE -> names.addAll(listOf("Circle", "Oval", "Sun", "Apple", "Football", "Wall Clock", "Orange", "Earth Layers", "Boy", "Sunflower"))
             ShapeKind.ELLIPSE -> names.addAll(listOf("Oval", "Circle", "Mango", "Human Brain", "Goldfish", "Cloud", "Watermelon", "Human Eye", "Saturn", "Rocket"))

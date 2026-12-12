@@ -118,8 +118,8 @@ fun ClassroomControlPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
-    val panelW = (config.screenWidthDp * 0.88f).coerceIn(600f, 890f).dp
-    val panelH = (config.screenHeightDp * 0.72f).coerceIn(320f, 460f).dp
+    val panelW = (config.screenWidthDp * 0.78f).coerceIn(480f, 760f).dp
+    val panelH = (config.screenHeightDp * 0.62f).coerceIn(250f, 365f).dp
 
     var selectedClass by remember { mutableStateOf<ClassSection?>(repo.classes.firstOrNull()) }
     var chatInput by remember { mutableStateOf("") }
@@ -215,7 +215,7 @@ fun ClassroomControlPanel(
         // LEFT GLASS SIDEBAR: Select Class
         Column(
             modifier = Modifier
-                .width(178.dp)
+                .width(154.dp)
                 .fillMaxHeight()
                 .shadow(20.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x380284C7))
                 .clip(RoundedCornerShape(24.dp))
@@ -677,11 +677,10 @@ fun ClassroomControlPanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Letter3DAvatar(name = stu.name, sizeDp = 28)
-                                    Row(
+                                    Letter3DAvatar(name = stu.name, sizeDp = 26)
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = stu.name,
@@ -689,8 +688,7 @@ fun ClassroomControlPanel(
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (isDev) {
                                             AnimatedDeveloperTag(compact = true)
