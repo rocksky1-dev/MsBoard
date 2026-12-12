@@ -125,11 +125,14 @@ fun HamburgerMenuPopup(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        // Main Vertical Hamburger Menu Panel
+        val maxMenuH = (LocalConfiguration.current.screenHeightDp * 0.72f).coerceIn(220f, 440f).dp
+        // Main Vertical Hamburger Menu Panel (scrollable on any screen size)
         Column(
             modifier = Modifier
                 .width(226.dp)
+                .heightIn(max = maxMenuH)
                 .liquidGlass3D(cornerRadius = 20.dp, elevation = 20.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -189,11 +192,12 @@ fun HamburgerMenuPopup(
             Column(
                 modifier = Modifier
                     .width(panelWidth)
-                    .heightIn(max = 325.dp)
+                    .heightIn(max = maxMenuH)
                     .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x302563EB))
                     .clip(RoundedCornerShape(18.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEEF0F6FF))))
                     .border(1.2.dp, Color(0xFFBFDBFE), RoundedCornerShape(18.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {

@@ -116,6 +116,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -2572,6 +2573,7 @@ fun MsBoardScreen() {
         if (activePopup == ActivePopup.PAGES) {
             MsPagesDrawerPopup(
                 uiScale = uiScale,
+                popupBottomGap = popupBottomGap,
                 pages = pages,
                 currentPageIdx = currentPageIdx,
                 onSelectPage = { currentPageIdx = it },
@@ -2581,6 +2583,7 @@ fun MsBoardScreen() {
         if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CUSTOMIZE_UI && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN && activePopup != ActivePopup.AI && activePopup != ActivePopup.PAGES && activePopup != ActivePopup.MORE) {
             SharedDockPopupsOverlay(
                 uiScale = uiScale,
+                popupBottomGap = popupBottomGap,
                 scope = scope,
                 activePopup = activePopup,
                 onActivePopupChange = { activePopup = it },
@@ -2697,12 +2700,22 @@ fun MsBoardScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy((6f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                 val menuBg = if (activePopup == ActivePopup.MENU) MsColors.LiquidGlassActiveFill else glassBrush
                 GlassSquareBtn(sqSize, menuBg, if (activePopup == ActivePopup.MENU) MsColors.LiquidGlassActiveBorder else glassBorder, { menuStatusMsg = null; activePopup = if (activePopup == ActivePopup.MENU) ActivePopup.NONE else ActivePopup.MENU }) {
-                    MenuIcon(if (activePopup == ActivePopup.MENU) MsColors.SelectBlue else MsColors.InkDark, iconSz)
+                    Image(
+                        painter = painterResource(id = R.drawable.ms_icon_menu_3d),
+                        contentDescription = "Menu",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((28f * uiScale * dockBarScale).coerceIn(20f, 42f).dp)
+                    )
                 }
                 val compactBtnH = (46f * uiScale * dockBarScale * dockBreadthScale).coerceIn(34f, 78f).dp
                 val setBg = if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveFill else glassBrush
                 GlassSquareBtn(compactBtnH, setBg, if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveBorder else glassBorder, { settingsStatusNote = null; activePopup = if (activePopup == ActivePopup.SETTINGS) ActivePopup.NONE else ActivePopup.SETTINGS }) {
-                    SettingsIcon(if (activePopup == ActivePopup.SETTINGS) MsColors.SelectBlue else MsColors.InkDark, (18f * uiScale).dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ms_icon_settings_3d),
+                        contentDescription = "Settings",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((26f * uiScale * dockBarScale).coerceIn(20f, 40f).dp)
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -2711,12 +2724,13 @@ fun MsBoardScreen() {
                         .clickable { activePopup = if (activePopup == ActivePopup.CONTROL) ActivePopup.NONE else ActivePopup.CONTROL }
                         .padding(horizontal = (7.5f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp)
+                    horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.msboard_logo),
-                        contentDescription = "MsBoard",
-                        modifier = Modifier.size((21f * uiScale).dp).clip(RoundedCornerShape(7.dp))
+                        painter = painterResource(id = R.drawable.ms_icon_control_3d),
+                        contentDescription = "Control",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((24f * uiScale * dockBarScale).coerceIn(18f, 38f).dp)
                     )
                     Text("Control", color = MsColors.InkDark, fontSize = (11f * uiScale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
@@ -2821,12 +2835,20 @@ fun MsBoardScreen() {
                         ) {
                             ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
                             ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.PEN
-                                activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
+                                if (activeTool != DockTool.PEN) {
+                                    activeTool = DockTool.PEN
+                                    activePopup = ActivePopup.NONE
+                                } else {
+                                    activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
+                                }
                             }) { PenToolIcon(it, iconSz) }
                             ScaledToolBtn("Eraser", activeTool == DockTool.ERASER, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.ERASER
-                                activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
+                                if (activeTool != DockTool.ERASER) {
+                                    activeTool = DockTool.ERASER
+                                    activePopup = ActivePopup.NONE
+                                } else {
+                                    activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
+                                }
                             }) { EraserToolIcon(it, iconSz) }
                             ScaledToolBtn("Clear All", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
                                 mutatePage { cur ->
@@ -2884,49 +2906,68 @@ fun MsBoardScreen() {
                 }
             }
 
-            // Right Cluster: [< 1 / 1 >] [+] (Larger tactile size + high-contrast vector arrows)
+            // Right Cluster: 3D Liquid Glass Page Navigator [< 1/7 >] + [Create Page +]
             val pageBtnH = dockH
+            val navIconSz = (28f * uiScale * dockBarScale).coerceIn(20f, 40f).dp
             Row(horizontalArrangement = Arrangement.spacedBy((7f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
                         .height(pageBtnH)
-                        .liquidGlass3D(cornerRadius = 17.dp, elevation = 15.dp)
-                        .padding(horizontal = (10f * uiScale).dp),
+                        .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x440284C7), spotColor = Color(0x440284C7))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6E0F2FE))))
+                        .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x9938BDF8))), RoundedCornerShape(18.dp))
+                        .padding(horizontal = (7f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((8f * uiScale).dp)
+                    horizontalArrangement = Arrangement.spacedBy((6f * uiScale).dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size((32f * uiScale).dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size((34f * uiScale * dockBarScale).coerceIn(26f, 46f).dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .clickable(enabled = currentPageIdx > 0) { currentPageIdx-- },
                         contentAlignment = Alignment.Center
                     ) {
-                        ChevronLeftIcon(
-                            tint = if (currentPageIdx > 0) MsColors.InkDark else Color(0xFF64748B),
-                            sizeDp = (20f * uiScale).dp
+                        Image(
+                            painter = painterResource(id = R.drawable.ms_icon_prev_3d),
+                            contentDescription = "Previous Page",
+                            contentScale = ContentScale.Fit,
+                            alpha = if (currentPageIdx > 0) 1f else 0.35f,
+                            modifier = Modifier.size(navIconSz)
                         )
                     }
-                    Text(
-                        text = "${currentPageIdx + 1}/${pages.size}",
-                        color = MsColors.InkDark,
-                        fontSize = (15f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { activePopup = if (activePopup == ActivePopup.PAGES) ActivePopup.NONE else ActivePopup.PAGES }
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                    )
                     Box(
                         modifier = Modifier
-                            .size((32f * uiScale).dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .shadow(5.dp, RoundedCornerShape(11.dp), ambientColor = Color(0x442563EB))
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFDBEAFE))))
+                            .border(1.dp, Color(0xAA60A5FA), RoundedCornerShape(11.dp))
+                            .clickable { activePopup = if (activePopup == ActivePopup.PAGES) ActivePopup.NONE else ActivePopup.PAGES }
+                            .padding(horizontal = (9f * uiScale).dp, vertical = (4f * uiScale).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${currentPageIdx + 1}/${pages.size}",
+                            color = Color(0xFF0F172A),
+                            fontSize = (13.5f * uiScale).sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size((34f * uiScale * dockBarScale).coerceIn(26f, 46f).dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .clickable(enabled = currentPageIdx < pages.lastIndex) { currentPageIdx++ },
                         contentAlignment = Alignment.Center
                     ) {
-                        ChevronRightIcon(
-                            tint = if (currentPageIdx < pages.lastIndex) MsColors.InkDark else Color(0xFF64748B),
-                            sizeDp = (20f * uiScale).dp
+                        Image(
+                            painter = painterResource(id = R.drawable.ms_icon_next_3d),
+                            contentDescription = "Next Page",
+                            contentScale = ContentScale.Fit,
+                            alpha = if (currentPageIdx < pages.lastIndex) 1f else 0.35f,
+                            modifier = Modifier.size(navIconSz)
                         )
                     }
                 }
@@ -2935,7 +2976,12 @@ fun MsBoardScreen() {
                     pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background, customBackgroundColor = currentPage.customBackgroundColor))
                     currentPageIdx = pages.lastIndex
                 }) {
-                    PlusPageIcon(MsColors.InkDark, (23f * uiScale).dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ms_icon_add_page_3d),
+                        contentDescription = "Add Page",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((28f * uiScale * dockBarScale).coerceIn(20f, 42f).dp)
+                    )
                 }
             }
         }
@@ -4057,6 +4103,7 @@ private fun BoxScope.AiAssistantChatPopup(
 @Composable
 private fun BoxScope.MsPagesDrawerPopup(
     uiScale: Float,
+    popupBottomGap: Dp,
     pages: SnapshotStateList<BoardPage>,
     currentPageIdx: Int,
     onSelectPage: (Int) -> Unit,
@@ -4250,6 +4297,7 @@ private fun BoxScope.MsPagesDrawerPopup(
 @Composable
 private fun BoxScope.SharedDockPopupsOverlay(
     uiScale: Float,
+    popupBottomGap: Dp,
     scope: CoroutineScope,
     activePopup: ActivePopup,
     onActivePopupChange: (ActivePopup) -> Unit,
@@ -4299,7 +4347,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .imePadding()
-            .padding(bottom = (72f * uiScale).dp)
+            .padding(bottom = popupBottomGap)
             .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x330F172A))
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xDCF1F5F9))))
@@ -4307,7 +4355,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
             .padding(12.dp)
     ) {
         when (activePopup) {
-            ActivePopup.MENU, ActivePopup.SETTINGS, ActivePopup.CONTROL, ActivePopup.PEN -> Unit
+            ActivePopup.MENU, ActivePopup.SETTINGS, ActivePopup.CUSTOMIZE_UI, ActivePopup.CONTROL, ActivePopup.PEN -> Unit
 
             ActivePopup.ERASER -> {
                 Column(
