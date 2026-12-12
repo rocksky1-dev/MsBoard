@@ -2362,7 +2362,6 @@ fun MsBoardScreen() {
                     mutatePage { it.copy(background = bg, customBackgroundColor = customColor) }
                     bgSavedToast = "Background Saved!"
                 },
-                onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -2447,6 +2446,7 @@ fun MsBoardScreen() {
                         "Enter a Gemini or NVIDIA API Key!"
                     }
                 },
+                onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
