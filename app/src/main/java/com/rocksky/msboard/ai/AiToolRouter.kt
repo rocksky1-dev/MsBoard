@@ -3,6 +3,7 @@ package com.rocksky.msboard.ai
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.rocksky.msboard.data.SketchfabRepository
 import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardStroke
@@ -46,7 +47,7 @@ object AiToolRouter {
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To remove or fix a specific word, shape, stroke, or diagram, use delete_item(itemType, id), edit_text_item, or move_item!\n" +
-        "50 FONTS & PEN SIZE RULE: You have 50 fonts (sans, modern_clean, bold_poster, headline, minimal, condensed, serif, academic, classic_book, elegant_serif, formal_exam, math_serif, mono, code, typewriter, formula, cursive, handwriting, calligraphy, school_cursive, ink_script, notebook, brush, chalk, chalkboard, marker, comic, sketch, science_label, diagram_tag, badge_caps, neon_display, etc.). Always pass the best-fitting font='...' to add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
+        "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have 50 fonts (sans, modern_clean, bold_poster, headline, minimal, condensed, serif, academic, classic_book, elegant_serif, formal_exam, math_serif, mono, code, typewriter, formula, cursive, handwriting, calligraphy, school_cursive, ink_script, notebook, brush, chalk, chalkboard, marker, comic, sketch, science_label, diagram_tag, badge_caps, neon_display, etc.). Always pass the best-fitting font='...' to add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
         "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
@@ -1558,6 +1559,13 @@ object AiToolRouter {
                 } else {
                     val isDarkTheme = tpl.background != BoardBackground.WHITE
                     val m = actions.getBoardMetrics()
+                    val frameW = kotlin.math.min(m.safeWidth, m.safeHeight * (16f / 9f))
+                    val frameH = frameW * (9f / 16f)
+                    val frameLeft = (m.widthPx - frameW) / 2f
+                    val frameRight = frameLeft + frameW
+                    val frameTop = m.safeTop + (m.safeHeight - frameH) / 2f
+                    val frameBottom = frameTop + frameH
+
                     var firstPageNum = 1
                     val createdSlides = kotlin.math.min(slidesArr.length(), 15)
                     for (sIdx in 0 until createdSlides) {
@@ -1570,70 +1578,78 @@ object AiToolRouter {
 
                         val pNum = actions.createPage(sTitle.take(28))
                         if (sIdx == 0) firstPageNum = pNum
-                        actions.changeBackgroundColor(tpl.background, tpl.customBgColor?.value?.toInt())
+                        actions.changeBackgroundColor(tpl.background, tpl.customBgColor?.toArgb())
 
                         val slideBadge = "SLIDE %02d/%02d • %s".format(sIdx + 1, createdSlides, tpl.category.uppercase())
-                        actions.drawText(slideBadge, Offset(m.safeLeft, m.safeTop), tpl.accentColor, 11.5f, true, tpl.cardBgColor, tpl.badgeFont)
+                        actions.drawText(slideBadge, Offset(frameLeft, frameTop), tpl.accentColor, 11.5f, true, tpl.cardBgColor, tpl.badgeFont)
 
-                        val titleTopY = m.safeTop + 28f * m.density
-                        val hdrY = titleTopY + 38f * m.density
+                        val titleTopY = frameTop + 26f * m.density
+                        val hdrY = titleTopY + 36f * m.density
                         when (tpl.headerStyle) {
                             "double_rule" -> {
-                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor, 4.2f, isGeometric = true))
-                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(m.safeLeft, hdrY + 6f), Offset(m.safeRight, hdrY + 6f)), tpl.subtitleColor.copy(alpha = 0.6f), 1.8f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(frameLeft, hdrY), Offset(frameRight, hdrY)), tpl.accentColor, 4.0f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(frameLeft, hdrY + 6f), Offset(frameRight, hdrY + 6f)), tpl.subtitleColor.copy(alpha = 0.6f), 1.8f, isGeometric = true))
                             }
                             "top_banner" -> {
-                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, titleTopY - 6f), Offset(m.safeRight, titleTopY - 6f)), tpl.accentColor, 5.5f, isGeometric = true))
-                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor.copy(alpha = 0.7f), 2.8f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(frameLeft, titleTopY - 6f), Offset(frameRight, titleTopY - 6f)), tpl.accentColor, 5.0f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 2L, listOf(Offset(frameLeft, hdrY), Offset(frameRight, hdrY)), tpl.accentColor.copy(alpha = 0.7f), 2.5f, isGeometric = true))
                             }
                             else -> {
-                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(m.safeLeft, hdrY), Offset(m.safeRight, hdrY)), tpl.accentColor, 4.5f, isGeometric = true))
+                                actions.drawStroke(BoardStroke(System.nanoTime() + sIdx * 100L + 1L, listOf(Offset(frameLeft, hdrY), Offset(frameRight, hdrY)), tpl.accentColor, 4.2f, isGeometric = true))
                             }
                         }
 
                         val slideTitleFont = if (sFont.isNotBlank() && sFont != "headline") sFont else tpl.titleFont
-                        actions.drawText(sTitle, Offset(m.safeLeft, titleTopY), tpl.titleColor, tpl.titleSizeSp, true, null, slideTitleFont)
+                        actions.drawText(sTitle, Offset(frameLeft, titleTopY), tpl.titleColor, tpl.titleSizeSp, true, null, slideTitleFont)
 
                         val hasDiag = sDiagram.isNotBlank()
-                        val textColX = if (hasDiag && tpl.diagramOnLeft) m.widthPx * 0.48f else m.safeLeft
-                        val textColW = if (hasDiag) m.safeWidth * 0.48f else m.safeWidth * 0.88f
+                        val textColX = if (hasDiag && tpl.diagramOnLeft) frameLeft + frameW * 0.46f else frameLeft
+                        val textColW = if (hasDiag) frameW * 0.48f else frameW * 0.90f
 
                         var curY = hdrY + 14f * m.density
                         if (sSub.isNotBlank()) {
                             actions.drawText(sSub, Offset(textColX, curY), tpl.subtitleColor, tpl.subtitleSizeSp, true, null, tpl.subtitleFont)
-                            curY += 28f * m.density
+                            curY += 26f * m.density
                         }
 
                         val bullets = sObj.optJSONArray("bullets")
                         if (bullets != null) {
+                            val bCount = bullets.length().coerceAtLeast(1)
+                            val fitBodySp = when {
+                                bCount >= 6 -> (tpl.bodySizeSp - 2.5f).coerceAtLeast(11.5f)
+                                bCount >= 4 -> (tpl.bodySizeSp - 1.5f).coerceAtLeast(12.5f)
+                                else -> tpl.bodySizeSp
+                            }
                             for (bIdx in 0 until bullets.length()) {
                                 val bTxt = cleanBoardText(bullets.optString(bIdx, ""))
                                 if (bTxt.isBlank()) continue
                                 val line = "• $bTxt"
-                                actions.drawText(line, Offset(textColX, curY), tpl.bodyColor, tpl.bodySizeSp, false, null, tpl.bodyFont)
-                                curY += estimateBlockHeight(line, tpl.bodySizeSp, textColW) + 5f * m.density
-                                if (curY > m.safeBottom - 68f * m.density) break
+                                val blkH = estimateBlockHeight(line, fitBodySp, textColW)
+                                if (curY + blkH > frameBottom - 50f * m.density) break
+                                actions.drawText(line, Offset(textColX, curY), tpl.bodyColor, fitBodySp, false, null, tpl.bodyFont)
+                                curY += blkH + 4f * m.density
                             }
                         }
 
-                        if (sCallout.isNotBlank() && curY <= m.safeBottom - 36f * m.density) {
+                        if (sCallout.isNotBlank() && curY <= frameBottom - 34f * m.density) {
                             actions.drawText("Key: $sCallout", Offset(textColX, curY + 6f), tpl.titleColor, 14f, true, tpl.cardBgColor, tpl.subtitleFont)
                         }
 
                         if (hasDiag) {
-                            val diagX = if (tpl.diagramOnLeft) m.safeLeft else m.widthPx * 0.56f
+                            val diagX = if (tpl.diagramOnLeft) frameLeft else frameLeft + frameW * 0.56f
                             val diagY = hdrY + 16f * m.density
-                            val sciOk = actions.insertScienceImage(sDiagram, diagX, diagY, 265f)
-                                ?: actions.insertBlueprintImage(sDiagram, diagX, diagY, 255f, true)
+                            val diagDp = ((frameW * 0.36f) / m.density).coerceIn(180f, 270f)
+                            val sciOk = actions.insertScienceImage(sDiagram, diagX, diagY, diagDp)
+                                ?: actions.insertBlueprintImage(sDiagram, diagX, diagY, diagDp, true)
                             if (sciOk == null) {
-                                val diagCx = if (tpl.diagramOnLeft) m.widthPx * 0.25f else m.widthPx * 0.74f
-                                val diagCy = hdrY + (m.safeBottom - hdrY) * 0.48f
+                                val diagCx = if (tpl.diagramOnLeft) frameLeft + frameW * 0.24f else frameLeft + frameW * 0.76f
+                                val diagCy = hdrY + (frameBottom - hdrY) * 0.48f
                                 val bp = AiBlueprintEngine.buildBlueprintStrokes(
                                     name = sDiagram,
                                     cx = diagCx,
                                     cy = diagCy,
-                                    sizePx = kotlin.math.min(m.safeWidth * 0.34f, m.safeHeight * 0.54f),
-                                    strokeWidth = 4f,
+                                    sizePx = kotlin.math.min(frameW * 0.34f, frameH * 0.54f),
+                                    strokeWidth = 3.2f,
                                     isRainbow = false,
                                     colorOverride = if (isDarkTheme) tpl.accentColor else null
                                 )
@@ -2207,7 +2223,7 @@ object AiToolRouter {
                 put("tool_choice", "auto")
                 if (includeParallel) put("parallel_tool_calls", true)
             }
-            put("temperature", 0.5)
+            put("temperature", 0.25)
             put("top_p", 0.95)
             put("max_tokens", 16384)
             if (useStream) put("stream", true)

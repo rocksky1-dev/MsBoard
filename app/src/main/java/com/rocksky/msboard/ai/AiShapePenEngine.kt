@@ -55,7 +55,7 @@ object AiShapePenEngine {
         "Circle, Oval, Square, Rectangle, Triangle, Right Triangle, Diamond, Pentagon, Hexagon, Octagon, Star, Heart, Arrow, Double Arrow, Line, Cube, Cylinder, Cone, Sphere, Pyramid, Prism, " +
         "Apple, Mango, Banana, Strawberry, Pineapple, Watermelon, Grapes, Orange, Cherry, Carrot, Brinjal, Corn, Mushroom, Broccoli, " +
         "Oak Tree, Pine Tree, Palm Tree, Cactus, Rose, Sunflower, Lotus, Sun, Moon, Cloud, Rain Cloud, Rainbow Sky, Sky Scene, Road, " +
-        "House, Taj Mahal, Eiffel Tower, Pyramid, India Gate, Car, School Bus, Bicycle, Motorcycle, Airplane, Helicopter, Rocket, Sailboat, Train, " +
+        "House, Taj Mahal, Eiffel Tower, Pyramid, India Gate, Car, UFO, Ice Cream Cone, School Bus, Bicycle, Motorcycle, Airplane, Helicopter, Rocket, Sailboat, Train, " +
         "Fish, Goldfish, Shark, Whale, Dolphin, Octopus, Starfish, Crab, Sea Turtle, Butterfly, Honeybee, Ladybug, Spider, Ant, Snail, " +
         "Eagle, Owl, Peacock, Parrot, Duck, Penguin, Flamingo, Swan, Cat, Dog, Lion, Tiger, Elephant, Giraffe, Rabbit, Cow, Horse, Camel, Monkey, Bear, Panda, Snake, Frog, T-Rex, " +
         "Human Heart, Human Brain, Lungs, Kidney, Plant Cell, Animal Cell, DNA Helix, Bohr Atom, Conical Flask, Beaker, Microscope, Solar System, Saturn, Earth Layers, Interstellar Black Hole, " +
@@ -357,11 +357,11 @@ object AiShapePenEngine {
             } else rawBase
             val url = URL("$cleanBase/chat/completions")
             val vlmCandidates = buildList {
-                if (AiToolRouter.isVisionCapableModel(cleanModel)) add(cleanModel)
-                add("nvidia/nemotron-3.5-super-vl-120b-a12b")
                 add("meta/llama-3.2-90b-vision-instruct")
                 add("meta/llama-3.2-11b-vision-instruct")
                 add("qwen/qwen2.5-vl-72b-instruct")
+                if (AiToolRouter.isVisionCapableModel(cleanModel) && !cleanModel.contains("nemotron")) add(cleanModel)
+                add("nvidia/nemotron-3.5-super-vl-120b-a12b")
             }.distinct()
 
             for (mdl in vlmCandidates) {
@@ -415,12 +415,25 @@ object AiShapePenEngine {
         }
 
         if (rawAnswer.isBlank()) return emptyList()
+        val catalogList = CATALOG_NAMES.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val catalogMap = catalogList.associateBy { it.lowercase() }
+        val bannedWords = listOf("looking", "scan", "catalog", "think", "because", "seems", "appears", "the top", "define", "yes", "no")
         val cleaned = rawAnswer.trim().replace(Regex("""["'`*#]"""), "").replace("\n", ",")
-        return cleaned.split(",", "|")
-            .map { it.replace(Regex("^[0-9]+[.)]\\s*"), "").trim().trimEnd('.') }
-            .filter { it.isNotBlank() && it.length <= 40 }
-            .distinctBy { it.lowercase() }
-            .take(8)
+        val out = mutableListOf<String>()
+        for (rawTok in cleaned.split(",", "|")) {
+            val tok = rawTok.replace(Regex("^[0-9]+[.)]\\s*"), "").trim().trimEnd('.')
+            if (tok.isBlank() || tok.length > 28 || tok.contains(":") || tok.split(Regex("\\s+")).size > 3) continue
+            val low = tok.lowercase()
+            if (bannedWords.any { low.contains(it) }) continue
+            val resolved = when {
+                GEOMETRIC_SHAPES.containsKey(low) -> tok
+                ALIAS_MAP.containsKey(low) -> ALIAS_MAP[low]!!
+                catalogMap.containsKey(low) -> catalogMap[low]!!
+                else -> AiBlueprintEngine.search(tok, limit = 1).firstOrNull()?.name
+            }
+            if (!resolved.isNullOrBlank()) out.add(resolved)
+        }
+        return out.distinctBy { it.lowercase() }.take(8)
     }
 
     private fun detectSingleStrokeKind(raw: List<Offset>): ShapeKind? {
@@ -510,7 +523,7 @@ object AiShapePenEngine {
     private val ALIAS_MAP = mapOf(
         "cuboid" to "Cube", "box" to "Cube", "dice" to "Cube", "3d cube" to "Cube", "block" to "Cube",
         "ball" to "Sphere", "globe" to "Earth Layers", "earth" to "Earth Layers", "planet" to "Saturn",
-        "volcano" to "Pyramid", "mountain" to "Pyramid", "tent" to "Triangle",
+        "volcano" to "Pyramid", "mountain" to "Pyramid", "tent" to "Triangle", "ice cream" to "Cone", "ice cream cone" to "Cone", "ufo" to "Saturn", "spaceship" to "Rocket",
         "cell" to "Plant Cell", "nucleus" to "Animal Cell", "atom" to "Bohr Atom", "molecule" to "DNA Helix",
         "flask" to "Conical Flask", "test tube" to "Beaker", "clock" to "Wall Clock", "watch" to "Wall Clock",
         "book" to "Open Book", "notebook" to "Open Book", "phone" to "Smartphone", "mobile" to "Smartphone",
@@ -562,7 +575,7 @@ object AiShapePenEngine {
             sizePx = sizePx,
             strokeWidth = boldWidth,
             isRainbow = isRainbow,
-            colorOverride = null
+            colorOverride = if (isRainbow) null else activeColor
         )
         if (bpMatch != null) {
             return bpMatch.second.map { st ->

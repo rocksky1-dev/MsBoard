@@ -95,7 +95,7 @@ object GeminiToolAgent {
                         put("systemInstruction", sysInstr)
                         put("contents", contents)
                         put("tools", toolsJson)
-                        put("generationConfig", JSONObject().put("temperature", 0.55).put("maxOutputTokens", 16384))
+                        put("generationConfig", JSONObject().put("temperature", 0.25).put("maxOutputTokens", 16384))
                     }.toString()
 
                     var code = 0

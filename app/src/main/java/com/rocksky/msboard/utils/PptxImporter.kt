@@ -147,9 +147,9 @@ object PptxImporter {
         }
 
         // Exact slide dimensions in EMUs (default 16:9 widescreen 12192000 x 6858000)
-        val sldSzMatch = Regex("<p:sldSz\\b[^>]*cx=\"(\\d+)\"[^>]*cy=\"(\\d+)\"").find(presentationXml)
-        val slideEmuW = (sldSzMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 12192000L).coerceAtLeast(1000000L)
-        val slideEmuH = (sldSzMatch?.groupValues?.getOrNull(2)?.toLongOrNull() ?: 6858000L).coerceAtLeast(1000000L)
+        val sldSzTag = Regex("<p:sldSz\\b[^>]*>").find(presentationXml)?.value.orEmpty()
+        val slideEmuW = (Regex("""cx="(\d+)"""").find(sldSzTag)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 12192000L).coerceAtLeast(1000000L)
+        val slideEmuH = (Regex("""cy="(\d+)"""").find(sldSzTag)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 6858000L).coerceAtLeast(1000000L)
 
         // Crisp HD bitmap (1600w keeps 37+ slides memory-safe without OOM while remaining razor sharp)
         val outW = 1600

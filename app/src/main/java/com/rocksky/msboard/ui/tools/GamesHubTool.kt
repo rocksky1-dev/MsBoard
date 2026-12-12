@@ -396,12 +396,12 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             }
             .width(activeWDp.dp)
             .height(activeHDp.dp)
-            .shadow(24.dp, winShape, ambientColor = Color(0x550284C7), spotColor = Color(0x440F172A))
+            .shadow(26.dp, winShape, ambientColor = Color(0x440284C7), spotColor = Color(0x330F172A))
             .clip(winShape)
-            .background(Brush.verticalGradient(listOf(Color(0xEB0D1B30), Color(0xF5050C17))))
+            .background(Brush.verticalGradient(listOf(Color(0xF7FFFFFF), Color(0xF2F8FAFC), Color(0xF5E0F2FE))))
             .border(
-                1.dp,
-                Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x6638BDF8), Color(0x44818CF8))),
+                1.5.dp,
+                Brush.linearGradient(listOf(Color.White, Color(0xAA7DD3FC), Color(0x6693C5FD))),
                 winShape
             )
     ) {
@@ -410,7 +410,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(Color(0x331E293B), Color(0x220F172A))))
+                    .background(Brush.horizontalGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF0F9FF))))
                     .pointerInput(screenWPx, screenHPx, winWPx, winHPx) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -442,7 +442,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                 MsGame3DIcon(18.dp)
                 Text(
                     text = if (playingGame != null) playingGame!!.title else "MsGame 3D",
-                    color = Color.White,
+                    color = Color(0xFF0F172A),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -453,22 +453,22 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x3338BDF8))
-                            .border(0.8.dp, Color(0x667DD3FC), RoundedCornerShape(8.dp))
+                            .background(Color(0xFFE0F2FE))
+                            .border(1.dp, Color(0xFF7DD3FC), RoundedCornerShape(8.dp))
                             .clickable {
                                 SoundEffects.playClick()
                                 playingGame = null
                             }
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
-                        Text("←", color = Color(0xFFE0F2FE), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("←", color = Color(0xFF0369A1), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Box(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(Color(0x24FFFFFF))
-                            .border(0.8.dp, Color(0x44FFFFFF), CircleShape)
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFCBD5E1), CircleShape)
                             .clickable {
                                 SoundEffects.playClick()
                                 webLoading = true
@@ -476,15 +476,15 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("↻", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("↻", color = Color(0xFF0F172A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 // Compact Horizontal | Vertical Switcher (never wraps in mobile width)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0x28FFFFFF))
-                        .border(0.8.dp, Color(0x557DD3FC), RoundedCornerShape(9.dp))
+                        .background(Color(0xFFE2E8F0))
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
                         .padding(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -503,7 +503,7 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                         ) {
                             Text(
                                 text = shortLbl,
-                                color = if (active) Color.White else Color(0xFFBAE6FD),
+                                color = if (active) Color.White else Color(0xFF334155),
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -515,18 +515,18 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                     modifier = Modifier
                         .size(23.dp)
                         .clip(CircleShape)
-                        .background(Color(0x44EF4444))
-                        .border(0.8.dp, Color(0x88FCA5A5), CircleShape)
+                        .background(Color(0xFFFEE2E2))
+                        .border(1.dp, Color(0xFFFCA5A5), CircleShape)
                         .clickable {
                             SoundEffects.playClick()
                             onClose()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    CloseCrossIcon(Color(0xFFFEE2E2), 11.dp)
+                    CloseCrossIcon(Color(0xFFDC2626), 11.dp)
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color(0x4438BDF8)))
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFCBD5E1)))
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -847,9 +847,16 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
                                 }
                                 .padding(horizontal = 11.dp, vertical = 5.dp)
                         ) {
+                            val catIcon = when (cat) {
+                                "Racing" -> "🏎️ "
+                                "Action" -> "⚡ "
+                                "Runner" -> "🏃 "
+                                "Sports" -> "⚽ "
+                                else -> "🎮 "
+                            }
                             Text(
-                                text = cat,
-                                color = if (sel) Color.White else Color(0xFF334155),
+                                text = "$catIcon$cat",
+                                color = if (sel) Color.White else Color(0xFF1E293B),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -889,10 +896,10 @@ fun GamesHubToolWindow(onClose: () -> Unit) {
 
                             Column(
                                 modifier = Modifier
-                                    .shadow(5.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x222563EB))
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
+                                    .shadow(8.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x280284C7), spotColor = Color(0x1F0F172A))
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5F9))))
+                                    .border(1.3.dp, Brush.linearGradient(listOf(Color.White, Color(0xFFBAE6FD))), RoundedCornerShape(18.dp))
                                     .padding(7.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {

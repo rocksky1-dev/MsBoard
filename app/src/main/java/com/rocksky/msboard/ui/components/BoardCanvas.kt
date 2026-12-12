@@ -618,14 +618,15 @@ fun BoardCanvas(
                 } else {
                     val bmpW = imgBmp.width.toFloat().coerceAtLeast(1f)
                     val bmpH = imgBmp.height.toFloat().coerceAtLeast(1f)
-                    val topReservePx = 0f
-                    val bottomReservePx = with(density) { 62.dp.toPx() }
-                    val availW = canvasSizePx.width.toFloat().coerceAtLeast(1f)
+                    val sidePadPx = with(density) { 10.dp.toPx() }
+                    val topReservePx = with(density) { 10.dp.toPx() }
+                    val bottomReservePx = with(density) { 74.dp.toPx() }
+                    val availW = (canvasSizePx.width.toFloat() - sidePadPx * 2f).coerceAtLeast(1f)
                     val availH = (canvasSizePx.height.toFloat() - topReservePx - bottomReservePx).coerceAtLeast(1f)
                     val fitScale = minOf(availW / bmpW, availH / bmpH)
                     val dstW = (bmpW * fitScale).roundToInt().coerceAtLeast(1)
                     val dstH = (bmpH * fitScale).roundToInt().coerceAtLeast(1)
-                    val dstX = ((availW - dstW) / 2f).roundToInt()
+                    val dstX = (sidePadPx + (availW - dstW) / 2f).roundToInt()
                     val dstY = (topReservePx + (availH - dstH) / 2f).roundToInt()
                     intArrayOf(dstX, dstY, dstW, dstH)
                 }

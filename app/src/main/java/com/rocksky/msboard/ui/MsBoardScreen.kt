@@ -1065,7 +1065,7 @@ fun MsBoardScreen() {
             override fun createPage(title: String): Int {
                 val newId = pages.size + 1
                 val cur = pages[currentPageIdx]
-                pages.add(BoardPage(id = newId, title = "$title $newId", background = cur.background))
+                pages.add(BoardPage(id = newId, title = "$title $newId", background = cur.background, customBackgroundColor = cur.customBackgroundColor, isGridVisible = cur.isGridVisible))
                 currentPageIdx = pages.lastIndex
                 return newId
             }
@@ -1606,7 +1606,9 @@ fun MsBoardScreen() {
             .padding(4.dp)
             .clip(RoundedCornerShape(10.dp))
     ) {
-        val uiScale = (maxWidth.value / 1120f).coerceIn(0.60f, 1.15f)
+        val wScale = maxWidth.value / 1120f
+        val hScale = maxHeight.value / 640f
+        val uiScale = kotlin.math.min(wScale, hScale).coerceIn(0.62f, 1.45f)
         val sqSize = (50f * uiScale).dp
         val dockH = (64f * uiScale).coerceAtLeast(52f).dp
         val iconSz = (18f * uiScale).dp
@@ -1618,7 +1620,7 @@ fun MsBoardScreen() {
             val cy = boardViewportSize.height / 2f
             return Offset((screenPt.x - cx - canvasPan.x) / z + cx, (screenPt.y - cy - canvasPan.y) / z + cy)
         }
-        fun geomStrokeWidth(): Float = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(1f, 4000f)
+        fun geomStrokeWidth(): Float = (strokeWidth.coerceAtLeast(3.8f) / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(3.5f, 4000f)
         BoardCanvas(
             modifier = Modifier.onSizeChanged { boardViewportSize = it },
             page = currentPage,
@@ -2013,7 +2015,7 @@ fun MsBoardScreen() {
                 val bp1 = geomScreenToBoard(p1)
                 val bp2 = geomScreenToBoard(p2)
                 mutatePage { cur ->
-                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(bp1, bp2), activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(bp1, bp2), adaptColorForBoard(activeColor, cur), geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                 }
             })
         }
@@ -2024,9 +2026,10 @@ fun MsBoardScreen() {
                 val bOrigin = geomScreenToBoard(origin)
                 val pRay = geomScreenToBoard(Offset((origin.x - len * kotlin.math.cos(rad)).toFloat(), (origin.y - len * kotlin.math.sin(rad)).toFloat()))
                 mutatePage { cur ->
+                    val drawCol = adaptColorForBoard(activeColor, cur)
                     cur.copy(
-                        strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, bOrigin, pRay), activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor),
-                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(bOrigin.x - 40f, bOrigin.y - 36f), activeColor, 16f, true)
+                        strokes = cur.strokes + BoardStroke(System.nanoTime(), listOf(pBase, bOrigin, pRay), drawCol, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor),
+                        textItems = cur.textItems + BoardTextItem(System.nanoTime(), "${deg.toInt()}°", Offset(bOrigin.x - 40f, bOrigin.y - 36f), drawCol, 16f, true)
                     )
                 }
             })
@@ -2070,7 +2073,7 @@ fun MsBoardScreen() {
             DraggableSetSquareOverlay(onStampTriangle = { pts ->
                 val bPts = pts.map { geomScreenToBoard(it) }
                 mutatePage { cur ->
-                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
+                    cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, adaptColorForBoard(activeColor, cur), geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                 }
             })
         }
@@ -2084,13 +2087,13 @@ fun MsBoardScreen() {
                         Offset(bCenter.x + bRad * kotlin.math.cos(a), bCenter.y + bRad * kotlin.math.sin(a))
                     }
                     mutatePage { cur ->
-                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), pts, adaptColorForBoard(activeColor, cur), geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                     }
                 },
                 onDrawArc = { arcPts ->
                     val bPts = arcPts.map { geomScreenToBoard(it) }
                     mutatePage { cur ->
-                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, activeColor, geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
+                        cur.copy(strokes = cur.strokes + BoardStroke(System.nanoTime(), bPts, adaptColorForBoard(activeColor, cur), geomStrokeWidth(), isGeometric = true, isRainbow = isRainbowColor))
                     }
                 }
             )
@@ -2844,7 +2847,7 @@ fun MsBoardScreen() {
                 }
                 GlassSquareBtn(pageBtnH, glassBrush, glassBorder, {
                     val newId = pages.size + 1
-                    pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background))
+                    pages.add(BoardPage(id = newId, title = "Page $newId", background = currentPage.background, customBackgroundColor = currentPage.customBackgroundColor, isGridVisible = currentPage.isGridVisible))
                     currentPageIdx = pages.lastIndex
                 }) {
                     PlusPageIcon(MsColors.InkDark, (23f * uiScale).dp)
@@ -3583,16 +3586,24 @@ private fun BoxScope.AiAssistantChatPopup(
         }
     }
 
+    val chatCfg = LocalConfiguration.current
+    val chatScreenW = chatCfg.screenWidthDp.toFloat().coerceAtLeast(480f)
+    val chatScreenH = chatCfg.screenHeightDp.toFloat().coerceAtLeast(360f)
+    val chatWidthDp = (348f * uiScale).coerceIn(300f, (chatScreenW * 0.44f).coerceAtLeast(310f)).dp
+    val chatMaxHeightDp = (chatScreenH - 108f * uiScale).coerceIn(260f, 560f).dp
+    val feedMaxHeightDp = (chatMaxHeightDp.value - 158f).coerceAtLeast(120f).dp
+
     Column(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .imePadding()
-            .padding(end = (74f * uiScale).dp, bottom = (70f * uiScale).dp)
-            .width(340.dp)
-            .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xF6FFFFFF), Color(0xEAF0F6FF))))
-            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
+            .padding(end = (16f * uiScale).dp, bottom = (72f * uiScale).dp)
+            .width(chatWidthDp)
+            .heightIn(max = chatMaxHeightDp)
+            .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x440284C7), spotColor = Color(0x331E293B))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF2F1F7FF), Color(0xEDE6F0FF))))
+            .border(1.6.dp, Brush.linearGradient(listOf(Color.White, Color(0xAA7DD3FC), Color(0x7793C5FD))), RoundedCornerShape(24.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -3649,10 +3660,13 @@ private fun BoxScope.AiAssistantChatPopup(
             }
         }
 
-        // Chat Bubble Feed
+        // Chat Bubble Feed (anti-collapse weighted height for all screen sizes & image attachments)
         LazyColumn(
             state = aiListState,
-            modifier = Modifier.heightIn(max = 185.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(min = 64.dp, max = feedMaxHeightDp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(aiMessages, key = { it.id }) { msg ->
@@ -3795,28 +3809,35 @@ private fun BoxScope.AiAssistantChatPopup(
         }
 
 
-        // Attached Image Preview Chip
+        // Attached Image Preview Chip (fixed height + single-line ellipsis so chat never collapses)
         if (pendingAiImagePreview != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFE0EAFF))
-                    .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .height(44.dp)
+                    .shadow(3.dp, RoundedCornerShape(13.dp), ambientColor = Color(0x220284C7))
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFEFF6FF), Color(0xFFDBEAFE))))
+                    .border(1.2.dp, Color(0xFF93C5FD), RoundedCornerShape(13.dp))
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 androidx.compose.foundation.Image(
                     bitmap = pendingAiImagePreview!!.asImageBitmap(),
                     contentDescription = "Attached Image",
-                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .border(1.dp, Color.White, RoundedCornerShape(7.dp))
                 )
                 Text(
                     text = pendingAiImageName ?: "Image ready for AI analysis",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF1E3A8A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -3838,9 +3859,10 @@ private fun BoxScope.AiAssistantChatPopup(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize(animationSpec = tween(140))
+                .shadow(5.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x1E0284C7))
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0x88FFFFFF))
-                .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE8F8FAFC))))
+                .border(1.2.dp, Color.White, RoundedCornerShape(22.dp))
                 .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
