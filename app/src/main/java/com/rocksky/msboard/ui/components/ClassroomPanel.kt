@@ -118,8 +118,8 @@ fun ClassroomControlPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
-    val panelW = (config.screenWidthDp * 0.78f).coerceIn(480f, 760f).dp
-    val panelH = (config.screenHeightDp * 0.62f).coerceIn(250f, 365f).dp
+    val panelW = (config.screenWidthDp * 0.86f).coerceIn(520f, 820f).dp
+    val panelH = (config.screenHeightDp * 0.64f).coerceIn(270f, 400f).dp
 
     var selectedClass by remember { mutableStateOf<ClassSection?>(repo.classes.firstOrNull()) }
     var chatInput by remember { mutableStateOf("") }
@@ -215,7 +215,7 @@ fun ClassroomControlPanel(
         // LEFT GLASS SIDEBAR: Select Class
         Column(
             modifier = Modifier
-                .width(154.dp)
+                .width(136.dp)
                 .fillMaxHeight()
                 .shadow(20.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x380284C7))
                 .clip(RoundedCornerShape(24.dp))
@@ -231,10 +231,13 @@ fun ClassroomControlPanel(
                 GradCap3DIcon(sizeDp = 22)
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
-                    text = "Select Class",
+                    text = "Classes",
                     color = ControlNavy,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 ControlCloseX(ControlNavy, onClick = onClose)
@@ -326,13 +329,19 @@ fun ClassroomControlPanel(
                         Text(
                             text = "Class ${cls.className}",
                             color = ControlNavy,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Manage your class students",
+                            text = "Manage class & live chat",
                             color = Color(0xFF64748B),
-                            fontSize = 10.5.sp
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -349,7 +358,7 @@ fun ClassroomControlPanel(
                             .clickable(enabled = !isSendingPpt) {
                                 showQualitySelector = !showQualitySelector
                             }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -371,11 +380,11 @@ fun ClassroomControlPanel(
                                 .background(Color(0xE6FFFFFF))
                                 .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(999.dp))
                                 .clickable { showOtherMenu = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Other ▾", color = ControlNavy, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Other ▾", color = ControlNavy, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
                         DropdownMenu(expanded = showOtherMenu, onDismissRequest = { showOtherMenu = false }) {
                             DropdownMenuItem(
@@ -425,7 +434,7 @@ fun ClassroomControlPanel(
                                     refreshTick++
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {

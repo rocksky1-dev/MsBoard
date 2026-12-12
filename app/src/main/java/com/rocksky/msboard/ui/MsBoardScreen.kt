@@ -255,7 +255,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 
 private enum class ActivePopup {
-    NONE, MENU, SETTINGS, CONTROL, PEN, ERASER, SHAPES, MODEL_3D, GEOMETRY, INSERT, MORE, AI, PAGES
+    NONE, MENU, SETTINGS, CUSTOMIZE_UI, CONTROL, PEN, ERASER, SHAPES, MODEL_3D, GEOMETRY, INSERT, MORE, AI, PAGES
 }
 
 private data class TransferProgressState(
@@ -424,6 +424,15 @@ fun MsBoardScreen() {
     var handwritingEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_handwriting") == "true") }
     var pressureEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_pressure") != "false") }
     var autoSaveEnabled by remember { mutableStateOf(BoardRepository.loadConfig(context, "set_auto_save") != "false") }
+    var dockBarScale by remember {
+        mutableFloatStateOf(BoardRepository.loadConfig(context, "ui_dock_bar_scale").toFloatOrNull()?.coerceIn(0.75f, 1.30f) ?: 1.0f)
+    }
+    var dockBtnScale by remember {
+        mutableFloatStateOf(BoardRepository.loadConfig(context, "ui_dock_btn_scale").toFloatOrNull()?.coerceIn(0.75f, 1.30f) ?: 1.0f)
+    }
+    var dockBreadthScale by remember {
+        mutableFloatStateOf(BoardRepository.loadConfig(context, "ui_dock_breadth_scale").toFloatOrNull()?.coerceIn(0.75f, 1.40f) ?: 1.0f)
+    }
     var settingsStatusNote by remember { mutableStateOf<String?>(null) }
     var lastEraseUndoMs by remember { mutableStateOf(0L) }
     fun mutatePage(
@@ -1613,10 +1622,11 @@ fun MsBoardScreen() {
         val wScale = maxWidth.value / 1120f
         val hScale = maxHeight.value / 640f
         val uiScale = kotlin.math.min(wScale, hScale).coerceIn(0.62f, 1.45f)
-        val dockH = (54f * uiScale).coerceAtLeast(48f).dp
+        val dockH = (54f * uiScale * dockBarScale * dockBreadthScale).coerceIn(40f, 92f).dp
         val sqSize = dockH
-        val iconSz = (21f * uiScale).dp
-        val labelSp = (9f * uiScale).sp
+        val iconSz = (21f * uiScale * dockBarScale * dockBtnScale).coerceIn(13f, (dockH.value - 18f).coerceAtLeast(15f)).dp
+        val labelSp = (9f * uiScale * dockBarScale * dockBtnScale).coerceIn(7f, 13f).sp
+        val popupBottomGap = dockH + (16f * uiScale).dp
 
         fun geomScreenToBoard(screenPt: Offset): Offset {
             val z = canvasZoom.coerceAtLeast(0.0005f)
@@ -2351,10 +2361,11 @@ fun MsBoardScreen() {
                     mutatePage { it.copy(background = bg, customBackgroundColor = customColor) }
                     bgSavedToast = "Background Saved!"
                 },
+                onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (10f * uiScale).dp, bottom = (72f * uiScale).dp)
+                    .padding(start = (10f * uiScale).dp, bottom = popupBottomGap)
             )
         }
 
@@ -2438,7 +2449,39 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (54f * uiScale).dp, bottom = (72f * uiScale).dp)
+                    .padding(start = (54f * uiScale).dp, bottom = popupBottomGap)
+            )
+        }
+
+        if (activePopup == ActivePopup.CUSTOMIZE_UI) {
+            CustomizeUiPopup(
+                dockBarScale = dockBarScale,
+                dockBtnScale = dockBtnScale,
+                dockBreadthScale = dockBreadthScale,
+                onDockBarScaleChange = { v ->
+                    dockBarScale = v.coerceIn(0.75f, 1.30f)
+                    BoardRepository.saveConfig(context, "ui_dock_bar_scale", dockBarScale.toString())
+                },
+                onDockBtnScaleChange = { v ->
+                    dockBtnScale = v.coerceIn(0.75f, 1.35f)
+                    BoardRepository.saveConfig(context, "ui_dock_btn_scale", dockBtnScale.toString())
+                },
+                onDockBreadthScaleChange = { v ->
+                    dockBreadthScale = v.coerceIn(0.75f, 1.40f)
+                    BoardRepository.saveConfig(context, "ui_dock_breadth_scale", dockBreadthScale.toString())
+                },
+                onResetDefaults = {
+                    dockBarScale = 1.0f
+                    dockBtnScale = 1.0f
+                    dockBreadthScale = 1.0f
+                    BoardRepository.saveConfig(context, "ui_dock_bar_scale", "1.0")
+                    BoardRepository.saveConfig(context, "ui_dock_btn_scale", "1.0")
+                    BoardRepository.saveConfig(context, "ui_dock_breadth_scale", "1.0")
+                },
+                onClose = { activePopup = ActivePopup.NONE },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = popupBottomGap)
             )
         }
 
@@ -2452,8 +2495,8 @@ fun MsBoardScreen() {
                 onExportAndSharePdf = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = (82f * uiScale).dp, bottom = (72f * uiScale).dp)
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = dockH + (18f * uiScale).dp)
             )
         }
 
@@ -2483,7 +2526,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = (72f * uiScale).dp)
+                    .padding(bottom = popupBottomGap)
             )
         }
 
@@ -2535,7 +2578,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE }
             )
         }
-        if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN && activePopup != ActivePopup.AI && activePopup != ActivePopup.PAGES && activePopup != ActivePopup.MORE) {
+        if (activePopup != ActivePopup.NONE && activePopup != ActivePopup.MENU && activePopup != ActivePopup.SETTINGS && activePopup != ActivePopup.CUSTOMIZE_UI && activePopup != ActivePopup.CONTROL && activePopup != ActivePopup.PEN && activePopup != ActivePopup.AI && activePopup != ActivePopup.PAGES && activePopup != ActivePopup.MORE) {
             SharedDockPopupsOverlay(
                 uiScale = uiScale,
                 scope = scope,
@@ -2589,7 +2632,7 @@ fun MsBoardScreen() {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 96.dp, bottom = (72f * uiScale).dp)
+                    .padding(end = 96.dp, bottom = popupBottomGap)
             ) {
                 MoreToolsMenuPopover(
                     onSelectTool = { toolId ->
@@ -2656,25 +2699,26 @@ fun MsBoardScreen() {
                 GlassSquareBtn(sqSize, menuBg, if (activePopup == ActivePopup.MENU) MsColors.LiquidGlassActiveBorder else glassBorder, { menuStatusMsg = null; activePopup = if (activePopup == ActivePopup.MENU) ActivePopup.NONE else ActivePopup.MENU }) {
                     MenuIcon(if (activePopup == ActivePopup.MENU) MsColors.SelectBlue else MsColors.InkDark, iconSz)
                 }
+                val compactBtnH = (46f * uiScale * dockBarScale * dockBreadthScale).coerceIn(34f, 78f).dp
                 val setBg = if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveFill else glassBrush
-                GlassSquareBtn(sqSize, setBg, if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveBorder else glassBorder, { settingsStatusNote = null; activePopup = if (activePopup == ActivePopup.SETTINGS) ActivePopup.NONE else ActivePopup.SETTINGS }) {
-                    SettingsIcon(if (activePopup == ActivePopup.SETTINGS) MsColors.SelectBlue else MsColors.InkDark, iconSz)
+                GlassSquareBtn(compactBtnH, setBg, if (activePopup == ActivePopup.SETTINGS) MsColors.LiquidGlassActiveBorder else glassBorder, { settingsStatusNote = null; activePopup = if (activePopup == ActivePopup.SETTINGS) ActivePopup.NONE else ActivePopup.SETTINGS }) {
+                    SettingsIcon(if (activePopup == ActivePopup.SETTINGS) MsColors.SelectBlue else MsColors.InkDark, (18f * uiScale).dp)
                 }
                 Row(
                     modifier = Modifier
-                        .height(sqSize)
-                        .liquidGlass3D(cornerRadius = 15.dp, elevation = 14.dp, active = activePopup == ActivePopup.CONTROL)
+                        .height(compactBtnH)
+                        .liquidGlass3D(cornerRadius = 14.dp, elevation = 14.dp, active = activePopup == ActivePopup.CONTROL)
                         .clickable { activePopup = if (activePopup == ActivePopup.CONTROL) ActivePopup.NONE else ActivePopup.CONTROL }
-                        .padding(horizontal = (9f * uiScale).dp),
+                        .padding(horizontal = (7.5f * uiScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp)
+                    horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.msboard_logo),
                         contentDescription = "MsBoard",
-                        modifier = Modifier.size((26f * uiScale).dp).clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.size((21f * uiScale).dp).clip(RoundedCornerShape(7.dp))
                     )
-                    Text("Control", color = MsColors.InkDark, fontSize = (12f * uiScale).sp, fontWeight = FontWeight.SemiBold)
+                    Text("Control", color = MsColors.InkDark, fontSize = (11f * uiScale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
 
@@ -2740,8 +2784,8 @@ fun MsBoardScreen() {
                             .height((28f * uiScale).dp)
                             .background(Color(0x4494A3B8))
                     )
-                    val toolSlotW = (48f * uiScale).dp
-                    val toolGap = (2f * uiScale).dp
+                    val toolSlotW = (48f * uiScale * dockBarScale * dockBtnScale).coerceIn(36f, 76f).dp
+                    val toolGap = (2f * uiScale * dockBtnScale).coerceIn(1f, 6f).dp
                     val activeToolIdx = when (activeTool) {
                         DockTool.SELECT -> 0
                         DockTool.PEN -> 1
@@ -4020,18 +4064,19 @@ private fun BoxScope.MsPagesDrawerPopup(
 ) {
     var draggingPageId by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val rowStepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 136.dp.toPx() }
+    val rowStepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 102.dp.toPx() }
+    val latestCurrentIdx by rememberUpdatedState(currentPageIdx)
 
     Column(
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = (10f * uiScale).dp, bottom = (78f * uiScale).dp)
-            .width(275.dp)
-            .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x382563EB))
-            .clip(RoundedCornerShape(22.dp))
+            .padding(end = (10f * uiScale).dp, bottom = popupBottomGap)
+            .width(196.dp)
+            .shadow(22.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x382563EB))
+            .clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xEAF0F6FF))))
-            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(22.dp))
-            .padding(12.dp),
+            .border(1.3.dp, Brush.verticalGradient(listOf(Color.White, Color(0x8893C5FD))), RoundedCornerShape(20.dp))
+            .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
@@ -4039,35 +4084,47 @@ private fun BoxScope.MsPagesDrawerPopup(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Pages (${pages.size}) • Hold to reorder", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = MsColors.InkDark)
+            Text(
+                text = "Pages (${pages.size})",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp,
+                color = MsColors.InkDark,
+                maxLines = 1,
+                softWrap = false
+            )
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(24.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color(0xFFF1F5F9))
                     .border(1.dp, Color.White, RoundedCornerShape(50))
                     .clickable { onClose() },
                 contentAlignment = Alignment.Center
-            ) { CloseXIcon(MsColors.InkDark, 11.dp) }
+            ) { CloseXIcon(MsColors.InkDark, 10.dp) }
         }
 
         LazyColumn(
-            modifier = Modifier.heightIn(max = 360.dp),
+            modifier = Modifier.heightIn(max = 264.dp),
             userScrollEnabled = draggingPageId == null,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(pages, key = { it.id }) { p ->
-                val idx = pages.indexOfFirst { it.id == p.id }.coerceAtLeast(0)
+                val idx = pages.indexOfFirst { it.id == p.id }
+                if (idx < 0) return@items
                 val isDragging = draggingPageId == p.id
-                val isActive = idx == currentPageIdx
-                val scaleAnim by animateFloatAsState(targetValue = if (isDragging) 1.04f else 1f, label = "page_drag_scale")
+                val isActive = idx == latestCurrentIdx
+                val scaleAnim by animateFloatAsState(
+                    targetValue = if (isDragging) 1.04f else 1f,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 1200f),
+                    label = "page_drag_scale"
+                )
                 val previewBmp = remember(
                     p.id, p.strokes.size, p.backgroundBitmap, p.background, p.customBackgroundColor, p.images.size, p.textItems.size
                 ) {
-                    val bmp = Bitmap.createBitmap(320, 180, Bitmap.Config.RGB_565)
+                    val bmp = Bitmap.createBitmap(240, 135, Bitmap.Config.RGB_565)
                     val c = android.graphics.Canvas(bmp)
                     c.save()
-                    c.scale(320f / 1280f, 180f / 720f)
+                    c.scale(240f / 1280f, 135f / 720f)
                     BoardExporter.drawPageToCanvas(c, p, 1280, 720)
                     c.restore()
                     bmp.asImageBitmap()
@@ -4076,20 +4133,20 @@ private fun BoxScope.MsPagesDrawerPopup(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp)
+                        .height(94.dp)
                         .zIndex(if (isDragging) 10f else 0f)
                         .graphicsLayer(
                             scaleX = scaleAnim,
                             scaleY = scaleAnim,
                             translationY = if (isDragging) dragOffsetY else 0f
                         )
-                        .shadow(if (isDragging) 16.dp else if (isActive) 8.dp else 3.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x380284C7))
-                        .clip(RoundedCornerShape(16.dp))
+                        .shadow(if (isDragging) 14.dp else if (isActive) 7.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x380284C7))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(Color.White)
                         .border(
-                            width = if (isDragging || isActive) 2.5.dp else 1.2.dp,
+                            width = if (isDragging || isActive) 2.2.dp else 1.1.dp,
                             color = if (isDragging || isActive) Color(0xFF0284C7) else Color(0xFFBAE6FD),
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(14.dp)
                         )
                         .pointerInput(p.id) {
                             detectDragGesturesAfterLongPress(
@@ -4100,23 +4157,24 @@ private fun BoxScope.MsPagesDrawerPopup(
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     dragOffsetY += dragAmount.y
-                                    val curDrag = pages.indexOfFirst { it.id == p.id }
-                                    if (curDrag < 0) return@detectDragGesturesAfterLongPress
-                                    if (dragOffsetY > rowStepPx && curDrag < pages.lastIndex) {
-                                        val moved = pages.removeAt(curDrag)
-                                        pages.add(curDrag + 1, moved)
-                                        if (currentPageIdx == curDrag) onSelectPage(curDrag + 1)
-                                        else if (currentPageIdx == curDrag + 1) onSelectPage(curDrag)
-                                        dragOffsetY -= rowStepPx
-                                    } else if (dragOffsetY < -rowStepPx && curDrag > 0) {
-                                        val moved = pages.removeAt(curDrag)
-                                        pages.add(curDrag - 1, moved)
-                                        if (currentPageIdx == curDrag) onSelectPage(curDrag - 1)
-                                        else if (currentPageIdx == curDrag - 1) onSelectPage(curDrag)
-                                        dragOffsetY += rowStepPx
-                                    }
                                 },
                                 onDragEnd = {
+                                    runCatching {
+                                        val curDrag = pages.indexOfFirst { it.id == p.id }
+                                        if (curDrag in pages.indices && pages.size > 1) {
+                                            val deltaSteps = (dragOffsetY / rowStepPx).let { kotlin.math.round(it).toInt() }
+                                            val targetIdx = (curDrag + deltaSteps).coerceIn(0, pages.lastIndex)
+                                            if (targetIdx != curDrag) {
+                                                val activeId = pages.getOrNull(latestCurrentIdx)?.id
+                                                val moved = pages.removeAt(curDrag)
+                                                pages.add(targetIdx, moved)
+                                                if (activeId != null) {
+                                                    val newActive = pages.indexOfFirst { it.id == activeId }
+                                                    if (newActive >= 0) onSelectPage(newActive)
+                                                }
+                                            }
+                                        }
+                                    }
                                     draggingPageId = null
                                     dragOffsetY = 0f
                                 },
@@ -4127,8 +4185,11 @@ private fun BoxScope.MsPagesDrawerPopup(
                             )
                         }
                         .clickable {
-                            onSelectPage(idx)
-                            onClose()
+                            val safeIdx = pages.indexOfFirst { it.id == p.id }
+                            if (safeIdx in pages.indices) {
+                                onSelectPage(safeIdx)
+                                onClose()
+                            }
                         }
                 ) {
                     Image(
@@ -4138,21 +4199,20 @@ private fun BoxScope.MsPagesDrawerPopup(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Big Visible Slide Number Badge
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                            .shadow(6.dp, RoundedCornerShape(12.dp))
-                            .clip(RoundedCornerShape(12.dp))
+                            .padding(6.dp)
+                            .shadow(4.dp, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (isActive) Color(0xEE0284C7) else Color(0xCC0F172A))
-                            .border(1.2.dp, Color.White, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .border(1.dp, Color.White, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "${idx + 1}",
-                            fontSize = 16.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
@@ -4162,19 +4222,22 @@ private fun BoxScope.MsPagesDrawerPopup(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .size(30.dp)
-                                .shadow(4.dp, RoundedCornerShape(10.dp))
-                                .clip(RoundedCornerShape(10.dp))
+                                .padding(6.dp)
+                                .size(26.dp)
+                                .shadow(3.dp, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xEEFEE2E2))
-                                .border(1.dp, Color.White, RoundedCornerShape(10.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(8.dp))
                                 .clickable {
-                                    pages.removeAt(idx)
-                                    onSelectPage(currentPageIdx.coerceAtMost(pages.lastIndex))
+                                    val rmIdx = pages.indexOfFirst { it.id == p.id }
+                                    if (rmIdx in pages.indices && pages.size > 1) {
+                                        pages.removeAt(rmIdx)
+                                        onSelectPage(latestCurrentIdx.coerceIn(0, pages.lastIndex))
+                                    }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            TrashVectorIcon(MsColors.DangerRed, 15.dp)
+                            TrashVectorIcon(MsColors.DangerRed, 13.dp)
                         }
                     }
                 }
@@ -4948,3 +5011,82 @@ private fun OpenSavedProjectDialog(
     }
 }
 
+@Composable
+private fun CustomizeUiPopup(
+    dockBarScale: Float,
+    dockBtnScale: Float,
+    dockBreadthScale: Float,
+    onDockBarScaleChange: (Float) -> Unit,
+    onDockBtnScaleChange: (Float) -> Unit,
+    onDockBreadthScaleChange: (Float) -> Unit,
+    onResetDefaults: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .width(340.dp)
+            .liquidGlass3D(cornerRadius = 22.dp, elevation = 22.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingsIcon(MsColors.SelectBlue, sizeDp = 18.dp)
+                Text("Customize UI", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MsColors.InkDark)
+            }
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF1F5F9))
+                    .border(1.dp, Color.White, CircleShape)
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) { CloseXIcon(MsColors.InkDark, 10.dp) }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("1. Tools Navigator Size", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
+                Text("${(dockBarScale * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+            }
+            Slider(value = dockBarScale, onValueChange = onDockBarScaleChange, valueRange = 0.75f..1.30f)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("2. Button & Icon Size", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
+                Text("${(dockBtnScale * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+            }
+            Slider(value = dockBtnScale, onValueChange = onDockBtnScaleChange, valueRange = 0.75f..1.35f)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("3. Navigator Bar Breadth", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
+                Text("${(dockBreadthScale * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+            }
+            Slider(value = dockBreadthScale, onValueChange = onDockBreadthScaleChange, valueRange = 0.75f..1.40f)
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1F5F9)).border(1.dp, Color.White, RoundedCornerShape(12.dp)).clickable { onResetDefaults() }, contentAlignment = Alignment.Center) { Text("Reset Default", color = MsColors.InkDark, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Done", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
