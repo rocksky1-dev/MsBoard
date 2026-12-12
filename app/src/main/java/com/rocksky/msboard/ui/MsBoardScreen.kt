@@ -1613,10 +1613,10 @@ fun MsBoardScreen() {
         val wScale = maxWidth.value / 1120f
         val hScale = maxHeight.value / 640f
         val uiScale = kotlin.math.min(wScale, hScale).coerceIn(0.62f, 1.45f)
-        val sqSize = (50f * uiScale).dp
-        val dockH = (66f * uiScale).coerceAtLeast(58f).dp
-        val iconSz = (26f * uiScale).dp
-        val labelSp = (9.5f * uiScale).sp
+        val dockH = (54f * uiScale).coerceAtLeast(48f).dp
+        val sqSize = dockH
+        val iconSz = (21f * uiScale).dp
+        val labelSp = (9f * uiScale).sp
 
         fun geomScreenToBoard(screenPt: Offset): Offset {
             val z = canvasZoom.coerceAtLeast(0.0005f)
@@ -2354,7 +2354,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (10f * uiScale).dp, bottom = (70f * uiScale).dp)
+                    .padding(start = (10f * uiScale).dp, bottom = (72f * uiScale).dp)
             )
         }
 
@@ -2438,7 +2438,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (54f * uiScale).dp, bottom = (70f * uiScale).dp)
+                    .padding(start = (54f * uiScale).dp, bottom = (72f * uiScale).dp)
             )
         }
 
@@ -2453,7 +2453,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = (82f * uiScale).dp, bottom = (76f * uiScale).dp)
+                    .padding(start = (82f * uiScale).dp, bottom = (72f * uiScale).dp)
             )
         }
 
@@ -2483,7 +2483,7 @@ fun MsBoardScreen() {
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = (70f * uiScale).dp)
+                    .padding(bottom = (72f * uiScale).dp)
             )
         }
 
@@ -2646,7 +2646,7 @@ fun MsBoardScreen() {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = (10f * uiScale).dp, vertical = (10f * uiScale).dp),
+                .padding(horizontal = (10f * uiScale).dp, vertical = (8f * uiScale).dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2672,7 +2672,7 @@ fun MsBoardScreen() {
                     Image(
                         painter = painterResource(id = R.drawable.msboard_logo),
                         contentDescription = "MsBoard",
-                        modifier = Modifier.size((28f * uiScale).dp).clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.size((26f * uiScale).dp).clip(RoundedCornerShape(8.dp))
                     )
                     Text("Control", color = MsColors.InkDark, fontSize = (12f * uiScale).sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -2740,7 +2740,7 @@ fun MsBoardScreen() {
                             .height((28f * uiScale).dp)
                             .background(Color(0x4494A3B8))
                     )
-                    val toolSlotW = (54f * uiScale).dp
+                    val toolSlotW = (48f * uiScale).dp
                     val toolGap = (2f * uiScale).dp
                     val activeToolIdx = when (activeTool) {
                         DockTool.SELECT -> 0
@@ -2754,7 +2754,7 @@ fun MsBoardScreen() {
                     }
                     val bubbleOffsetX by animateDpAsState(
                         targetValue = (toolSlotW + toolGap) * activeToolIdx,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 1400f),
                         label = "dockBubbleX"
                     )
                     val dockDensity = LocalDensity.current
@@ -2824,7 +2824,7 @@ fun MsBoardScreen() {
                 // Glowing 3D Robot AI Icon
                 Box(
                     modifier = Modifier
-                        .size(sqSize + 4.dp)
+                        .size(dockH)
                         .shadow(18.dp, CircleShape, ambientColor = Color(0xFF00D2FF), spotColor = Color(0xFF0284C7))
                         .clip(CircleShape)
                         .border(1.4.dp, Color(0xCC38BDF8), CircleShape)
@@ -2841,7 +2841,7 @@ fun MsBoardScreen() {
             }
 
             // Right Cluster: [< 1 / 1 >] [+] (Larger tactile size + high-contrast vector arrows)
-            val pageBtnH = (56f * uiScale).dp
+            val pageBtnH = dockH
             Row(horizontalArrangement = Arrangement.spacedBy((7f * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
@@ -3124,7 +3124,7 @@ private fun ScaledToolBtn(
     val tint = if (selected) MsColors.SelectBlue else MsColors.InkDark
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 1400f),
         label = "dockIconScale"
     )
     Column(
@@ -4236,7 +4236,7 @@ private fun BoxScope.SharedDockPopupsOverlay(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .imePadding()
-            .padding(bottom = (74f * uiScale).dp)
+            .padding(bottom = (72f * uiScale).dp)
             .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x330F172A))
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xDCF1F5F9))))
@@ -4392,46 +4392,82 @@ private fun BoxScope.SharedDockPopupsOverlay(
                         onSketchfabLoadingChange(false)
                     }
                 }
-                Column(modifier = Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.width(450.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(24.dp)
+                                    .shadow(6.dp, RoundedCornerShape(8.dp), ambientColor = Color(0x550284C7))
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Cube3DIcon(Color.White, 16.dp)
+                                Cube3DIcon(Color.White, 15.dp)
                             }
-                            Text("Sketchfab 3D Library", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MsColors.InkDark)
+                            Text("3D Library", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = MsColors.InkDark)
+                            Text("WebGL", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x180284C7))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp))
                         }
-                        Text("Preview & Interactive WebGL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MsColors.SelectBlue)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF1F5F9))
+                                .border(1.dp, Color.White, CircleShape)
+                                .clickable { onActivePopupChange(ActivePopup.NONE) },
+                            contentAlignment = Alignment.Center
+                        ) { CloseXIcon(MsColors.InkDark, 10.dp) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xEAFFFFFF))
+                            .border(1.dp, Color(0xFFD8E4F8), RoundedCornerShape(14.dp))
+                            .padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BasicTextField(
                             value = modelSearch,
-                            onValueChange = { onModelSearchChange(it )},
-                            label = { Text("Search 3D models (Heart, DNA, Solar System, Brain...)", fontSize = 11.sp) },
+                            onValueChange = { onModelSearchChange(it) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    onSketchfabLoadingChange(true)
-                                    onSketchfabErrorChange(null)
-                                    SketchfabRepository.searchModels(modelSearch).fold(
-                                        onSuccess = { onSketchfabResultsChange(it )},
-                                        onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
-                                    )
-                                    onSketchfabLoadingChange(false)
+                            textStyle = TextStyle(color = MsColors.InkDark, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            cursorBrush = SolidColor(MsColors.SelectBlue),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (modelSearch.isBlank()) {
+                                    Text("Search 3D models (Heart, DNA, Atom...)", fontSize = 11.5.sp, color = MsColors.TextMuted)
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MsColors.SelectBlue)
-                        ) { Text("Search", fontSize = 11.sp) }
+                                inner()
+                            }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Brush.linearGradient(listOf(MsColors.SelectBlue, MsColors.AiPurpleStart)))
+                                .clickable {
+                                    scope.launch {
+                                        onSketchfabLoadingChange(true)
+                                        onSketchfabErrorChange(null)
+                                        SketchfabRepository.searchModels(modelSearch).fold(
+                                            onSuccess = { onSketchfabResultsChange(it) },
+                                            onFailure = { onSketchfabErrorChange(it.message ?: "Network error") }
+                                        )
+                                        onSketchfabLoadingChange(false)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("Search", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     }
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("human heart", "dna helix", "solar system", "atom", "volcano", "plant cell", "electric motor", "earth globe", "brain", "skeleton").forEach { topic ->
                             PopupChip(topic.replaceFirstChar { it.uppercase() }, selected = modelSearch.equals(topic, true)) {
                                 onModelSearchChange(topic)
@@ -4439,8 +4475,8 @@ private fun BoxScope.SharedDockPopupsOverlay(
                                     onSketchfabLoadingChange(true)
                                     onSketchfabErrorChange(null)
                                     SketchfabRepository.searchModels(topic).fold(
-                                        onSuccess = { onSketchfabResultsChange(it )},
-                                        onFailure = { onSketchfabErrorChange(it.message ?: "Network error" )}
+                                        onSuccess = { onSketchfabResultsChange(it) },
+                                        onFailure = { onSketchfabErrorChange(it.message ?: "Network error") }
                                     )
                                     onSketchfabLoadingChange(false)
                                 }
@@ -4448,11 +4484,11 @@ private fun BoxScope.SharedDockPopupsOverlay(
                         }
                     }
                     if (sketchfabLoading) {
-                        Text("Searching Sketchfab 3D models...", fontSize = 11.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
+                        Text("Searching 3D models...", fontSize = 10.5.sp, color = MsColors.SelectBlue, fontWeight = FontWeight.SemiBold)
                     } else if (sketchfabError != null) {
-                        Text("Error: $sketchfabError (Check internet)", fontSize = 11.sp, color = MsColors.DangerRed)
+                        Text("Error: $sketchfabError", fontSize = 10.5.sp, color = MsColors.DangerRed)
                     }
-                    LazyColumn(modifier = Modifier.heightIn(max = 225.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 195.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(sketchfabResults, key = { it.uid }) { item ->
                             var thumbBmp by remember(item.uid, item.thumbnailUrl) { mutableStateOf<Bitmap?>(null) }
                             LaunchedEffect(item.uid, item.thumbnailUrl) {

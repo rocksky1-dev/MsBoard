@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -170,11 +172,18 @@ fun BoardCanvas(
     val starStampBitmap = remember(ctx) {
         BitmapFactory.decodeResource(ctx.resources, R.drawable.star_pen_stamp)?.asImageBitmap()
     }
+    val eraser3dBitmap = remember(ctx) {
+        BitmapFactory.decodeResource(ctx.resources, R.drawable.ms_eraser_3d)?.asImageBitmap()
+    }
+    val eraserDensity = LocalDensity.current
+    val effectiveEraserScreenRadiusPx = with(eraserDensity) {
+        ((eraserRadiusPx * 1.45f).coerceIn(26f, 210f) * 0.5f).dp.toPx()
+    }
     val currentColorState by rememberUpdatedState(activeColor)
     val currentStrokeWidthState by rememberUpdatedState(strokeWidth)
     val currentPenOpacityState by rememberUpdatedState(penOpacity)
     val currentEraserModeState by rememberUpdatedState(eraserMode)
-    val currentEraserRadiusState by rememberUpdatedState(eraserRadiusPx)
+    val currentEraserRadiusState by rememberUpdatedState(effectiveEraserScreenRadiusPx)
     val currentShapeKindState by rememberUpdatedState(activeShapeKind)
     val currentShapeDashedState by rememberUpdatedState(shapeDashed)
     val currentPalmEnabledState by rememberUpdatedState(palmEraserEnabled)
@@ -774,7 +783,7 @@ fun BoardCanvas(
 
             // Top-Down Flat 3D Circular Eraser Puck with Exact Cut Border & MsBoard Watermark
             activeEraserCenter?.let { ec ->
-                drawFlat3DEraserPuck(ec, (eraserRadiusPx / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(8f, 4000f), eraserTextMeasurer)
+                drawFlat3DEraserPuck(ec, (effectiveEraserScreenRadiusPx / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(8f, 4000f), eraserTextMeasurer, eraser3dBitmap)
             }
 
             // Sleek Frosted Light-Blue Glass Palm / 3-Finger Circular Eraser HUD
@@ -1455,59 +1464,47 @@ private fun DrawScope.drawAiPencil(tip: Offset) {
 }
 
 
-fun DrawScope.drawFlat3DEraserPuck(center: Offset, radius: Float, textMeasurer: TextMeasurer) {
+fun DrawScope.drawFlat3DEraserPuck(
+    center: Offset,
+    radius: Float,
+    textMeasurer: TextMeasurer,
+    eraserBmp: ImageBitmap? = null
+) {
     val r = radius.coerceAtLeast(8f)
-    // Subtle outer 3D drop shadow
-    drawCircle(Color(0x220F172A), radius = r + 2.5f, center = Offset(center.x, center.y + 2f))
-    // Flat 3D top-down translucent sky-blue & pearl-white glass puck
-    drawCircle(
-        brush = Brush.verticalGradient(
-            listOf(Color(0xCCFFFFFF), Color(0xAA93C5FD), Color(0xBB38BDF8)),
-            startY = center.y - r,
-            endY = center.y + r
-        ),
-        radius = r,
-        center = center
-    )
-    // Inner 3D tactile ring
-    if (r >= 16f) {
+    // Outer 3D drop shadow + subtle neon-blue rim glow
+    drawCircle(Color(0x38000000), radius = r + 3.5f, center = Offset(center.x, center.y + 3f))
+    drawCircle(Color(0x4438BDF8), radius = r + 1.5f, center = center)
+    if (eraserBmp != null) {
+        val dPx = (r * 2f).roundToInt().coerceAtLeast(6)
+        drawImage(
+            image = eraserBmp,
+            dstOffset = IntOffset((center.x - r).roundToInt(), (center.y - r).roundToInt()),
+            dstSize = IntSize(dPx, dPx)
+        )
+        // Crisp outer erase-boundary indicator ring
+        drawCircle(Color(0xDD38BDF8), radius = r, center = center, style = Stroke(width = 2.2f))
+    } else {
         drawCircle(
-            color = Color(0x55FFFFFF),
-            radius = r * 0.72f,
-            center = center,
-            style = Stroke(width = 1.4f)
+            brush = Brush.verticalGradient(
+                listOf(Color(0xCCFFFFFF), Color(0xAA93C5FD), Color(0xBB38BDF8)),
+                startY = center.y - r,
+                endY = center.y + r
+            ),
+            radius = r,
+            center = center
         )
-    }
-    // Exact erase-boundary outer border (shows exact area that will be erased)
-    drawCircle(Color(0xEE2563EB), radius = r, center = center, style = Stroke(width = 2.5f))
-    drawCircle(Color(0xDDFFFFFF), radius = (r - 2.2f).coerceAtLeast(2f), center = center, style = Stroke(width = 1.4f))
-
-    // Small invisible embossed "MsBoard" watermark near bottom inside puck
-    if (r >= 22f) {
-        val fontSp = (r * 0.23f).coerceIn(6.5f, 13f).sp
-        val wm = textMeasurer.measure(
-            text = "MsBoard",
-            style = TextStyle(
-                color = Color(0x240F172A),
-                fontSize = fontSp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic
-            )
-        )
-        drawText(
-            wm,
-            topLeft = Offset(
-                center.x - wm.size.width / 2f,
-                center.y + r * 0.36f - wm.size.height / 2f
-            )
-        )
+        drawCircle(Color(0xEE2563EB), radius = r, center = center, style = Stroke(width = 2.5f))
     }
 }
 
 @Composable
 fun Flat3DEraserPuckView(sizeDp: Dp) {
-    val tm = rememberTextMeasurer()
-    Canvas(modifier = Modifier.size(sizeDp)) {
-        drawFlat3DEraserPuck(Offset(size.width / 2f, size.height / 2f), size.minDimension / 2f - 3f, tm)
-    }
+    Image(
+        painter = painterResource(id = R.drawable.ms_eraser_3d),
+        contentDescription = "MsBoard 3D Eraser",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .size(sizeDp)
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x880284C7), spotColor = Color(0x880284C7))
+    )
 }
