@@ -24,11 +24,13 @@ object PptxExporter {
     fun exportSlidesToPptxFile(
         pages: List<BoardPage>,
         outFile: File,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
     ): File {
         outFile.parentFile?.mkdirs()
         FileOutputStream(outFile).use { fos ->
-            exportSlidesToPptxStream(pages, fos, onProgress)
+            exportSlidesToPptxStream(pages, fos, onProgress, srcWidthPx, srcHeightPx)
         }
         return outFile
     }
@@ -37,10 +39,12 @@ object PptxExporter {
         context: Context,
         pages: List<BoardPage>,
         uri: Uri,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
     ) {
         context.contentResolver.openOutputStream(uri)?.use { os ->
-            exportSlidesToPptxStream(pages, os, onProgress)
+            exportSlidesToPptxStream(pages, os, onProgress, srcWidthPx, srcHeightPx)
         }
     }
 
@@ -48,11 +52,13 @@ object PptxExporter {
         context: Context,
         pages: List<BoardPage>,
         deckTitle: String = "MsBoard_Presentation",
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
     ): File {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val outFile = File(exportDir, "${deckTitle}_${System.currentTimeMillis()}.pptx")
-        exportSlidesToPptxFile(pages, outFile, onProgress)
+        exportSlidesToPptxFile(pages, outFile, onProgress, srcWidthPx, srcHeightPx)
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -73,7 +79,9 @@ object PptxExporter {
     private fun exportSlidesToPptxStream(
         pages: List<BoardPage>,
         outputStream: OutputStream,
-        onProgress: (current: Int, total: Int) -> Unit
+        onProgress: (current: Int, total: Int) -> Unit,
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
     ) {
         val total = pages.size.coerceAtLeast(1)
         ZipOutputStream(outputStream).use { zos ->
@@ -92,16 +100,16 @@ object PptxExporter {
                 val tplData = page.templateSlideData
                 if (quiz != null) {
                     val bgOnly = page.copy(textItems = emptyList(), strokes = emptyList(), images = emptyList())
-                    val pngBytes = renderPageToPngBytes(bgOnly)
+                    val pngBytes = renderPageToPngBytes(bgOnly, srcWidthPx, srcHeightPx)
                     writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
-                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", quizSlideXml(slideNum, quiz))
+                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", quizSlideXml(slideNum, quiz, page))
                 } else if (tplData != null) {
                     val bgWithVisuals = page.copy(textItems = emptyList())
-                    val pngBytes = renderPageToPngBytes(bgWithVisuals)
+                    val pngBytes = renderPageToPngBytes(bgWithVisuals, srcWidthPx, srcHeightPx)
                     writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
-                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", templateSlideXml(slideNum, tplData))
+                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", templateSlideXml(slideNum, tplData, page))
                 } else {
-                    val pngBytes = renderPageToPngBytes(page)
+                    val pngBytes = renderPageToPngBytes(page, srcWidthPx, srcHeightPx)
                     writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
                     writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
                 }
@@ -110,8 +118,8 @@ object PptxExporter {
         }
     }
 
-    private fun renderPageToPngBytes(page: BoardPage): ByteArray {
-        val bmp = BoardExporter.renderPageBitmap(page, 1280, 720)
+    private fun renderPageToPngBytes(page: BoardPage, srcWidthPx: Int = 0, srcHeightPx: Int = 0): ByteArray {
+        val bmp = BoardExporter.renderPageBitmap(page, 1280, 720, srcWidthPx, srcHeightPx)
         val baos = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 95, baos)
         bmp.recycle()
@@ -248,13 +256,14 @@ object PptxExporter {
       </p:sp>"""
     }
 
-    private fun templateSlideXml(slideNum: Int, data: com.rocksky.msboard.model.TemplateSlidePayload): String {
+    private fun templateSlideXml(slideNum: Int, data: com.rocksky.msboard.model.TemplateSlidePayload, page: BoardPage): String {
         val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(data.templateId)
         val shapes = buildString {
             if (spec != null) {
                 var shapeId = 3
                 for (ph in spec.placeholders) {
-                    val txt = data.fields[ph.id]?.trim().orEmpty()
+                    val liveEdited = page.textItems.firstOrNull { it.placeholderId == ph.id }?.text?.trim()
+                    val txt = (liveEdited ?: data.fields[ph.id])?.trim().orEmpty()
                     if (txt.isEmpty()) continue
                     append(
                         buildTextShapeXml(
@@ -265,7 +274,7 @@ object PptxExporter {
                             wNorm = ph.wNorm.toDouble(),
                             hNorm = ph.hNorm.toDouble(),
                             text = txt,
-                            fontPt = ph.fontSizePt,
+                            fontPt = data.fittedFontPt[ph.id] ?: ph.fontSizePt,
                             bold = ph.isBold,
                             centerAlign = ph.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER,
                             colorHex = ph.colorHex,
@@ -291,10 +300,16 @@ object PptxExporter {
 </p:sld>"""
     }
 
-    private fun quizSlideXml(slideNum: Int, q: com.rocksky.msboard.model.QuizSlidePayload): String {
+    private fun quizSlideXml(slideNum: Int, q: com.rocksky.msboard.model.QuizSlidePayload, page: BoardPage): String {
+        val quizSpec = com.rocksky.msboard.ppt.PptTemplateRegistry.quizTemplate
+        val liveQ = page.textItems.firstOrNull { it.placeholderId == "question" }?.text?.trim() ?: q.question
+        val liveA = page.textItems.firstOrNull { it.placeholderId == "opt_a" }?.text?.trim() ?: q.optA
+        val liveB = page.textItems.firstOrNull { it.placeholderId == "opt_b" }?.text?.trim() ?: q.optB
+        val liveC = page.textItems.firstOrNull { it.placeholderId == "opt_c" }?.text?.trim() ?: q.optC
+        val liveD = page.textItems.firstOrNull { it.placeholderId == "opt_d" }?.text?.trim() ?: q.optD
         val qPt = when {
-            q.question.length > 170 -> 18
-            q.question.length > 105 -> 21
+            liveQ.length > 170 -> 18
+            liveQ.length > 105 -> 21
             else -> 24
         }
         fun optPt(s: String): Int = when {
@@ -302,12 +317,34 @@ object PptxExporter {
             s.length > 28 -> 15
             else -> 18
         }
+        val valueMap = mapOf(
+            "question" to (liveQ to qPt),
+            "opt_a" to (liveA to optPt(liveA)),
+            "opt_b" to (liveB to optPt(liveB)),
+            "opt_c" to (liveC to optPt(liveC)),
+            "opt_d" to (liveD to optPt(liveD))
+        )
         val shapes = buildString {
-            append(buildTextShapeXml(3, "QuestionBox", 0.075, 0.230, 0.815, 0.250, q.question, qPt, bold = true, centerAlign = true))
-            append(buildTextShapeXml(4, "OptionA", 0.145, 0.568, 0.330, 0.088, q.optA, optPt(q.optA), bold = false, centerAlign = false))
-            append(buildTextShapeXml(5, "OptionB", 0.602, 0.568, 0.320, 0.088, q.optB, optPt(q.optB), bold = false, centerAlign = false))
-            append(buildTextShapeXml(6, "OptionC", 0.145, 0.710, 0.330, 0.088, q.optC, optPt(q.optC), bold = false, centerAlign = false))
-            append(buildTextShapeXml(7, "OptionD", 0.602, 0.710, 0.320, 0.088, q.optD, optPt(q.optD), bold = false, centerAlign = false))
+            var shapeId = 3
+            for (ph in quizSpec.placeholders) {
+                val (txt, pt) = valueMap[ph.id] ?: continue
+                append(
+                    buildTextShapeXml(
+                        id = shapeId++,
+                        name = ph.id,
+                        xNorm = ph.xNorm.toDouble(),
+                        yNorm = ph.yNorm.toDouble(),
+                        wNorm = ph.wNorm.toDouble(),
+                        hNorm = ph.hNorm.toDouble(),
+                        text = txt,
+                        fontPt = pt,
+                        bold = ph.isBold,
+                        centerAlign = ph.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER,
+                        colorHex = ph.colorHex,
+                        fontFamily = ph.fontFamily
+                    )
+                )
+            }
         }
         return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">

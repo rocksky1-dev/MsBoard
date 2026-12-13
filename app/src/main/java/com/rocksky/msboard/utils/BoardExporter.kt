@@ -33,11 +33,13 @@ object BoardExporter {
     fun renderPageBitmap(
         page: BoardPage,
         widthPx: Int = 1280,
-        heightPx: Int = 720
+        heightPx: Int = 720,
+        srcWidthPx: Int = 0,
+        srcHeightPx: Int = 0
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        drawPageToCanvas(canvas, page, widthPx, heightPx)
+        drawPageToCanvas(canvas, page, widthPx, heightPx, srcWidthPx, srcHeightPx)
         return bmp
     }
 
@@ -220,7 +222,7 @@ object BoardExporter {
         }
         canvas.drawColor(bgColor)
 
-        page.backgroundBitmap?.let { bgBmp ->
+        page.backgroundBitmap?.takeIf { !it.isRecycled }?.let { bgBmp ->
             val bw = bgBmp.width.toFloat().coerceAtLeast(1f)
             val bh = bgBmp.height.toFloat().coerceAtLeast(1f)
             val bgScale = min(w.toFloat() / bw, h.toFloat() / bh)
@@ -255,6 +257,7 @@ object BoardExporter {
         // Draw inserted images preserving aspect ratio
         val imgDensityFactor = (srcH / 540f).coerceIn(1.2f, 3.0f)
         for (img in page.images) {
+            if (img.bitmap.isRecycled) continue
             val boxPx = img.sizeDp * imgDensityFactor
             val bw = img.bitmap.width.toFloat().coerceAtLeast(1f)
             val bh = img.bitmap.height.toFloat().coerceAtLeast(1f)
@@ -332,10 +335,10 @@ object BoardExporter {
             textPaint.textSize = item.fontSizeSp * textDensity
             textPaint.isFakeBoldText = item.isBold
             textPaint.typeface = BoardFontCatalog.resolveTypeface(item.fontStyleName, item.isBold)
-            val maxWrapW = (srcW - item.position.x - 24f).coerceAtLeast(220f).toInt()
+            val maxWrapW = (if (item.maxWidthPx > 0f) item.maxWidthPx else (srcW - item.position.x - 24f)).coerceAtLeast(120f).toInt()
             val layout = StaticLayout.Builder
                 .obtain(item.text, 0, item.text.length, textPaint, maxWrapW)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setAlignment(if (item.textAlign == "center") Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(false)
                 .build()
             if (item.bgColor != null) {

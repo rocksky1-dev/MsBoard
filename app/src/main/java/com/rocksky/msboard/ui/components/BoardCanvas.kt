@@ -582,14 +582,38 @@ fun BoardCanvas(
                 )
         ) {
             val cachedBgBitmap = remember(page.backgroundBitmap) { page.backgroundBitmap?.asImageBitmap() }
+            val density = LocalDensity.current
+            val slideFitRect = remember(cachedBgBitmap, canvasSizePx) {
+                val imgBmp = cachedBgBitmap
+                if (imgBmp == null || canvasSizePx.width <= 0 || canvasSizePx.height <= 0) {
+                    null
+                } else {
+                    val r = com.rocksky.msboard.ppt.ResponsiveSlideViewport.computeFitRect(
+                        viewportWidthPx = canvasSizePx.width.toFloat(),
+                        viewportHeightPx = canvasSizePx.height.toFloat(),
+                        slideWidthPx = imgBmp.width.toFloat(),
+                        slideHeightPx = imgBmp.height.toFloat()
+                    )
+                    intArrayOf(r.leftInt, r.topInt, r.widthInt, r.heightInt)
+                }
+            }
 
             // Inserted Images & Attached Maps (underneath ink so 1-finger writes on top!)
             page.images.forEach { img ->
                 key(img.id) {
                 val cachedImageBitmap = remember(img.bitmap) { img.bitmap.asImageBitmap() }
+                val liveImgX = if (slideFitRect != null && img.slideNormX != null) {
+                    (slideFitRect[0] + img.slideNormX * slideFitRect[2]).roundToInt()
+                } else img.position.x.roundToInt()
+                val liveImgY = if (slideFitRect != null && img.slideNormY != null) {
+                    (slideFitRect[1] + img.slideNormY * slideFitRect[3]).roundToInt()
+                } else img.position.y.roundToInt()
+                val liveImgDp = if (slideFitRect != null && img.slideNormW != null && img.slideNormH != null) {
+                    with(density) { minOf(img.slideNormW * slideFitRect[2], img.slideNormH * slideFitRect[3]).toDp() }
+                } else img.sizeDp.dp
                 val imgModifier = Modifier
-                    .offset { IntOffset(img.position.x.roundToInt(), img.position.y.roundToInt()) }
-                    .size(img.sizeDp.dp)
+                    .offset { IntOffset(liveImgX, liveImgY) }
+                    .size(liveImgDp)
                     .clip(RoundedCornerShape(12.dp))
                     .then(
                         if (activeTool == DockTool.SELECT) {
@@ -616,28 +640,6 @@ fun BoardCanvas(
                     contentScale = ContentScale.Fit,
                     modifier = imgModifier
                 )
-                }
-            }
-
-            val density = LocalDensity.current
-            val slideFitRect = remember(cachedBgBitmap, canvasSizePx, density) {
-                val imgBmp = cachedBgBitmap
-                if (imgBmp == null || canvasSizePx.width <= 0 || canvasSizePx.height <= 0) {
-                    null
-                } else {
-                    val bmpW = imgBmp.width.toFloat().coerceAtLeast(1f)
-                    val bmpH = imgBmp.height.toFloat().coerceAtLeast(1f)
-                    val sidePadPx = with(density) { 10.dp.toPx() }
-                    val topReservePx = with(density) { 10.dp.toPx() }
-                    val bottomReservePx = with(density) { 74.dp.toPx() }
-                    val availW = (canvasSizePx.width.toFloat() - sidePadPx * 2f).coerceAtLeast(1f)
-                    val availH = (canvasSizePx.height.toFloat() - topReservePx - bottomReservePx).coerceAtLeast(1f)
-                    val fitScale = minOf(availW / bmpW, availH / bmpH)
-                    val dstW = (bmpW * fitScale).roundToInt().coerceAtLeast(1)
-                    val dstH = (bmpH * fitScale).roundToInt().coerceAtLeast(1)
-                    val dstX = (sidePadPx + (availW - dstW) / 2f).roundToInt()
-                    val dstY = (topReservePx + (availH - dstH) / 2f).roundToInt()
-                    intArrayOf(dstX, dstY, dstW, dstH)
                 }
             }
 
@@ -786,30 +788,27 @@ fun BoardCanvas(
                 drawFlat3DEraserPuck(ec, (effectiveEraserScreenRadiusPx / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(8f, 4000f), eraserTextMeasurer, eraser3dBitmap)
             }
 
-            // Sleek Frosted Light-Blue Glass Palm / 3-Finger Circular Eraser HUD
+            // Palm / 3-Finger Eraser uses the exact same 3D Circular Eraser Puck as the toolbar Eraser tool
             palmEraserCenter?.let { pc ->
-                val r = (74f / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(20f, 5000f)
-                drawCircle(Color(0x2238BDF8), radius = r, center = pc)
-                drawCircle(
-                    color = Color(0xCC2563EB),
-                    radius = r,
-                    center = pc,
-                    style = Stroke(width = 3f)
-                )
-                drawCircle(
-                    color = Color(0xBBFFFFFF),
-                    radius = r - 7f,
-                    center = pc,
-                    style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
-                )
-                drawCircle(Color(0xAA2563EB), radius = 5f, center = pc)
+                val r = (88f / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(24f, 6000f)
+                drawFlat3DEraserPuck(pc, r, eraserTextMeasurer, eraser3dBitmap)
             }
         }
 
-        // Real Interactive Sketchfab 3D Models (WebGL)
+        // Real Interactive Sketchfab 3D Models (WebGL) — dynamically aligned to slideFitRect when normalized coords exist
         page.sketchfabModels.forEach { sfModel ->
+            val liveSfModel = if (slideFitRect != null && sfModel.slideNormX != null && sfModel.slideNormY != null && sfModel.slideNormW != null && sfModel.slideNormH != null) {
+                sfModel.copy(
+                    position = Offset(
+                        slideFitRect[0] + sfModel.slideNormX * slideFitRect[2],
+                        slideFitRect[1] + sfModel.slideNormY * slideFitRect[3]
+                    ),
+                    widthDp = with(density) { (sfModel.slideNormW * slideFitRect[2]).toDp().value }.coerceIn(140f, 720f),
+                    heightDp = with(density) { (sfModel.slideNormH * slideFitRect[3]).toDp().value }.coerceIn(120f, 540f)
+                )
+            } else sfModel
             SketchfabModelOverlay(
-                model = sfModel,
+                model = liveSfModel,
                 onMove = { delta -> onMoveSketchfab(sfModel.id, delta) },
                 onResize = { deltaDp -> onResizeSketchfab(sfModel.id, deltaDp) },
                 onToggleLock = { onToggleLockSketchfab(sfModel.id) },
@@ -830,10 +829,26 @@ fun BoardCanvas(
 
 
 
-        // Board Text Items & Sticky Notes
+        // Board Text Items & Sticky Notes (PPT placeholder items scale dynamically with slideFitRect)
         page.textItems.forEach { item ->
+            val liveX = if (slideFitRect != null && item.slideNormX != null) {
+                (slideFitRect[0] + item.slideNormX * slideFitRect[2]).roundToInt()
+            } else item.position.x.roundToInt()
+            val liveY = if (slideFitRect != null && item.slideNormY != null) {
+                (slideFitRect[1] + item.slideNormY * slideFitRect[3]).roundToInt()
+            } else item.position.y.roundToInt()
+            val liveMaxW = if (slideFitRect != null && item.slideNormW != null) {
+                item.slideNormW * slideFitRect[2]
+            } else item.maxWidthPx
+            val liveMaxH = if (slideFitRect != null && item.slideNormH != null) {
+                item.slideNormH * slideFitRect[3]
+            } else item.maxHeightPx
+            val liveFontSp = if (slideFitRect != null && item.slideNormX != null) {
+                val curScale = (slideFitRect[2] / 1280f).coerceAtLeast(0.1f)
+                (item.fontSizeSp * (curScale / item.slideBaseScale.coerceAtLeast(0.1f))).coerceIn(9f, 48f)
+            } else item.fontSizeSp
             val mod = Modifier
-                .offset { IntOffset(item.position.x.roundToInt(), item.position.y.roundToInt()) }
+                .offset { IntOffset(liveX, liveY) }
                 .pointerInput(item.id) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
@@ -869,15 +884,21 @@ fun BoardCanvas(
                     )
                 }
             } else {
+                val constrainedMod = if (liveMaxW > 0f) {
+                    val wMod = mod.width(with(density) { liveMaxW.toDp() })
+                    if (liveMaxH > 0f) wMod.heightIn(max = with(density) { liveMaxH.toDp() }) else wMod
+                } else mod.widthIn(max = 680.dp)
                 Text(
                     text = item.text,
                     color = item.color,
-                    fontSize = item.fontSizeSp.sp,
+                    fontSize = liveFontSp.sp,
                     fontFamily = fontSpec.family,
                     fontWeight = if (item.isBold) FontWeight.Bold else fontSpec.weight,
                     fontStyle = fontSpec.style,
                     letterSpacing = fontSpec.letterSpacing,
-                    modifier = mod.widthIn(max = 680.dp)
+                    textAlign = if (item.textAlign == "center") androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = constrainedMod
                 )
             }
         }

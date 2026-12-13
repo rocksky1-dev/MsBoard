@@ -97,8 +97,8 @@ fun SketchfabModelOverlay(
 
     val liveW = (model.widthDp + localResizeDelta).coerceIn(220f, 820f)
     val liveH = (model.heightDp + localResizeDelta * 0.72f).coerceIn(170f, 600f)
-    val outerShape = RoundedCornerShape(26.dp)
-    val viewportShape = RoundedCornerShape(19.dp)
+    val outerShape = RoundedCornerShape(18.dp)
+    val viewportShape = RoundedCornerShape(14.dp)
 
     Column(
         modifier = Modifier
@@ -108,7 +108,7 @@ fun SketchfabModelOverlay(
                 translationY = localDrag.y
             }
             .size(width = liveW.dp, height = liveH.dp)
-            .shadow(26.dp, outerShape, ambientColor = Color(0x550284C7), spotColor = Color(0x440F172A))
+            .shadow(20.dp, outerShape, ambientColor = Color(0x550284C7), spotColor = Color(0x440F172A))
             .clip(outerShape)
             .background(
                 Brush.verticalGradient(
@@ -116,26 +116,25 @@ fun SketchfabModelOverlay(
                 )
             )
             .border(
-                width = 1.5.dp,
+                width = 0.75.dp,
                 brush = Brush.linearGradient(
-                    listOf(Color(0xEEFFFFFF), Color(0x887DD3FC), Color(0x5538BDF8), Color(0x886366F1))
+                    listOf(Color(0xCCFFFFFF), Color(0x667DD3FC), Color(0x4438BDF8), Color(0x666366F1))
                 ),
                 shape = outerShape
             )
     ) {
-        // iOS 27 3D Liquid Glass Draggable Header Bar (coordinate-compensated for zero jitter)
-        Column(
+        // Slim, icon-first draggable header bar (half thickness, zero clutter text)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0x38FFFFFF), Color(0x14FFFFFF), Color(0x08FFFFFF))
+                        listOf(Color(0x30FFFFFF), Color(0x10FFFFFF))
                     )
                 )
                 .pointerInput(model.id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // Compensate with current localDrag so graphicsLayer translation never oscillates
                         var lastPos = down.position + localDrag
                         var accumDrag = Offset.Zero
                         var accumZoom = 0f
@@ -177,123 +176,114 @@ fun SketchfabModelOverlay(
                         }
                     }
                 }
-                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Centered iOS 27 Glass Grabber Pill
-            Box(
-                modifier = Modifier
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x66FFFFFF))
-            )
-            Spacer(modifier = Modifier.height(5.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
+                        .border(0.75.dp, Color(0x88FFFFFF), RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Cube3DIcon(Color.White, 12.dp)
+                }
+                Text(
+                    text = model.title.replace(Regex("\\[[^\\]]*\\]\\s*"), "").trim().ifBlank { model.title },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x22FFFFFF))
+                        .border(0.75.dp, Color(0x44FFFFFF), CircleShape)
+                        .clickable { onResize(-45f) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB))))
-                            .border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Cube3DIcon(Color.White, 16.dp)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = model.title,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Text("−", color = Color(0xFFE0F2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x22FFFFFF))
+                        .border(0.75.dp, Color(0x44FFFFFF), CircleShape)
+                        .clickable { onResize(45f) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", color = Color(0xFFE0F2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x22FFFFFF))
+                        .border(0.75.dp, Color(0x44FFFFFF), CircleShape)
+                        .clickable {
+                            isLoading = true
+                            webViewRef?.reload()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⟳", color = Color(0xFFE0F2FE), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(if (model.isLocked) Color(0x3822C55E) else Color(0x22FFFFFF))
+                        .border(0.75.dp, if (model.isLocked) Color(0x884ADE80) else Color(0x44FFFFFF), CircleShape)
+                        .clickable(onClick = onToggleLock),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val lockCol = if (model.isLocked) Color(0xFF86EFAC) else Color(0xFFF1F5F9)
+                    Canvas(modifier = Modifier.size(11.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        drawRoundRect(
+                            color = lockCol,
+                            topLeft = Offset(w * 0.2f, h * 0.45f),
+                            size = androidx.compose.ui.geometry.Size(w * 0.6f, h * 0.48f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f)
                         )
-                        Text(
-                            text = if (model.isLocked) "Position Locked • Rotate & Zoom 3D" else "3D Viewer • Drag top bar to move",
-                            fontSize = 8.5.sp,
-                            color = Color(0xFF93C5FD),
-                            maxLines = 1
+                        drawArc(
+                            color = lockCol,
+                            startAngle = 180f,
+                            sweepAngle = if (model.isLocked) 180f else 135f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.28f, h * 0.12f),
+                            size = androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.56f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.0f, cap = StrokeCap.Round)
                         )
                     }
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x40EF4444))
+                        .border(0.75.dp, Color(0x88FCA5A5), CircleShape)
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x24FFFFFF))
-                            .border(1.dp, Color(0x44FFFFFF), CircleShape)
-                            .clickable { onResize(-45f) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("−", color = Color(0xFFE0F2FE), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x24FFFFFF))
-                            .border(1.dp, Color(0x44FFFFFF), CircleShape)
-                            .clickable { onResize(45f) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("+", color = Color(0xFFE0F2FE), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x24FFFFFF))
-                            .border(1.dp, Color(0x44FFFFFF), CircleShape)
-                            .clickable {
-                                isLoading = true
-                                webViewRef?.reload()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("⟳", color = Color(0xFFE0F2FE), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(if (model.isLocked) Color(0x3822C55E) else Color(0x22FFFFFF))
-                            .border(1.dp, if (model.isLocked) Color(0x884ADE80) else Color(0x44FFFFFF), RoundedCornerShape(13.dp))
-                            .clickable(onClick = onToggleLock)
-                            .padding(horizontal = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (model.isLocked) "Unlock" else "Lock",
-                            color = if (model.isLocked) Color(0xFF86EFAC) else Color(0xFFF1F5F9),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x40EF4444))
-                            .border(1.dp, Color(0x88FCA5A5), CircleShape)
-                            .clickable(onClick = onDelete),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CloseXIcon(Color(0xFFFEE2E2), 11.dp)
-                    }
+                    CloseXIcon(Color(0xFFFEE2E2), 9.dp)
                 }
             }
         }
@@ -303,10 +293,10 @@ fun SketchfabModelOverlay(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(start = 7.dp, end = 7.dp, bottom = 7.dp)
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
                 .clip(viewportShape)
                 .background(Color(0xFF060D1A))
-                .border(1.dp, Color(0x447DD3FC), viewportShape)
+                .border(0.75.dp, Color(0x447DD3FC), viewportShape)
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -358,12 +348,7 @@ fun SketchfabModelOverlay(
                         strokeWidth = 2.8.dp,
                         modifier = Modifier.size(28.dp)
                     )
-                    Text(
-                        text = "Loading 3D Model...",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+
                 }
             }
 

@@ -41,7 +41,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(0.70f),
+            modifier = Modifier.fillMaxSize(0.56f),
             factory = { ctx ->
                 VideoView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)

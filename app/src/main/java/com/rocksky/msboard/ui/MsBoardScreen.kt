@@ -440,6 +440,25 @@ fun MsBoardScreen() {
     }
     var settingsStatusNote by remember { mutableStateOf<String?>(null) }
     var lastEraseUndoMs by remember { mutableStateOf(0L) }
+    val templateBitmapCache = remember { android.util.LruCache<Int, Bitmap>(16) }
+    fun decodeTemplateBitmapCached(resId: Int): Bitmap? {
+        templateBitmapCache.get(resId)?.takeIf { !it.isRecycled }?.let { return it }
+        val opts = android.graphics.BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val raw = android.graphics.BitmapFactory.decodeResource(context.resources, resId, opts) ?: return null
+        val bmp = if (raw.width > 1280 || raw.height > 720) {
+            val scale = minOf(1280f / raw.width, 720f / raw.height)
+            val sw = (raw.width * scale).toInt().coerceAtLeast(1)
+            val sh = (raw.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(raw, sw, sh, true).also {
+                if (it !== raw) raw.recycle()
+            }
+        } else raw
+        templateBitmapCache.put(resId, bmp)
+        return bmp
+    }
+
     fun mutatePage(
         recordUndo: Boolean = true,
         pageIdx: Int = currentPageIdx,
@@ -449,9 +468,10 @@ fun MsBoardScreen() {
         val cur = pages[idx]
         val next = transform(cur)
         if (next == cur) return
+        val undoCap = if (cur.backgroundBitmap != null) 25 else 40
         pages[idx] = if (recordUndo) {
             next.copy(
-                undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(40),
+                undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(undoCap),
                 redoHistory = emptyList()
             )
         } else {
@@ -1074,6 +1094,32 @@ fun MsBoardScreen() {
                 val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
                 aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor, fontStyleName = fontStyleName))
             }
+            override fun addTextDirect(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String, maxWidthPx: Float, maxHeightPx: Float, textAlign: String, slideNormX: Float?, slideNormY: Float?, slideNormW: Float?, slideNormH: Float?, slideBaseScale: Float, placeholderId: String?) {
+                val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
+                val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
+                val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
+                val item = BoardTextItem(
+                    id = System.nanoTime(),
+                    text = cleanTxt,
+                    position = position,
+                    color = safeColor,
+                    fontSizeSp = fontSizeSp,
+                    isBold = bold,
+                    bgColor = bgColor,
+                    isLocked = true,
+                    fontStyleName = fontStyleName,
+                    maxWidthPx = maxWidthPx,
+                    maxHeightPx = maxHeightPx,
+                    textAlign = textAlign,
+                    slideNormX = slideNormX,
+                    slideNormY = slideNormY,
+                    slideNormW = slideNormW,
+                    slideNormH = slideNormH,
+                    slideBaseScale = slideBaseScale,
+                    placeholderId = placeholderId
+                )
+                mutatePage { cur -> cur.copy(textItems = cur.textItems + item) }
+            }
             override fun drawStroke(stroke: BoardStroke) {
                 val safeColor = if (stroke.isRainbow) stroke.color else adaptColorForBoard(stroke.color, pages[currentPageIdx])
                 aiAnimator.enqueueStroke(stroke.copy(color = safeColor))
@@ -1095,18 +1141,22 @@ fun MsBoardScreen() {
                 mutatePage { it.copy(background = bg, customBackgroundColor = customColorArgb, backgroundBitmap = null) }
             }
             override fun applyQuizTemplateBackground(quizPayload: com.rocksky.msboard.model.QuizSlidePayload?) {
-                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, com.rocksky.msboard.R.drawable.ms_quiz_template_bg)
+                val bmp = decodeTemplateBitmapCached(com.rocksky.msboard.R.drawable.ms_quiz_template_bg)
                 if (bmp != null) {
                     mutatePage { it.copy(background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, quizSlidePayload = quizPayload) }
                 }
             }
             override fun applyPptTemplateBackground(templateId: String, payload: com.rocksky.msboard.model.TemplateSlidePayload?) {
                 val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(templateId) ?: return
-                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, spec.drawableResId)
+                val bmp = decodeTemplateBitmapCached(spec.drawableResId)
                 if (bmp != null) {
                     mutatePage { it.copy(background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, templateSlideData = payload) }
                 }
             }
+            override fun lockCurrentPage(locked: Boolean) {
+                mutatePage { it.copy(isSlideLocked = locked) }
+            }
+            override fun isCurrentPageLocked(): Boolean = pages.getOrNull(currentPageIdx)?.isSlideLocked == true
             override fun insertPeriodicElements(query: String, startX: Float, startY: Float): List<String> {
                 val cropped = PeriodicTableHelper.cropElementsByQuery(context, query)
                 if (cropped.isEmpty()) return emptyList()
@@ -1293,7 +1343,7 @@ fun MsBoardScreen() {
                     )
                 }
             }
-            override fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean) {
+            override fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean, slideNormX: Float?, slideNormY: Float?, slideNormW: Float?, slideNormH: Float?) {
                 mutatePage { cur ->
                     cur.copy(
                         sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
@@ -1304,7 +1354,11 @@ fun MsBoardScreen() {
                             position = Offset(xPx, yPx),
                             widthDp = widthDp.coerceIn(180f, 720f),
                             heightDp = heightDp.coerceIn(150f, 540f),
-                            isLocked = locked
+                            isLocked = locked,
+                            slideNormX = slideNormX,
+                            slideNormY = slideNormY,
+                            slideNormW = slideNormW,
+                            slideNormH = slideNormH
                         )
                     )
                 }
@@ -1724,7 +1778,12 @@ fun MsBoardScreen() {
                 )
             }
             override fun exportPresentation(): String {
-                val f = PptxExporter.exportSlidesToPptxAndShare(context, pages.toList())
+                val f = PptxExporter.exportSlidesToPptxAndShare(
+                    context = context,
+                    pages = pages.toList(),
+                    srcWidthPx = boardViewportSize.width,
+                    srcHeightPx = boardViewportSize.height
+                )
                 return f.name
             }
         }
@@ -4413,6 +4472,7 @@ private fun BoxScope.MsPagesDrawerPopup(
             ) { CloseXIcon(MsColors.InkDark, 10.dp) }
         }
 
+        val thumbCache = remember { android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(28) }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -4431,16 +4491,30 @@ private fun BoxScope.MsPagesDrawerPopup(
                     animationSpec = spring(dampingRatio = 0.85f, stiffness = 1200f),
                     label = "page_drag_scale"
                 )
-                val previewBmp = remember(
-                    p.id, p.strokes.size, p.backgroundBitmap, p.background, p.customBackgroundColor, p.images.size, p.textItems.size
+                val thumbKey = "${p.id}_${p.strokes.size}_${p.backgroundBitmap?.hashCode() ?: 0}_${p.background.name}_${p.customBackgroundColor ?: 0}_${p.images.size}_${p.textItems.size}"
+                val previewBmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                    initialValue = thumbCache.get(thumbKey),
+                    key1 = thumbKey
                 ) {
-                    val bmp = Bitmap.createBitmap(240, 135, Bitmap.Config.RGB_565)
-                    val c = android.graphics.Canvas(bmp)
-                    c.save()
-                    c.scale(240f / 1280f, 135f / 720f)
-                    BoardExporter.drawPageToCanvas(c, p, 1280, 720)
-                    c.restore()
-                    bmp.asImageBitmap()
+                    thumbCache.get(thumbKey)?.let {
+                        value = it
+                        return@produceState
+                    }
+                    val rendered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching {
+                            val bmp = Bitmap.createBitmap(192, 108, Bitmap.Config.RGB_565)
+                            val c = android.graphics.Canvas(bmp)
+                            c.save()
+                            c.scale(192f / 1280f, 108f / 720f)
+                            BoardExporter.drawPageToCanvas(c, p, 1280, 720)
+                            c.restore()
+                            bmp.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    if (rendered != null) {
+                        thumbCache.put(thumbKey, rendered)
+                        value = rendered
+                    }
                 }
 
                 Box(
@@ -4492,12 +4566,21 @@ private fun BoxScope.MsPagesDrawerPopup(
                             }
                         }
                 ) {
-                    Image(
-                        bitmap = previewBmp,
-                        contentDescription = "Slide ${idx + 1}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    val bmpSnap = previewBmp
+                    if (bmpSnap != null) {
+                        Image(
+                            bitmap = bmpSnap,
+                            contentDescription = "Slide ${idx + 1}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(p.customBackgroundColor ?: if (p.background == BoardBackground.DARK_SLATE) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt()))
+                        )
+                    }
 
                     Box(
                         modifier = Modifier

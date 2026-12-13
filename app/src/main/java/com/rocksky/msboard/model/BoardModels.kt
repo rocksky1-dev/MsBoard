@@ -154,7 +154,16 @@ data class BoardTextItem(
     val isBold: Boolean = false,
     val bgColor: Color? = null,
     val isLocked: Boolean = false,
-    val fontStyleName: String = "sans"
+    val fontStyleName: String = "sans",
+    val maxWidthPx: Float = 0f,
+    val maxHeightPx: Float = 0f,
+    val textAlign: String = "left",
+    val slideNormX: Float? = null,
+    val slideNormY: Float? = null,
+    val slideNormW: Float? = null,
+    val slideNormH: Float? = null,
+    val slideBaseScale: Float = 1f,
+    val placeholderId: String? = null
 )
 
 data class Board3DObject(
@@ -176,7 +185,11 @@ data class BoardSketchfabModel(
     val position: Offset,
     val widthDp: Float = 420f,
     val heightDp: Float = 280f,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val slideNormX: Float? = null,
+    val slideNormY: Float? = null,
+    val slideNormW: Float? = null,
+    val slideNormH: Float? = null
 )
 
 data class BoardImageItem(
@@ -184,7 +197,11 @@ data class BoardImageItem(
     val bitmap: Bitmap,
     val position: Offset,
     val sizeDp: Float = 220f,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val slideNormX: Float? = null,
+    val slideNormY: Float? = null,
+    val slideNormW: Float? = null,
+    val slideNormH: Float? = null
 )
 
 enum class BoardMediaType {
@@ -232,7 +249,8 @@ data class TemplateSlidePayload(
     val templateId: String,
     val fields: Map<String, String> = emptyMap(),
     val diagramQuery: String? = null,
-    val model3dName: String? = null
+    val model3dName: String? = null,
+    val fittedFontPt: Map<String, Int> = emptyMap()
 )
 
 data class BoardPage(
@@ -250,7 +268,8 @@ data class BoardPage(
     val images: List<BoardImageItem> = emptyList(),
     val mediaItems: List<BoardMediaItem> = emptyList(),
     val undoHistory: List<BoardPageSnapshot> = emptyList(),
-    val redoHistory: List<BoardPageSnapshot> = emptyList()
+    val redoHistory: List<BoardPageSnapshot> = emptyList(),
+    val isSlideLocked: Boolean = false
 ) {
     fun toSnapshot(): BoardPageSnapshot = BoardPageSnapshot(
         background = background,

@@ -35,6 +35,7 @@ data class AgentMessage(
 
 interface AgentActions {
     fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color? = null, fontStyleName: String = "sans")
+    fun addTextDirect(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color? = null, fontStyleName: String = "sans", maxWidthPx: Float = 0f, maxHeightPx: Float = 0f, textAlign: String = "left", slideNormX: Float? = null, slideNormY: Float? = null, slideNormW: Float? = null, slideNormH: Float? = null, slideBaseScale: Float = 1f, placeholderId: String? = null) { drawText(text, position, color, fontSizeSp, bold, bgColor, fontStyleName) }
     fun drawStroke(stroke: BoardStroke)
     fun editTextItem(id: Long, newText: String): Boolean
     fun changePenColor(color: Color)
@@ -46,7 +47,9 @@ interface AgentActions {
     fun changeBackgroundColor(bg: BoardBackground, customColorArgb: Int?) { changeBackground(bg) }
     fun applyQuizTemplateBackground(quizPayload: QuizSlidePayload? = null) {}
     fun applyPptTemplateBackground(templateId: String, payload: TemplateSlidePayload? = null) {}
-    fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean = true) { insertSketchfabModel(uid, title, embedUrl) }
+    fun lockCurrentPage(locked: Boolean = true) {}
+    fun isCurrentPageLocked(): Boolean = false
+    fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean = true, slideNormX: Float? = null, slideNormY: Float? = null, slideNormW: Float? = null, slideNormH: Float? = null) { insertSketchfabModel(uid, title, embedUrl) }
     fun insertPeriodicElements(query: String, startX: Float = 260f, startY: Float = 160f): List<String> = emptyList()
     fun createPage(title: String): Int
     fun switchPage(pageNumber1Based: Int): Boolean

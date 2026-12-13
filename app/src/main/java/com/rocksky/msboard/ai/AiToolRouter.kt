@@ -13,6 +13,7 @@ import com.rocksky.msboard.ui.components.BotAnimState
 import com.rocksky.msboard.utils.MathEvaluator
 import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,8 +51,8 @@ object AiToolRouter {
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To delete or replace a specific text/word on the board, ALWAYS call replace_or_delete_text(matchText=..., newText=..., deleteOnly=...) so ONLY that matching text is removed or replaced at its exact (x, y) spot! For shapes/strokes/images, use delete_item(itemType, id) or move_item!\n" +
         "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic (bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
-        "QUIZ PPTX GENERATOR RULE (CRITICAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions/slides they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs (A, B, C, D) and call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false_unless_requested, autoExportPptx=true) in ONE call! (3) Never add question numbers unless requested, never reveal correct answers on question slides, never add a timer or bottom progress bar, and confirm total question slides, subject/chapter, Quiz Time template, and exported PPTX!\n" +
-        "SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=true) using MsBoard's structured templates instead of plain slides! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
+        "QUIZ PPTX GENERATOR RULE (CRITICAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions/slides they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs (A, B, C, D) and call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false_unless_requested, autoExportPptx=false) in ONE call (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! (3) Never add question numbers unless requested, never reveal correct answers on question slides, never add a timer or bottom progress bar, and confirm total question slides, subject/chapter, Quiz Time template, and exported PPTX!\n" +
+        "SEQUENTIAL PPT LOCK RULE (CRITICAL — COMPLETE -> VALIDATE -> LOCK -> NEXT SLIDE): Never dump all slide contents onto one page! First build a lightweight slide outline, then process ONE active slide at a time: select template, fill ONLY its named placeholder fields (respecting maxChars), validate & repair, LOCK the slide, and only then advance to the next slide. SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=false) using MsBoard's structured templates instead of plain slides (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
         "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
         "FIT-INSIDE-SHAPE RULE (CRITICAL): Whenever the user asks to draw/put a shape or text INSIDE an existing drawn circle, box, or shape on the board (e.g. 'circle me triangle daal de', 'put star inside this circle'), ALWAYS call draw_inside_shape(targetStrokeId=..., shape=..., color=...) instead of guessing coordinates with add_shape! It measures the exact inner contour so zero corners poke outside.\n" +
@@ -1765,7 +1766,7 @@ object AiToolRouter {
             "create_quiz_ppt" -> {
                 val topic = cleanBoardText(args.optString("topic", "Classroom Quiz"))
                 val includeAnswerKey = args.optBoolean("includeAnswerKey", false)
-                val autoExport = args.optBoolean("autoExportPptx", true)
+                val autoExport = args.optBoolean("autoExportPptx", false)
                 val qArr = runCatching {
                     val raw = args.optJSONArray("questionsJson")
                     raw ?: JSONArray(args.optString("questionsJson", "[]"))
@@ -1775,23 +1776,11 @@ object AiToolRouter {
                     "{\"status\":\"error\",\"message\":\"questionsJson array is empty\"}"
                 } else {
                     val m = actions.getBoardMetrics()
-                    val bgRatio = 16f / 9f
-                    val boardRatio = m.widthPx / m.heightPx.coerceAtLeast(1f)
-                    val fitW: Float
-                    val fitH: Float
-                    val fitLeft: Float
-                    val fitTop: Float
-                    if (boardRatio > bgRatio) {
-                        fitH = m.heightPx
-                        fitW = fitH * bgRatio
-                        fitLeft = (m.widthPx - fitW) * 0.5f
-                        fitTop = 0f
-                    } else {
-                        fitW = m.widthPx
-                        fitH = fitW / bgRatio
-                        fitLeft = 0f
-                        fitTop = (m.heightPx - fitH) * 0.5f
-                    }
+                    val fitRect = com.rocksky.msboard.ppt.ResponsiveSlideViewport.computeFitRect(m.widthPx, m.heightPx, 1280f, 720f)
+                    val fitW = fitRect.widthPx
+                    val fitH = fitRect.heightPx
+                    val fitLeft = fitRect.leftPx
+                    val fitTop = fitRect.topPx
 
                     fun wrapLine(raw: String, maxChars: Int): String {
                         val words = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -1851,35 +1840,47 @@ object AiToolRouter {
                         val qLines = qWrapped.lines().size
                         val qY = fitTop + fitH * (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
                         val qX = fitLeft + fitW * 0.088f
-                        actions.drawText(qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "sans")
+                        val qNormY = (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
+                        actions.addTextDirect(
+                            qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "geometric",
+                            maxWidthPx = fitW * 0.82f,
+                            slideNormX = 0.088f, slideNormY = qNormY, slideNormW = 0.82f, slideBaseScale = (fitW / 1280f).coerceAtLeast(0.1f),
+                            placeholderId = "question"
+                        )
 
-                        fun drawOpt(optTxt: String, normX: Float, normY: Float) {
+                        fun drawOpt(optTxt: String, normX: Float, normY: Float, phId: String) {
                             val sp = when {
                                 optTxt.length > 42 -> 12.5f
                                 optTxt.length > 26 -> 14.5f
                                 else -> 16.5f
                             }
                             val wrapped = wrapLine(optTxt, if (sp <= 13f) 32 else 25)
-                            actions.drawText(wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "sans")
+                            actions.addTextDirect(
+                                wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "modern_clean",
+                                maxWidthPx = fitW * 0.31f,
+                                slideNormX = normX, slideNormY = normY, slideNormW = 0.31f, slideBaseScale = (fitW / 1280f).coerceAtLeast(0.1f),
+                                placeholderId = phId
+                            )
                         }
-                        drawOpt(optA, 0.152f, 0.590f)
-                        drawOpt(optB, 0.608f, 0.590f)
-                        drawOpt(optC, 0.152f, 0.732f)
-                        drawOpt(optD, 0.608f, 0.732f)
+                        drawOpt(optA, 0.152f, 0.590f, "opt_a")
+                        drawOpt(optB, 0.608f, 0.590f, "opt_b")
+                        drawOpt(optC, 0.152f, 0.732f, "opt_c")
+                        drawOpt(optD, 0.608f, 0.732f, "opt_d")
                     }
 
                     if (includeAnswerKey && answers.isNotEmpty()) {
                         actions.createPage("Answer Key")
                         actions.changeBackgroundColor(BoardBackground.WHITE, 0xFFF8FAFC.toInt())
-                        actions.drawText("$topic - Answer Key", Offset(fitLeft + fitW * 0.08f, fitTop + fitH * 0.10f), Color(0xFF1D4ED8), 24f, true, null, "sans")
+                        actions.addTextDirect("$topic - Answer Key", Offset(fitLeft + fitW * 0.08f, fitTop + fitH * 0.10f), Color(0xFF1D4ED8), 24f, true, null, "geometric", maxWidthPx = fitW * 0.84f)
                         val cols = answers.chunked(5)
                         cols.forEachIndexed { colIdx, chunk ->
                             val colX = fitLeft + fitW * (0.08f + colIdx * 0.22f)
-                            actions.drawText(chunk.joinToString("\n"), Offset(colX, fitTop + fitH * 0.22f), Color(0xFF0F172A), 17f, false, null, "sans")
+                            actions.addTextDirect(chunk.joinToString("\n"), Offset(colX, fitTop + fitH * 0.22f), Color(0xFF0F172A), 17f, false, null, "modern_clean", maxWidthPx = fitW * 0.20f)
                         }
                     }
 
                     actions.flushBoardAnimations()
+                    actions.openPage(1)
                     val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
                     JSONObject()
                         .put("status", "created")
@@ -1891,11 +1892,194 @@ object AiToolRouter {
                         .toString()
                 }
             }
+            "start_ppt_outline" -> {
+                val topic = cleanBoardText(args.optString("topic", "Presentation"))
+                val subject = cleanBoardText(args.optString("subject", "General"))
+                val className = cleanBoardText(args.optString("className", ""))
+                val outArr = runCatching {
+                    args.optJSONArray("outlineJson") ?: JSONArray(args.optString("outlineJson", "[]"))
+                }.getOrDefault(JSONArray())
+                val outline = (0 until outArr.length()).map { idx ->
+                    val o = outArr.optJSONObject(idx) ?: JSONObject()
+                    com.rocksky.msboard.ppt.PptOutlineSlide(
+                        slideNumber = o.optInt("slideNumber", idx + 1),
+                        templateId = o.optString("templateId", "tpl_01_topic_intro"),
+                        sectionTitle = cleanBoardText(o.optString("sectionTitle", "Slide ${idx + 1}")),
+                        keyFocus = cleanBoardText(o.optString("keyFocus", ""))
+                    )
+                }
+                val session = com.rocksky.msboard.ppt.SequentialPptLockEngine.startSession(topic, subject, className, outline)
+                JSONObject()
+                    .put("status", "outline_locked")
+                    .put("activeSlideNumber", session.activeSlideNumber)
+                    .put("totalSlides", outline.size)
+                    .toString()
+            }
+            "generate_next_ppt_slide" -> {
+                val session = com.rocksky.msboard.ppt.SequentialPptLockEngine.activeSession
+                val slideNumber = args.optInt("slideNumber", session?.activeSlideNumber ?: 1)
+                if (session != null && !session.canActivateSlide(slideNumber)) {
+                    JSONObject()
+                        .put("status", "blocked_by_lock")
+                        .put("activeSlideNumber", session.activeSlideNumber)
+                        .put("requestedSlide", slideNumber)
+                        .put("reason", "Complete, validate, and lock Slide ${session.activeSlideNumber} before advancing.")
+                        .toString()
+                } else {
+                    val reqTplId = args.optString("templateId", "tpl_01_topic_intro").trim()
+                    val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(reqTplId)
+                        ?: com.rocksky.msboard.ppt.PptTemplateRegistry.templates.first()
+                    val fieldsObj = runCatching {
+                        args.optJSONObject("fieldsJson") ?: JSONObject(args.optString("fieldsJson", "{}"))
+                    }.getOrDefault(JSONObject())
+                    val fieldMap = mutableMapOf<String, String>()
+                    val keys = fieldsObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        fieldMap[k] = cleanBoardText(fieldsObj.optString(k, ""))
+                    }
+                    if (spec.id == "tpl_03_3d_showcase") {
+                        fieldMap["model_label"] = "3D"
+                    }
+                    val diagQuery = args.optString("diagramQuery", "").trim().takeIf { it.isNotEmpty() }
+                    val model3dQuery = args.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }
+
+                    val existingCtx = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull()
+                    val currentEmpty = existingCtx != null &&
+                        (existingCtx.optJSONArray("strokes")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("text_items")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("images")?.length() ?: 0) == 0
+                    if (slideNumber == 1 && currentEmpty) {
+                        actions.renamePage("${spec.name} 1")
+                    } else {
+                        actions.createPage("${spec.name} $slideNumber")
+                    }
+
+                    session?.transitionState(slideNumber, com.rocksky.msboard.ppt.SlideGenerationState.GENERATING)
+                    val m = actions.getBoardMetrics()
+                    val fitRect = com.rocksky.msboard.ppt.ResponsiveSlideViewport.computeFitRect(m.widthPx, m.heightPx, 1280f, 720f)
+                    val fitW = fitRect.widthPx
+                    val fitH = fitRect.heightPx
+                    val fitLeft = fitRect.leftPx
+                    val fitTop = fitRect.topPx
+                    val rawFitted = spec.placeholders.mapNotNull { ph ->
+                        if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM ||
+                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE ||
+                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) return@mapNotNull null
+                        val v = fieldMap[ph.id]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(v, ph, fitW, fitH, m.density)
+                    }
+                    val (validated, report) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(rawFitted, fitW, fitH, m.density)
+                    val payload = com.rocksky.msboard.model.TemplateSlidePayload(
+                        templateId = spec.id,
+                        fields = validated.associate { it.placeholder.id to it.fittedText },
+                        diagramQuery = diagQuery,
+                        model3dName = fieldMap["model_name"] ?: model3dQuery,
+                        fittedFontPt = validated.associate { it.placeholder.id to it.fontSizePt }
+                    )
+                    session?.transitionState(slideNumber, com.rocksky.msboard.ppt.SlideGenerationState.RENDERING)
+                    actions.applyPptTemplateBackground(spec.id, payload)
+                    val baseScale = (fitW / 1280f).coerceAtLeast(0.1f)
+                    for (item in validated) {
+                        actions.addTextDirect(
+                            item.fittedText,
+                            Offset(fitLeft + item.xPx, fitTop + item.yPx),
+                            parseColor(item.placeholder.colorHex),
+                            item.fontSizeSp,
+                            item.placeholder.isBold,
+                            null,
+                            item.fontStyleName,
+                            maxWidthPx = item.wPx,
+                            maxHeightPx = item.hPx,
+                            textAlign = if (item.placeholder.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER) "center" else "left",
+                            slideNormX = item.xPx / fitW,
+                            slideNormY = item.yPx / fitH,
+                            slideNormW = item.wPx / fitW,
+                            slideNormH = item.hPx / fitH,
+                            slideBaseScale = baseScale,
+                            placeholderId = item.placeholder.id
+                        )
+                    }
+                    spec.placeholders.forEach { ph ->
+                        if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM || ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE) {
+                            val q = diagQuery ?: fieldMap["diagram_name"] ?: session?.topic ?: "diagram"
+                            val vbox = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitVisualBox(ph, fitW, fitH, m.density)
+                            actions.insertScienceImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                ?: actions.insertBlueprintImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                        } else if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) {
+                            val mq = model3dQuery ?: fieldMap["model_name"] ?: session?.topic ?: "atom"
+                            val d = m.density.coerceIn(1f, 4f)
+                            val sfRes = SketchfabRepository.searchModels(mq).getOrNull()?.firstOrNull()
+                            if (sfRes != null) {
+                                actions.insertSketchfabModelAt(
+                                    sfRes.uid, sfRes.name, sfRes.embedUrl,
+                                    fitLeft + fitW * ph.xNorm, fitTop + fitH * ph.yNorm,
+                                    ((fitW * ph.wNorm) / d).coerceIn(180f, 520f), ((fitH * ph.hNorm) / d).coerceIn(150f, 420f),
+                                    locked = true, slideNormX = ph.xNorm, slideNormY = ph.yNorm, slideNormW = ph.wNorm, slideNormH = ph.hNorm
+                                )
+                            }
+                        }
+                    }
+                    actions.lockCurrentPage(true)
+                    session?.lockAndAdvance(slideNumber, report)
+                    val overflowChunks = rawFitted.mapNotNull { it.overflowRemainder?.takeIf { s -> s.isNotBlank() } }
+                    if (overflowChunks.isNotEmpty()) {
+                        val contSpec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById("tpl_11_blue_glass_wave")
+                        if (contSpec != null) {
+                            actions.createPage("${spec.name} (Cont.)")
+                            val contTitle = "Continued: ${fieldMap["topic_title"] ?: fieldMap["diagram_name"] ?: session?.topic ?: "Notes"}"
+                            val contBody = overflowChunks.joinToString("
+
+")
+                            val contFitted = listOfNotNull(
+                                contSpec.placeholders.getOrNull(0)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contTitle, it, fitW, fitH, m.density) },
+                                contSpec.placeholders.getOrNull(1)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contBody, it, fitW, fitH, m.density) }
+                            )
+                            val (contValid, _) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(contFitted, fitW, fitH, m.density)
+                            val contPayload = com.rocksky.msboard.model.TemplateSlidePayload(
+                                templateId = contSpec.id,
+                                fields = contValid.associate { it.placeholder.id to it.fittedText },
+                                fittedFontPt = contValid.associate { it.placeholder.id to it.fontSizePt }
+                            )
+                            actions.applyPptTemplateBackground(contSpec.id, contPayload)
+                            for (item in contValid) {
+                                actions.addTextDirect(
+                                    item.fittedText, Offset(fitLeft + item.xPx, fitTop + item.yPx), parseColor(item.placeholder.colorHex),
+                                    item.fontSizeSp, item.placeholder.isBold, null, item.fontStyleName,
+                                    maxWidthPx = item.wPx, maxHeightPx = item.hPx, textAlign = "left",
+                                    slideNormX = item.xPx / fitW, slideNormY = item.yPx / fitH, slideNormW = item.wPx / fitW, slideNormH = item.hPx / fitH,
+                                    slideBaseScale = baseScale, placeholderId = item.placeholder.id
+                                )
+                            }
+                            actions.lockCurrentPage(true)
+                        }
+                    }
+                    JSONObject()
+                        .put("status", "slide_locked")
+                        .put("completedSlide", slideNumber)
+                        .put("nextActiveSlide", session?.activeSlideNumber ?: (slideNumber + 1))
+                        .put("validationPassed", report.passed)
+                        .toString()
+                }
+            }
+            "finalize_and_export_ppt" -> {
+                val autoExport = args.optBoolean("autoExportPptx", false)
+                val session = com.rocksky.msboard.ppt.SequentialPptLockEngine.activeSession
+                actions.openPage(1)
+                val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
+                val lockedCount = session?.lockedSlides?.size ?: 0
+                com.rocksky.msboard.ppt.SequentialPptLockEngine.clearSession()
+                JSONObject()
+                    .put("status", "finalized")
+                    .put("lockedSlides", lockedCount)
+                    .put("pptxExport", exportMsg)
+                    .toString()
+            }
             "create_smart_ppt" -> {
                 val topic = cleanBoardText(args.optString("topic", "Presentation"))
                 val subject = cleanBoardText(args.optString("subject", "General"))
                 val className = cleanBoardText(args.optString("className", ""))
-                val autoExport = args.optBoolean("autoExportPptx", true)
+                val autoExport = args.optBoolean("autoExportPptx", false)
                 val slidesArr = runCatching {
                     val raw = args.optJSONArray("slidesJson")
                     raw ?: JSONArray(args.optString("slidesJson", "[]"))
@@ -1905,44 +2089,11 @@ object AiToolRouter {
                     "{\"status\":\"error\",\"message\":\"slidesJson array is empty\"}"
                 } else {
                     val m = actions.getBoardMetrics()
-                    val bgRatio = 16f / 9f
-                    val boardRatio = m.widthPx / m.heightPx.coerceAtLeast(1f)
-                    val fitW: Float
-                    val fitH: Float
-                    val fitLeft: Float
-                    val fitTop: Float
-                    if (boardRatio > bgRatio) {
-                        fitH = m.heightPx
-                        fitW = fitH * bgRatio
-                        fitLeft = (m.widthPx - fitW) * 0.5f
-                        fitTop = 0f
-                    } else {
-                        fitW = m.widthPx
-                        fitH = fitW / bgRatio
-                        fitLeft = 0f
-                        fitTop = (m.heightPx - fitH) * 0.5f
-                    }
-
-                    fun fitTextToPh(raw: String, ph: com.rocksky.msboard.ppt.TemplatePlaceholder): String {
-                        val cleaned = cleanBoardText(raw).take(ph.maxChars)
-                        val approxCharsPerLine = ((ph.wNorm * 1280f) / (ph.fontSizePt * 0.56f)).toInt().coerceIn(14, 90)
-                        val words = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                        val lines = mutableListOf<String>()
-                        var cur = StringBuilder()
-                        for (w in words) {
-                            if (cur.isEmpty()) {
-                                cur.append(w)
-                            } else if (cur.length + 1 + w.length <= approxCharsPerLine) {
-                                cur.append(" ").append(w)
-                            } else {
-                                lines.add(cur.toString())
-                                if (lines.size >= ph.maxLines) break
-                                cur = StringBuilder(w)
-                            }
-                        }
-                        if (cur.isNotEmpty() && lines.size < ph.maxLines) lines.add(cur.toString())
-                        return lines.joinToString("\n")
-                    }
+                    val fitRect = com.rocksky.msboard.ppt.ResponsiveSlideViewport.computeFitRect(m.widthPx, m.heightPx, 1280f, 720f)
+                    val fitW = fitRect.widthPx
+                    val fitH = fitRect.heightPx
+                    val fitLeft = fitRect.leftPx
+                    val fitTop = fitRect.topPx
 
                     val existingCtx = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull()
                     val currentEmpty = existingCtx != null &&
@@ -1950,10 +2101,40 @@ object AiToolRouter {
                         (existingCtx.optJSONArray("text_items")?.length() ?: 0) == 0 &&
                         (existingCtx.optJSONArray("images")?.length() ?: 0) == 0
 
+                    val outlineList = (0 until slidesArr.length()).mapNotNull { idx ->
+                        val o = slidesArr.optJSONObject(idx) ?: return@mapNotNull null
+                        com.rocksky.msboard.ppt.PptOutlineSlide(
+                            slideNumber = idx + 1,
+                            templateId = o.optString("templateId", "tpl_01_topic_intro"),
+                            sectionTitle = o.optString("sectionTitle", topic),
+                            keyFocus = o.optString("keyFocus", "")
+                        )
+                    }
+                    val deckSession = com.rocksky.msboard.ppt.SequentialPptLockEngine.startSession(topic, subject, className, outlineList)
+
+                    // Parallel pre-fetch of non-dependent 3D model metadata for <30s target while keeping slide rendering strictly sequential
+                    val prefetchedModels = kotlinx.coroutines.coroutineScope {
+                        val queries = mutableSetOf<String>()
+                        for (idx in 0 until slidesArr.length()) {
+                            val o = slidesArr.optJSONObject(idx) ?: continue
+                            o.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }?.let { queries.add(it) }
+                            o.optString("model3dQuery2", "").trim().takeIf { it.isNotEmpty() }?.let { queries.add(it) }
+                        }
+                        queries.map { q ->
+                            kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+                                q to SketchfabRepository.searchModels(q).getOrNull()?.firstOrNull()
+                            }
+                        }.awaitAll().toMap()
+                    }
+
                     val usedTemplates = mutableListOf<String>()
                     val totalSlides = slidesArr.length()
+                    var createdSlideNum = 0
 
                     for (i in 0 until totalSlides) {
+                        val slideNum = i + 1
+                        if (!deckSession.canActivateSlide(slideNum)) continue
+                        deckSession.transitionState(slideNum, com.rocksky.msboard.ppt.SlideGenerationState.GENERATING)
                         val sObj = slidesArr.optJSONObject(i) ?: continue
                         val reqTplId = sObj.optString("templateId", "tpl_01_topic_intro").trim()
                         val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(reqTplId)
@@ -1976,39 +2157,77 @@ object AiToolRouter {
                         val diagQuery = sObj.optString("diagramQuery", "").trim().takeIf { it.isNotEmpty() }
                         val model3dQuery = sObj.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }
 
-                        if (i == 0 && currentEmpty) {
+                        if (createdSlideNum == 0 && currentEmpty) {
                             actions.renamePage("${spec.name} 1")
                         } else {
-                            actions.createPage("${spec.name} ${i + 1}")
+                            actions.createPage("${spec.name} ${createdSlideNum + 1}")
+                        }
+                        createdSlideNum++
+
+                        val rawFitted = mutableListOf<com.rocksky.msboard.ppt.FittedPlaceholderItem>()
+                        val overflowChunks = mutableListOf<String>()
+                        for (ph in spec.placeholders) {
+                            if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM ||
+                                ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE ||
+                                ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) continue
+                            val rawVal = fieldMap[ph.id] ?: continue
+                            if (rawVal.isNotBlank()) {
+                                val fitted = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(rawVal, ph, fitW, fitH, m.density)
+                                rawFitted.add(fitted)
+                                if (!fitted.overflowRemainder.isNullOrBlank()) {
+                                    overflowChunks.add(fitted.overflowRemainder)
+                                }
+                            }
                         }
 
-                        val fittedMap = mutableMapOf<String, String>()
-                        for (ph in spec.placeholders) {
-                            val rawVal = fieldMap[ph.id] ?: continue
-                            if (rawVal.isNotBlank()) fittedMap[ph.id] = fitTextToPh(rawVal, ph)
-                        }
+                        deckSession.transitionState(slideNum, com.rocksky.msboard.ppt.SlideGenerationState.VALIDATING)
+                        val (validatedItems, valReport) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(rawFitted, fitW, fitH, m.density)
+                        val fittedMap = validatedItems.associate { it.placeholder.id to it.fittedText }
+                        val fittedPtMap = validatedItems.associate { it.placeholder.id to it.fontSizePt }
+
                         val payload = com.rocksky.msboard.model.TemplateSlidePayload(
                             templateId = spec.id,
                             fields = fittedMap,
                             diagramQuery = diagQuery,
-                            model3dName = fieldMap["model_name"] ?: model3dQuery
+                            model3dName = fieldMap["model_name"] ?: model3dQuery,
+                            fittedFontPt = fittedPtMap
                         )
+                        deckSession.transitionState(slideNum, com.rocksky.msboard.ppt.SlideGenerationState.RENDERING)
                         actions.applyPptTemplateBackground(spec.id, payload)
+                        val baseScale = (fitW / 1280f).coerceAtLeast(0.1f)
+
+                        for (item in validatedItems) {
+                            val ph = item.placeholder
+                            val col = parseColor(ph.colorHex)
+                            val alignStr = if (ph.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER) "center" else "left"
+                            actions.addTextDirect(
+                                text = item.fittedText,
+                                position = Offset(fitLeft + item.xPx, fitTop + item.yPx),
+                                color = col,
+                                fontSizeSp = item.fontSizeSp,
+                                bold = ph.isBold,
+                                bgColor = null,
+                                fontStyleName = item.fontStyleName,
+                                maxWidthPx = item.wPx,
+                                maxHeightPx = item.hPx,
+                                textAlign = alignStr,
+                                slideNormX = item.xPx / fitW,
+                                slideNormY = item.yPx / fitH,
+                                slideNormW = item.wPx / fitW,
+                                slideNormH = item.hPx / fitH,
+                                slideBaseScale = baseScale,
+                                placeholderId = ph.id
+                            )
+                        }
 
                         for (ph in spec.placeholders) {
                             when (ph.type) {
                                 com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM,
                                 com.rocksky.msboard.ppt.PlaceholderType.IMAGE -> {
                                     val q = diagQuery ?: fieldMap["diagram_name"] ?: topic
-                                    val boxW = fitW * ph.wNorm
-                                    val boxH = fitH * ph.hNorm
-                                    val d = m.density.coerceIn(1f, 4f)
-                                    val szDp = (minOf(boxW, boxH) / d).coerceIn(110f, 320f)
-                                    val szPx = szDp * d
-                                    val ix = fitLeft + fitW * ph.xNorm + (boxW - szPx) * 0.5f
-                                    val iy = fitTop + fitH * ph.yNorm + (boxH - szPx) * 0.5f
-                                    actions.insertScienceImage(q, ix, iy, szDp)
-                                        ?: actions.insertBlueprintImage(q, ix, iy, szDp, true)
+                                    val vbox = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitVisualBox(ph, fitW, fitH, m.density)
+                                    actions.insertScienceImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                        ?: actions.insertBlueprintImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
                                 }
                                 com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D -> {
                                     val mq = if (ph.id == "model_2_viewport") (sObj.optString("model3dQuery2", "").ifBlank { fieldMap["model_2_name"] ?: model3dQuery ?: topic }) else if (ph.id == "model_1_viewport") (fieldMap["model_1_name"] ?: model3dQuery ?: topic) else (model3dQuery ?: fieldMap["model_name"] ?: topic)
@@ -2017,9 +2236,9 @@ object AiToolRouter {
                                     val vy = fitTop + fitH * ph.yNorm
                                     val vwDp = ((fitW * ph.wNorm) / d).coerceIn(180f, 520f)
                                     val vhDp = ((fitH * ph.hNorm) / d).coerceIn(150f, 420f)
-                                    val sfRes = SketchfabRepository.searchModels(mq).getOrNull()?.firstOrNull()
+                                    val sfRes = prefetchedModels[mq] ?: SketchfabRepository.searchModels(mq).getOrNull()?.firstOrNull()
                                     if (sfRes != null) {
-                                        actions.insertSketchfabModelAt(sfRes.uid, sfRes.name, sfRes.embedUrl, vx, vy, vwDp, vhDp, locked = true)
+                                        actions.insertSketchfabModelAt(sfRes.uid, sfRes.name, sfRes.embedUrl, vx, vy, vwDp, vhDp, locked = true, slideNormX = ph.xNorm, slideNormY = ph.yNorm, slideNormW = ph.wNorm, slideNormH = ph.hNorm)
                                     } else {
                                         val cx3d = vx + (fitW * ph.wNorm) * 0.5f
                                         val cy3d = vy + (fitH * ph.hNorm) * 0.5f
@@ -2027,34 +2246,48 @@ object AiToolRouter {
                                         Ai3DEngine.draw3DObject(actions, mq, cx3d, cy3d, sz3d, 32f, 22f, Color(0xFF38BDF8), "")
                                     }
                                 }
-                                else -> {
-                                    val txt = fittedMap[ph.id] ?: continue
-                                    val px = fitLeft + fitW * ph.xNorm
-                                    val py = fitTop + fitH * ph.yNorm
-                                    val col = parseColor(ph.colorHex)
-                                    val baseSp = (ph.fontSizePt * (fitH / 720f).coerceIn(0.82f, 1.35f)).coerceIn(11.5f, 26f)
-                                    val densityScale = if (txt.length > ph.maxChars * 0.78f) 0.90f else 1.0f
-                                    val sp = (baseSp * densityScale).coerceIn(10.5f, 26f)
-                                    val hasHindi = Regex("[\u0900-\u097F]").containsMatchIn(txt)
-                                    val fontStyle = when {
-                                        hasHindi && ph.isBold -> "hindi_bold"
-                                        hasHindi -> "hindi_sans"
-                                        ph.type == com.rocksky.msboard.ppt.PlaceholderType.FORMULA ||
-                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.EQUATION -> "math_serif"
-                                        ph.type == com.rocksky.msboard.ppt.PlaceholderType.TITLE ||
-                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_LABEL ||
-                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_NAME ||
-                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM_NAME ||
-                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.TIMELINE_DATE -> "geometric"
-                                        else -> "modern_clean"
-                                    }
-                                    actions.drawText(txt, Offset(px, py), col, sp, ph.isBold, null, fontStyle)
+                                else -> {}
+                            }
+                        }
+
+                        actions.lockCurrentPage(true)
+                        deckSession.lockAndAdvance(slideNum, valReport)
+
+                        // Auto-create continuation slide if any long content overflowed minimum readable font size
+                        if (overflowChunks.isNotEmpty()) {
+                            val contSpec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById("tpl_11_blue_glass_wave")
+                            if (contSpec != null) {
+                                actions.createPage("${spec.name} (Cont.)")
+                                createdSlideNum++
+                                val contTitle = "Continued: ${fieldMap["topic_title"] ?: fieldMap["diagram_name"] ?: topic}"
+                                val contBody = overflowChunks.joinToString("\n\n")
+                                val contFitted = listOfNotNull(
+                                    contSpec.placeholders.getOrNull(0)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contTitle, it, fitW, fitH, m.density) },
+                                    contSpec.placeholders.getOrNull(1)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contBody, it, fitW, fitH, m.density) }
+                                )
+                                val (contValid, _) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(contFitted, fitW, fitH, m.density)
+                                val contPayload = com.rocksky.msboard.model.TemplateSlidePayload(
+                                    templateId = contSpec.id,
+                                    fields = contValid.associate { it.placeholder.id to it.fittedText },
+                                    fittedFontPt = contValid.associate { it.placeholder.id to it.fontSizePt }
+                                )
+                                actions.applyPptTemplateBackground(contSpec.id, contPayload)
+                                for (item in contValid) {
+                                    actions.addTextDirect(
+                                        item.fittedText, Offset(fitLeft + item.xPx, fitTop + item.yPx), parseColor(item.placeholder.colorHex),
+                                        item.fontSizeSp, item.placeholder.isBold, null, item.fontStyleName,
+                                        maxWidthPx = item.wPx, maxHeightPx = item.hPx, textAlign = "left",
+                                        slideNormX = item.xPx / fitW, slideNormY = item.yPx / fitH, slideNormW = item.wPx / fitW, slideNormH = item.hPx / fitH,
+                                        slideBaseScale = baseScale, placeholderId = item.placeholder.id
+                                    )
                                 }
+                                actions.lockCurrentPage(true)
                             }
                         }
                     }
 
                     actions.flushBoardAnimations()
+                    actions.openPage(1)
                     val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
                     JSONObject()
                         .put("status", "created")
