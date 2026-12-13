@@ -131,6 +131,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -1110,14 +1111,14 @@ fun MsBoardScreen() {
             override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String) {
                 val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
                 val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
-                val isBadgeNum = placeholderId?.startsWith("q_num_") == true || placeholderId?.startsWith("ans_num_") == true
-                val safeColor = if (isBadgeNum) color else adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
+                val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
                 aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor, fontStyleName = fontStyleName))
             }
             override fun addTextDirect(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String, maxWidthPx: Float, maxHeightPx: Float, textAlign: String, slideNormX: Float?, slideNormY: Float?, slideNormW: Float?, slideNormH: Float?, slideBaseScale: Float, placeholderId: String?) {
                 val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
                 val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
-                val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
+                val isBadgeNum = placeholderId?.startsWith("q_num_") == true || placeholderId?.startsWith("ans_num_") == true
+                val safeColor = if (isBadgeNum) color else adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
                 val item = BoardTextItem(
                     id = System.nanoTime(),
                     text = cleanTxt,
