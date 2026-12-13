@@ -1,5 +1,6 @@
 package com.rocksky.msboard.ai
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.rocksky.msboard.model.BoardBackground
@@ -60,6 +61,7 @@ interface AgentActions {
     fun searchScienceImages(query: String, subject: String? = null): String = "[]"
     fun insertScienceImage(query: String, x: Float = 660f, y: Float = 110f, sizeDp: Float = 380f): String? = null
     fun insertBlueprintImage(name: String, x: Float = 640f, y: Float = 110f, sizeDp: Float = 360f, showLabels: Boolean = true): String? = null
+    fun insertBitmapImage(bitmap: android.graphics.Bitmap, x: Float = 660f, y: Float = 110f, sizeDp: Float = 280f, locked: Boolean = true, slideNormX: Float? = null, slideNormY: Float? = null, slideNormW: Float? = null, slideNormH: Float? = null) {}
     fun clearCurrentPage()
     fun insert3DModel(kind: Model3DKind)
     fun insertSketchfabModel(uid: String, title: String, embedUrl: String)

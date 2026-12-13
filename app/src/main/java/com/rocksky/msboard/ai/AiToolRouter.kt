@@ -53,8 +53,9 @@ object AiToolRouter {
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To delete or replace a specific text/word on the board, ALWAYS call replace_or_delete_text(matchText=..., newText=..., deleteOnly=...) so ONLY that matching text is removed or replaced at its exact (x, y) spot! For shapes/strokes/images, use delete_item(itemType, id) or move_item!\n" +
         "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic/Quiz (danbury_caps, danbury_small, bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
+        "TRANSLATION / GRAMMAR & CHAPTER Q&A PPT RULE (CRITICAL — PAIRED 5-ROW QUESTION + ANSWER SLIDES): (1) Whenever the user asks for Translation exercises (e.g. '5 translation de', '10 Hindi to English translation') or Grammar exercises (e.g. '5 grammar questions', 'tense/voice/narration practice'), generate the exact requested number of unique questions with their exact answers and call create_qa_ppt(topic=..., mode=\"translation\", itemsJson=\"[{\\\"question\\\":\\\"...\\\",\\\"answer\\\":\\\"...\\\"}]\", autoExportPptx=false). (2) Whenever the user asks for Chapter/Subject Question-Answers (e.g. 'cell chapter se 5 Question Answer dede', '10 important questions and answers on Light'), generate the exact requested number of Q&A pairs and call create_qa_ppt(topic=..., mode=\"questions\", itemsJson=..., autoExportPptx=false) which uses the Dark Blue Questions + Answer templates. (3) create_qa_ppt automatically splits items into batches of 5 per slide (5 items -> 2 slides, 10 -> 4 slides, 12 -> 6 slides, 15 -> 6 slides) with Q.1/Ans.1 numbering and full-fit fonts!\n" +
         "QUIZ PPTX GENERATOR RULE (CRITICAL — PAIRED QUESTION + ANSWER REVEAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs where EVERY item in questionsJson MUST include \"question\", \"optA\", \"optB\", \"optC\", \"optD\", \"answer\" (exact letter \"A\", \"B\", \"C\", or \"D\"), and optional concise \"explanation\" (1 short sentence). Call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false, autoExportPptx=false) in ONE call (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file). (3) create_quiz_ppt AUTOMATICALLY creates TWO paired slides per question: Slide 1 = clean Question Slide (no answer revealed), Slide 2 (next slide) = identical Answer-Reveal Slide with the Green Glass + Tick template highlighting the exact correct option (A/B/C/D) plus brief answer explanation. Never reveal the answer on the Question slide, never add a timer or bottom progress bar, and confirm total paired slides!\n" +
-        "SEQUENTIAL PPT LOCK RULE (CRITICAL — COMPLETE -> VALIDATE -> LOCK -> NEXT SLIDE): Never dump all slide contents onto one page! First build a lightweight slide outline, then process ONE active slide at a time: select template, fill ONLY its named placeholder fields (respecting maxChars), validate & repair, LOCK the slide, and only then advance to the next slide. SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=false) using MsBoard's structured templates instead of plain slides (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
+        "SEQUENTIAL PPT LOCK RULE (CRITICAL — COMPLETE -> VALIDATE -> LOCK -> NEXT SLIDE): Never dump all slide contents onto one page! First build a lightweight slide outline, then process ONE active slide at a time: select template, fill ONLY its named placeholder fields (respecting maxChars), validate & repair, LOCK the slide, and only then advance to the next slide. SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=false) using MsBoard's structured templates instead of plain slides (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (MANDATORY FOR ALL MATH/GEOMETRY/MENSURATION QUESTIONS: put full Question + Given values in question_text on left and set diagramQuery like "circle radius 7 cm" or "right triangle" for math_diagram on right; NEVER use tpl_01_topic_intro or tpl_02_key_points for math questions), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
         "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
         "FIT-INSIDE-SHAPE RULE (CRITICAL): Whenever the user asks to draw/put a shape or text INSIDE an existing drawn circle, box, or shape on the board (e.g. 'circle me triangle daal de', 'put star inside this circle'), ALWAYS call draw_inside_shape(targetStrokeId=..., shape=..., color=...) instead of guessing coordinates with add_shape! It measures the exact inner contour so zero corners poke outside.\n" +
@@ -1775,6 +1776,120 @@ object AiToolRouter {
             "zoom_canvas" -> { actions.setZoomPan(args.optDouble("zoom", 1.0).toFloat().coerceIn(0.5f, 3f), Offset.Zero); okJson("zoomed", "true") }
             "reset_viewport" -> { actions.setZoomPan(1f, Offset.Zero); okJson("reset", "true") }
             "toggle_split_mode" -> { actions.toggleSplitMode(args.optBoolean("enabled", true)); okJson("split", "toggled") }
+            "create_qa_ppt" -> {
+                val topic = cleanBoardText(args.optString("topic", "Questions & Answers"))
+                val modeRaw = args.optString("mode", "questions").trim().lowercase()
+                val isTranslationOrGrammar = modeRaw.contains("translat") || modeRaw.contains("grammar")
+                val qTplId = if (isTranslationOrGrammar) "tpl_16_translation_questions" else "tpl_18_qa_questions"
+                val aTplId = if (isTranslationOrGrammar) "tpl_17_translation_answers" else "tpl_19_qa_answers"
+                val prefFont = args.optString("font", "").trim().takeIf { it.isNotEmpty() }
+                val autoExport = args.optBoolean("autoExportPptx", false)
+                val itemsArr = runCatching {
+                    args.optJSONArray("itemsJson") ?: JSONArray(args.optString("itemsJson", "[]"))
+                }.getOrDefault(JSONArray())
+
+                if (itemsArr.length() == 0) {
+                    "{\"status\":\"error\",\"message\":\"itemsJson array is empty\"}"
+                } else {
+                    val qSpec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(qTplId)!!
+                    val aSpec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(aTplId)!!
+                    val m = actions.getBoardMetrics()
+                    val fitRect = com.rocksky.msboard.ppt.ResponsiveSlideViewport.computeFitRect(m.widthPx, m.heightPx, 1280f, 720f)
+                    val fitW = fitRect.widthPx
+                    val fitH = fitRect.heightPx
+                    val fitLeft = fitRect.leftPx
+                    val fitTop = fitRect.topPx
+                    val baseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f)
+
+                    val existingCtx = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull()
+                    val currentEmpty = existingCtx != null &&
+                        (existingCtx.optJSONArray("strokes")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("text_items")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("images")?.length() ?: 0) == 0
+
+                    val pairs = (0 until itemsArr.length()).mapNotNull { idx ->
+                        val o = itemsArr.optJSONObject(idx) ?: return@mapNotNull null
+                        val q = cleanBoardText(o.optString("question", o.optString("q", ""))).trim()
+                        val a = cleanBoardText(o.optString("answer", o.optString("a", ""))).trim()
+                        if (q.isEmpty() && a.isEmpty()) null else (q to a)
+                    }
+
+                    var slideCount = 0
+                    fun renderBatchSlide(spec: com.rocksky.msboard.ppt.PptTemplateSpec, fieldMap: Map<String, String>, pageLabel: String) {
+                        if (slideCount == 0 && currentEmpty) {
+                            actions.renamePage(pageLabel)
+                        } else {
+                            actions.createPage(pageLabel)
+                        }
+                        slideCount++
+                        val rawFitted = spec.placeholders.mapNotNull { ph ->
+                            val v = fieldMap[ph.id]?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                            val isNumBadge = ph.id.startsWith("q_num_") || ph.id.startsWith("ans_num_")
+                            val f = if (isNumBadge) "danbury_caps" else prefFont
+                            com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(v, ph, fitW, fitH, m.density, f)
+                        }
+                        val (validated, _) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(rawFitted, fitW, fitH, m.density)
+                        val payload = com.rocksky.msboard.model.TemplateSlidePayload(
+                            templateId = spec.id,
+                            fields = validated.associate { it.placeholder.id to it.fittedText },
+                            fittedFontPt = validated.associate { it.placeholder.id to it.fontSizePt }
+                        )
+                        actions.applyPptTemplateBackground(spec.id, payload)
+                        for (item in validated) {
+                            val ph = item.placeholder
+                            actions.addTextDirect(
+                                text = item.fittedText,
+                                position = Offset(fitLeft + item.xPx, fitTop + item.yPx),
+                                color = parseColor(ph.colorHex),
+                                fontSizeSp = item.fontSizeSp,
+                                bold = ph.isBold,
+                                bgColor = null,
+                                fontStyleName = item.fontStyleName,
+                                maxWidthPx = item.wPx,
+                                maxHeightPx = item.hPx,
+                                textAlign = if (ph.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER) "center" else "left",
+                                slideNormX = item.xPx / fitW,
+                                slideNormY = item.yPx / fitH,
+                                slideNormW = item.wPx / fitW,
+                                slideNormH = item.hPx / fitH,
+                                slideBaseScale = baseScale,
+                                placeholderId = ph.id
+                            )
+                        }
+                        actions.lockCurrentPage(true)
+                    }
+
+                    val batches = pairs.chunked(5)
+                    batches.forEachIndexed { batchIdx, chunk ->
+                        val qFields = mutableMapOf<String, String>()
+                        val aFields = mutableMapOf<String, String>()
+                        chunk.forEachIndexed { rowIdx, (qTxt, aTxt) ->
+                            val rowNum = rowIdx + 1
+                            val globalNum = batchIdx * 5 + rowNum
+                            qFields["q_num_$rowNum"] = "$globalNum"
+                            qFields["q_$rowNum"] = qTxt
+                            aFields["ans_num_$rowNum"] = "$globalNum"
+                            aFields["ans_$rowNum"] = aTxt
+                        }
+                        val qTitle = if (isTranslationOrGrammar) "Translation ${batchIdx + 1}" else "Questions ${batchIdx + 1}"
+                        val aTitle = if (isTranslationOrGrammar) "Translation Answer ${batchIdx + 1}" else "Answer ${batchIdx + 1}"
+                        renderBatchSlide(qSpec, qFields, qTitle)
+                        renderBatchSlide(aSpec, aFields, aTitle)
+                    }
+
+                    actions.flushBoardAnimations()
+                    actions.switchPage(1)
+                    val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
+                    JSONObject()
+                        .put("status", "created")
+                        .put("topic", topic)
+                        .put("mode", if (isTranslationOrGrammar) "translation_grammar" else "dark_blue_qa")
+                        .put("totalItems", pairs.size)
+                        .put("totalSlides", slideCount)
+                        .put("pptxExport", exportMsg)
+                        .toString()
+                }
+            }
             "create_quiz_ppt" -> {
                 val topic = cleanBoardText(args.optString("topic", "Classroom Quiz"))
                 val includeAnswerKey = args.optBoolean("includeAnswerKey", false)
@@ -2057,11 +2172,27 @@ object AiToolRouter {
                                 session?.topic,
                                 fieldMap["kp_1"]?.split(Regex("""\s+"""))?.take(3)?.joinToString(" ")
                             ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                            var placedDiag: String? = null
-                            for (dq in diagFallback) {
-                                placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
-                                    ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
-                                if (placedDiag != null) break
+                            val qTxt = fieldMap["question_text"] ?: fieldMap["about_topic"] ?: ""
+                            if (ph.id == "math_diagram" || com.rocksky.msboard.ppt.MathDiagramRenderer.isMathDiagramQuery(q, qTxt)) {
+                                val mathBmp = com.rocksky.msboard.ppt.MathDiagramRenderer.renderDiagramBitmap(q, qTxt)
+                                actions.insertBitmapImage(
+                                    mathBmp,
+                                    fitLeft + vbox.xPx,
+                                    fitTop + vbox.yPx,
+                                    vbox.squareSizeDp,
+                                    locked = true,
+                                    slideNormX = ph.xNorm,
+                                    slideNormY = ph.yNorm,
+                                    slideNormW = ph.wNorm,
+                                    slideNormH = ph.hNorm
+                                )
+                            } else {
+                                var placedDiag: String? = null
+                                for (dq in diagFallback) {
+                                    placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                        ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                                    if (placedDiag != null) break
+                                }
                             }
                         } else if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) {
                             val mq = model3dQuery ?: fieldMap["model_name"] ?: session?.topic ?: "atom"
@@ -2192,10 +2323,6 @@ object AiToolRouter {
                         deckSession.transitionState(slideNum, com.rocksky.msboard.ppt.SlideGenerationState.GENERATING)
                         val sObj = slidesArr.optJSONObject(i) ?: continue
                         val reqTplId = sObj.optString("templateId", "tpl_01_topic_intro").trim()
-                        val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(reqTplId)
-                            ?: com.rocksky.msboard.ppt.PptTemplateRegistry.templates.first()
-                        usedTemplates.add(spec.name)
-
                         val fieldsObj = sObj.optJSONObject("fields") ?: JSONObject()
                         val fieldMap = mutableMapOf<String, String>()
                         val keys = fieldsObj.keys()
@@ -2203,14 +2330,45 @@ object AiToolRouter {
                             val k = keys.next()
                             fieldMap[k] = cleanBoardText(fieldsObj.optString(k, ""))
                         }
+                        val diagQueryRaw = sObj.optString("diagramQuery", "").trim().takeIf { it.isNotEmpty() }
+                        val model3dQuery = sObj.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }
+                        val combinedSlideText = (listOf(topic, diagQueryRaw ?: "") + fieldMap.values).joinToString(" ")
+                        val isMathQuestion = model3dQuery == null &&
+                            com.rocksky.msboard.ppt.MathDiagramRenderer.isMathDiagramQuery(combinedSlideText, "") &&
+                            listOf("question", "find", "calculate", "gyat", "nikal", "kshetrafal", "paridhi", "area", "circumference", "volume", "perimeter", "solve", "?").any {
+                                combinedSlideText.lowercase().contains(it)
+                            }
+                        val effectiveTplId = if (isMathQuestion && reqTplId in listOf("tpl_01_topic_intro", "tpl_02_key_points", "tpl_04_diagram_kp")) {
+                            "tpl_06_math_workspace"
+                        } else {
+                            reqTplId
+                        }
+                        val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(effectiveTplId)
+                            ?: com.rocksky.msboard.ppt.PptTemplateRegistry.templates.first()
+                        usedTemplates.add(spec.name)
+
                         if (spec.id == "tpl_03_3d_showcase") {
                             fieldMap["model_label"] = "3D"
                             if (fieldMap["model_name"].isNullOrBlank()) {
                                 fieldMap["model_name"] = sObj.optString("model3dQuery", topic).ifBlank { topic }
                             }
                         }
-                        val diagQuery = sObj.optString("diagramQuery", "").trim().takeIf { it.isNotEmpty() }
-                        val model3dQuery = sObj.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }
+                        if (spec.id == "tpl_06_math_workspace" && fieldMap["question_text"].isNullOrBlank()) {
+                            val qParts = listOfNotNull(
+                                fieldMap["about_topic"]?.takeIf { it.isNotBlank() },
+                                fieldMap["question"]?.takeIf { it.isNotBlank() },
+                                listOf("kp_1", "kp_2", "kp_3", "kp_4").mapNotNull { fieldMap[it]?.takeIf { s -> s.isNotBlank() } }
+                                    .takeIf { it.isNotEmpty() }?.joinToString("
+")
+                            )
+                            if (qParts.isNotEmpty()) {
+                                fieldMap["question_text"] = qParts.joinToString("
+")
+                            }
+                        }
+                        val diagQuery = diagQueryRaw ?: if (spec.id == "tpl_06_math_workspace") {
+                            fieldMap["question_text"] ?: fieldMap["about_topic"] ?: topic
+                        } else null
 
                         if (createdSlideNum == 0 && currentEmpty) {
                             actions.renamePage("${spec.name} 1")
@@ -2316,11 +2474,27 @@ object AiToolRouter {
                                         topic,
                                         fieldMap["kp_1"]?.split(Regex("""\s+"""))?.take(3)?.joinToString(" ")
                                     ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                                    var placedDiag: String? = null
-                                    for (dq in diagFallback) {
-                                        placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
-                                            ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
-                                        if (placedDiag != null) break
+                                    val qTxt = fieldMap["question_text"] ?: fieldMap["about_topic"] ?: ""
+                                    if (ph.id == "math_diagram" || com.rocksky.msboard.ppt.MathDiagramRenderer.isMathDiagramQuery(q, qTxt)) {
+                                        val mathBmp = com.rocksky.msboard.ppt.MathDiagramRenderer.renderDiagramBitmap(q, qTxt)
+                                        actions.insertBitmapImage(
+                                            mathBmp,
+                                            fitLeft + vbox.xPx,
+                                            fitTop + vbox.yPx,
+                                            vbox.squareSizeDp,
+                                            locked = true,
+                                            slideNormX = ph.xNorm,
+                                            slideNormY = ph.yNorm,
+                                            slideNormW = ph.wNorm,
+                                            slideNormH = ph.hNorm
+                                        )
+                                    } else {
+                                        var placedDiag: String? = null
+                                        for (dq in diagFallback) {
+                                            placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                                ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                                            if (placedDiag != null) break
+                                        }
                                     }
                                 }
                                 com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D -> {
@@ -2805,6 +2979,7 @@ object AiToolRouter {
             "left_points" -> listOf("leftPoints", "left_features", "left_content", "left", "points_a")
             "right_points" -> listOf("rightPoints", "right_features", "right_content", "right", "points_b")
             "main_diff" -> listOf("mainDiff", "main_difference", "difference", "summary", "conclusion")
+            "question_text" -> listOf("questionText", "question", "problem", "about_topic", "main_content", "about_diagram")
             else -> emptyList()
         }
         for (a in aliases) {
@@ -2859,6 +3034,7 @@ object AiToolRouter {
             "left_points" -> "• Distinct structure of $leftSubj\n• Primary components & role\n• Key observable traits"
             "right_points" -> "• Distinct structure of $rightSubj\n• Primary components & role\n• Key observable traits"
             "main_diff" -> "$leftSubj and $rightSubj differ in structure, composition, and specialized function."
+            "question_text" -> topic.takeIf { it.isNotEmpty() }
             else -> null
         }
     }

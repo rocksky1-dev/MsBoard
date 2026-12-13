@@ -282,8 +282,138 @@ object PptTemplateRegistry {
                 TemplatePlaceholder("slide_title", PlaceholderType.TITLE, "Slide Title", 0.080f, 0.085f, 0.840f, 0.080f, "Poppins", 22, true, PlaceholderAlign.LEFT, "#1D4ED8", 80, 1, minFontSizePt = 15),
                 TemplatePlaceholder("main_content", PlaceholderType.PARAGRAPH, "Main Content", 0.080f, 0.200f, 0.840f, 0.660f, "Segoe UI", 15, false, PlaceholderAlign.LEFT, "#0F172A", 520, 12, minFontSizePt = 11)
             )
+        ),
+        PptTemplateSpec(
+            id = "tpl_16_translation_questions",
+            number = 16,
+            name = "Translation & Grammar Questions",
+            shortDescription = "Light blue Translation 5-row Q.1..Q.5 template for translation and grammar exercises.",
+            drawableResId = R.drawable.ms_ppt_tpl_16,
+            pptxAssetPath = "",
+            placeholders = buildFiveRowQuestionPlaceholders()
+        ),
+        PptTemplateSpec(
+            id = "tpl_17_translation_answers",
+            number = 17,
+            name = "Translation & Grammar Answers",
+            shortDescription = "Light blue Answer 5-row Ans.1..Ans.5 template paired with Translation & Grammar.",
+            drawableResId = R.drawable.ms_ppt_tpl_17,
+            pptxAssetPath = "",
+            placeholders = buildFiveRowAnswerPlaceholders()
+        ),
+        PptTemplateSpec(
+            id = "tpl_18_qa_questions",
+            number = 18,
+            name = "Questions (Dark Blue)",
+            shortDescription = "Dark blue Questions 5-row Q.1..Q.5 template for chapter/subject question sets.",
+            drawableResId = R.drawable.ms_ppt_tpl_18,
+            pptxAssetPath = "",
+            placeholders = buildFiveRowQuestionPlaceholders()
+        ),
+        PptTemplateSpec(
+            id = "tpl_19_qa_answers",
+            number = 19,
+            name = "Answers (Dark Blue)",
+            shortDescription = "Dark blue Answer 5-row Ans.1..Ans.5 template paired with Dark Blue Questions.",
+            drawableResId = R.drawable.ms_ppt_tpl_19,
+            pptxAssetPath = "",
+            placeholders = buildFiveRowAnswerPlaceholders()
         )
     )
+
+    private fun buildFiveRowQuestionPlaceholders(): List<TemplatePlaceholder> {
+        val rowYs = listOf(0.244f, 0.370f, 0.490f, 0.608f, 0.726f)
+        val list = mutableListOf<TemplatePlaceholder>()
+        rowYs.forEachIndexed { idx, ry ->
+            val n = idx + 1
+            list.add(
+                TemplatePlaceholder(
+                    id = "q_num_$n",
+                    type = PlaceholderType.MODEL_LABEL,
+                    label = "Q Number $n",
+                    xNorm = 0.104f,
+                    yNorm = ry + 0.015f,
+                    wNorm = 0.036f,
+                    hNorm = 0.064f,
+                    fontFamily = "Danbury Caps",
+                    fontSizePt = 20,
+                    isBold = true,
+                    align = PlaceholderAlign.LEFT,
+                    colorHex = "#FFFFFF",
+                    maxChars = 4,
+                    maxLines = 1,
+                    minFontSizePt = 13
+                )
+            )
+            list.add(
+                TemplatePlaceholder(
+                    id = "q_$n",
+                    type = PlaceholderType.KEY_POINT,
+                    label = "Question $n",
+                    xNorm = 0.154f,
+                    yNorm = ry + 0.012f,
+                    wNorm = 0.788f,
+                    hNorm = 0.072f,
+                    fontFamily = "Segoe UI",
+                    fontSizePt = 17,
+                    isBold = true,
+                    align = PlaceholderAlign.LEFT,
+                    colorHex = "#0F172A",
+                    maxChars = 135,
+                    maxLines = 2,
+                    minFontSizePt = 11
+                )
+            )
+        }
+        return list
+    }
+
+    private fun buildFiveRowAnswerPlaceholders(): List<TemplatePlaceholder> {
+        val rowYs = listOf(0.250f, 0.379f, 0.507f, 0.634f, 0.760f)
+        val list = mutableListOf<TemplatePlaceholder>()
+        rowYs.forEachIndexed { idx, ry ->
+            val n = idx + 1
+            list.add(
+                TemplatePlaceholder(
+                    id = "ans_num_$n",
+                    type = PlaceholderType.MODEL_LABEL,
+                    label = "Answer Number $n",
+                    xNorm = 0.133f,
+                    yNorm = ry + 0.020f,
+                    wNorm = 0.036f,
+                    hNorm = 0.058f,
+                    fontFamily = "Danbury Caps",
+                    fontSizePt = 18,
+                    isBold = true,
+                    align = PlaceholderAlign.LEFT,
+                    colorHex = "#FFFFFF",
+                    maxChars = 4,
+                    maxLines = 1,
+                    minFontSizePt = 12
+                )
+            )
+            list.add(
+                TemplatePlaceholder(
+                    id = "ans_$n",
+                    type = PlaceholderType.KEY_POINT,
+                    label = "Answer $n",
+                    xNorm = 0.172f,
+                    yNorm = ry + 0.014f,
+                    wNorm = 0.770f,
+                    hNorm = 0.074f,
+                    fontFamily = "Segoe UI",
+                    fontSizePt = 17,
+                    isBold = true,
+                    align = PlaceholderAlign.LEFT,
+                    colorHex = "#0F172A",
+                    maxChars = 135,
+                    maxLines = 2,
+                    minFontSizePt = 11
+                )
+            )
+        }
+        return list
+    }
 
     val quizTemplate: PptTemplateSpec = PptTemplateSpec(
         id = "tpl_quiz_mcq",

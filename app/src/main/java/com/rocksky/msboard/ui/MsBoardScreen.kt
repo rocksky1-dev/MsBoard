@@ -444,20 +444,34 @@ fun MsBoardScreen() {
     val templateBitmapCache = remember { android.util.LruCache<Int, Bitmap>(16) }
     fun decodeTemplateBitmapCached(resId: Int): Bitmap? {
         templateBitmapCache.get(resId)?.takeIf { !it.isRecycled }?.let { return it }
-        val opts = android.graphics.BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-        }
-        val raw = android.graphics.BitmapFactory.decodeResource(context.resources, resId, opts) ?: return null
-        val bmp = if (raw.width > 1280 || raw.height > 720) {
-            val scale = minOf(1280f / raw.width, 720f / raw.height)
-            val sw = (raw.width * scale).toInt().coerceAtLeast(1)
-            val sh = (raw.height * scale).toInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(raw, sw, sh, true).also {
-                if (it !== raw) raw.recycle()
+        return try {
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
-        } else raw
-        templateBitmapCache.put(resId, bmp)
-        return bmp
+            val raw = android.graphics.BitmapFactory.decodeResource(context.resources, resId, opts) ?: return null
+            val bmp = if (raw.width > 1280 || raw.height > 720) {
+                val scale = minOf(1280f / raw.width, 720f / raw.height)
+                val sw = (raw.width * scale).toInt().coerceAtLeast(1)
+                val sh = (raw.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(raw, sw, sh, true).also {
+                    if (it !== raw) raw.recycle()
+                }
+            } else raw
+            templateBitmapCache.put(resId, bmp)
+            bmp
+        } catch (_: Throwable) {
+            templateBitmapCache.evictAll()
+            System.gc()
+            runCatching {
+                val fallbackOpts = android.graphics.BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inSampleSize = 2
+                }
+                android.graphics.BitmapFactory.decodeResource(context.resources, resId, fallbackOpts)?.also {
+                    templateBitmapCache.put(resId, it)
+                }
+            }.getOrNull()
+        }
     }
 
     fun mutatePage(
@@ -465,11 +479,12 @@ fun MsBoardScreen() {
         pageIdx: Int = currentPageIdx,
         transform: (BoardPage) -> BoardPage
     ) {
+        if (pages.isEmpty()) return
         val idx = pageIdx.coerceIn(0, pages.lastIndex)
         val cur = pages[idx]
         val next = transform(cur)
         if (next == cur) return
-        val undoCap = if (cur.backgroundBitmap != null) 25 else 40
+        val undoCap = if (cur.backgroundBitmap != null || cur.images.isNotEmpty()) 12 else 24
         pages[idx] = if (recordUndo) {
             next.copy(
                 undoHistory = (cur.undoHistory + cur.toSnapshot()).takeLast(undoCap),
@@ -1255,6 +1270,31 @@ fun MsBoardScreen() {
                     }
                 }
                 return arr.toString()
+            }
+            override fun insertBitmapImage(bitmap: android.graphics.Bitmap, x: Float, y: Float, sizeDp: Float, locked: Boolean, slideNormX: Float?, slideNormY: Float?, slideNormW: Float?, slideNormH: Float?) {
+                val m = getBoardMetrics()
+                val maxImgDp = (minOf(m.safeWidth * 0.55f, m.safeHeight * 0.85f) / m.density).coerceIn(110f, 420f)
+                val sz = sizeDp.coerceIn(110f, maxImgDp)
+                val szPx = sz * m.density
+                val pos = Offset(
+                    x.coerceIn(m.safeLeft, (m.safeRight - szPx).coerceAtLeast(m.safeLeft)),
+                    y.coerceIn(m.safeTop, (m.safeBottom - szPx).coerceAtLeast(m.safeTop))
+                )
+                mutatePage { cur ->
+                    cur.copy(
+                        images = cur.images + BoardImageItem(
+                            id = System.nanoTime(),
+                            bitmap = bitmap,
+                            position = pos,
+                            sizeDp = sz,
+                            isLocked = locked,
+                            slideNormX = slideNormX,
+                            slideNormY = slideNormY,
+                            slideNormW = slideNormW,
+                            slideNormH = slideNormH
+                        )
+                    )
+                }
             }
             override fun insertScienceImage(query: String, x: Float, y: Float, sizeDp: Float): String? {
                 val m = getBoardMetrics()
@@ -3084,17 +3124,23 @@ fun MsBoardScreen() {
                                 }
                             }) { EraserToolIcon(it, iconSz) }
                             ScaledToolBtn("Clear All", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                mutatePage { cur ->
-                                    cur.copy(
-                                        strokes = emptyList(),
-                                        textItems = emptyList(),
-                                        models3D = emptyList(),
-                                        sketchfabModels = emptyList(),
-                                        images = emptyList()
-                                    )
+                                runCatching {
+                                    pendingInkBatch.clear()
+                                    shapePenBatch.clear()
+                                    isShapePenDrawing = false
+                                    offlineShapePicker = null
+                                    selectedStrokeId = null
+                                    mutatePage { cur ->
+                                        cur.copy(
+                                            strokes = emptyList(),
+                                            textItems = emptyList(),
+                                            models3D = emptyList(),
+                                            sketchfabModels = emptyList(),
+                                            images = emptyList()
+                                        )
+                                    }
+                                    activePopup = ActivePopup.NONE
                                 }
-                                selectedStrokeId = null
-                                activePopup = ActivePopup.NONE
                             }) { ClearBoardIcon(it, iconSz) }
                             ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
                                 activeTool = DockTool.SHAPES
@@ -4489,7 +4535,8 @@ private fun BoxScope.MsPagesDrawerPopup(
             ) { CloseXIcon(MsColors.InkDark, 10.dp) }
         }
 
-        val thumbCache = remember { android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(28) }
+        val thumbCache = remember { android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(20) }
+        val thumbSemaphore = remember { kotlinx.coroutines.sync.Semaphore(2) }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -4498,7 +4545,7 @@ private fun BoxScope.MsPagesDrawerPopup(
             userScrollEnabled = draggingPageId == null,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(pages, key = { it.id }) { p ->
+            items(pages, key = { p -> p.id }) { p ->
                 val idx = pages.indexOfFirst { it.id == p.id }
                 if (idx < 0) return@items
                 val isDragging = draggingPageId == p.id
@@ -4509,6 +4556,13 @@ private fun BoxScope.MsPagesDrawerPopup(
                     label = "page_drag_scale"
                 )
                 val thumbKey = "${p.id}_${p.strokes.size}_${p.backgroundBitmap?.hashCode() ?: 0}_${p.background.name}_${p.customBackgroundColor ?: 0}_${p.images.size}_${p.textItems.size}"
+                val pageSnap = remember(thumbKey) {
+                    p.copy(
+                        strokes = p.strokes.toList(),
+                        textItems = p.textItems.toList(),
+                        images = p.images.toList()
+                    )
+                }
                 val previewBmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
                     initialValue = thumbCache.get(thumbKey),
                     key1 = thumbKey
@@ -4518,15 +4572,22 @@ private fun BoxScope.MsPagesDrawerPopup(
                         return@produceState
                     }
                     val rendered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        runCatching {
-                            val bmp = Bitmap.createBitmap(192, 108, Bitmap.Config.RGB_565)
+                        thumbSemaphore.acquire()
+                        try {
+                            val bmp = Bitmap.createBitmap(160, 90, Bitmap.Config.RGB_565)
                             val c = android.graphics.Canvas(bmp)
                             c.save()
-                            c.scale(192f / 1280f, 108f / 720f)
-                            BoardExporter.drawPageToCanvas(c, p, 1280, 720)
+                            c.scale(160f / 1280f, 90f / 720f)
+                            BoardExporter.drawPageToCanvas(c, pageSnap, 1280, 720)
                             c.restore()
                             bmp.asImageBitmap()
-                        }.getOrNull()
+                        } catch (_: Throwable) {
+                            thumbCache.evictAll()
+                            System.gc()
+                            null
+                        } finally {
+                            thumbSemaphore.release()
+                        }
                     }
                     if (rendered != null) {
                         thumbCache.put(thumbKey, rendered)

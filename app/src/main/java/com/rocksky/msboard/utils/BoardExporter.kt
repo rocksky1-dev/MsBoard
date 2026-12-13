@@ -223,14 +223,21 @@ object BoardExporter {
         canvas.drawColor(bgColor)
 
         page.backgroundBitmap?.takeIf { !it.isRecycled }?.let { bgBmp ->
-            val bw = bgBmp.width.toFloat().coerceAtLeast(1f)
-            val bh = bgBmp.height.toFloat().coerceAtLeast(1f)
-            val bgScale = min(w.toFloat() / bw, h.toFloat() / bh)
-            val dw = (bw * bgScale).toInt().coerceAtLeast(1)
-            val dh = (bh * bgScale).toInt().coerceAtLeast(1)
-            val dx = (w - dw) / 2
-            val dy = (h - dh) / 2
-            canvas.drawBitmap(bgBmp, null, Rect(dx, dy, dx + dw, dy + dh), null)
+            runCatching {
+                val safeBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bgBmp.config == Bitmap.Config.HARDWARE) {
+                    bgBmp.copy(Bitmap.Config.RGB_565, false)
+                } else bgBmp
+                if (safeBmp != null && !safeBmp.isRecycled) {
+                    val bw = safeBmp.width.toFloat().coerceAtLeast(1f)
+                    val bh = safeBmp.height.toFloat().coerceAtLeast(1f)
+                    val bgScale = min(w.toFloat() / bw, h.toFloat() / bh)
+                    val dw = (bw * bgScale).toInt().coerceAtLeast(1)
+                    val dh = (bh * bgScale).toInt().coerceAtLeast(1)
+                    val dx = (w - dw) / 2
+                    val dy = (h - dh) / 2
+                    canvas.drawBitmap(safeBmp, null, Rect(dx, dy, dx + dw, dy + dh), null)
+                }
+            }
         }
 
         // Compute actual source board bounds so full-screen content never clips or shrinks to half-screen
@@ -256,16 +263,22 @@ object BoardExporter {
 
         // Draw inserted images preserving aspect ratio
         val imgDensityFactor = (srcH / 540f).coerceIn(1.2f, 3.0f)
-        for (img in page.images) {
-            if (img.bitmap.isRecycled) continue
-            val boxPx = img.sizeDp * imgDensityFactor
-            val bw = img.bitmap.width.toFloat().coerceAtLeast(1f)
-            val bh = img.bitmap.height.toFloat().coerceAtLeast(1f)
-            val scale = min(boxPx / bw, boxPx / bh)
-            val dw = bw * scale
-            val dh = bh * scale
-            val dst = RectF(img.position.x, img.position.y, img.position.x + dw, img.position.y + dh)
-            canvas.drawBitmap(img.bitmap, null, dst, null)
+        for (img in page.images.toList()) {
+            runCatching {
+                if (img.bitmap.isRecycled) return@runCatching
+                val safeImg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && img.bitmap.config == Bitmap.Config.HARDWARE) {
+                    img.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else img.bitmap
+                if (safeImg == null || safeImg.isRecycled) return@runCatching
+                val boxPx = img.sizeDp * imgDensityFactor
+                val bw = safeImg.width.toFloat().coerceAtLeast(1f)
+                val bh = safeImg.height.toFloat().coerceAtLeast(1f)
+                val scale = min(boxPx / bw, boxPx / bh)
+                val dw = bw * scale
+                val dh = bh * scale
+                val dst = RectF(img.position.x, img.position.y, img.position.x + dw, img.position.y + dh)
+                canvas.drawBitmap(safeImg, null, dst, null)
+            }
         }
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
