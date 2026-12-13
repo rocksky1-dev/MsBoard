@@ -2722,7 +2722,7 @@ fun MsBoardScreen() {
                 onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
                 onSetWallpaper = {
                     settingsStatusNote = "Applying Smartboard wallpaper..."
-                    coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                         val res = runCatching {
                             val wm = android.app.WallpaperManager.getInstance(context)
                             val dm = context.resources.displayMetrics
