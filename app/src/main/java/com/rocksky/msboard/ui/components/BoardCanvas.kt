@@ -901,7 +901,6 @@ fun BoardCanvas(
                     textAlign = if (item.textAlign == "center") androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = androidx.compose.ui.text.TextStyle(
-                        platformStyle = androidx.compose.ui.PlatformTextStyle(includeFontPadding = false),
                         lineHeight = (liveFontSp * 1.15f).sp
                     ),
                     modifier = constrainedMod

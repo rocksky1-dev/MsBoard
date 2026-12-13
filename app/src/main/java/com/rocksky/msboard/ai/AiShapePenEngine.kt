@@ -106,8 +106,9 @@ object AiShapePenEngine {
         val cy = (minY + maxY) / 2f
         val sizePx = max(w, h).coerceIn(110f, 540f)
 
-        // Online AI path when API key is configured -> gather top ranked guesses + search all 1,170+ blueprints
-        val aiRankedNames = if (apiKey.isNotBlank()) {
+        val fastLocalShape = if (strokes.size == 1) detectSingleStrokeKind(strokes.first().points) else null
+        // Online AI path when API key is configured and sketch is multi-stroke or non-basic
+        val aiRankedNames = if (apiKey.isNotBlank() && fastLocalShape == null) {
             val sketchB64 = renderSketchBase64(strokes, minX, minY, w, h)
             if (sketchB64.isNotBlank()) {
                 runCatching {
@@ -151,7 +152,8 @@ object AiShapePenEngine {
             sizePx = state.sizePx,
             activeColor = activeColor,
             strokeWidth = strokeWidth,
-            isRainbow = isRainbow
+            isRainbow = isRainbow,
+            sourceStrokes = state.batchStrokes
         )
     }
 
@@ -255,7 +257,8 @@ object AiShapePenEngine {
                 sizePx = 76f,
                 activeColor = activeColor,
                 strokeWidth = 3.2f,
-                isRainbow = isRainbow
+                isRainbow = isRainbow,
+                sourceStrokes = strokes
             )
             ShapePenCandidate(nm, preview)
         }
@@ -268,8 +271,8 @@ object AiShapePenEngine {
         w: Float,
         h: Float
     ): String {
-        val dim = 400
-        val pad = 36f
+        val dim = 280
+        val pad = 26f
         val scale = (dim - pad * 2f) / max(w, h).coerceAtLeast(1f)
         val ox = (dim - w * scale) / 2f - minX * scale
         val oy = (dim - h * scale) / 2f - minY * scale
@@ -293,7 +296,7 @@ object AiShapePenEngine {
             canvas.drawPath(p, paint)
         }
         val baos = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+        bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
         bmp.recycle()
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
@@ -345,15 +348,15 @@ object AiShapePenEngine {
                 )
             ).put(
                 "generationConfig",
-                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 2048)
+                JSONObject().put("temperature", 0.0).put("maxOutputTokens", 128)
             ).toString()
 
             for (gm in gmList) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 7000
-                    readTimeout = 14000
+                    connectTimeout = 3500
+                    readTimeout = 5500
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
@@ -379,18 +382,16 @@ object AiShapePenEngine {
             } else rawBase
             val url = URL("$cleanBase/chat/completions")
             val vlmCandidates = buildList {
-                add("meta/llama-3.2-90b-vision-instruct")
-                add("meta/llama-3.2-11b-vision-instruct")
+                if (AiToolRouter.isVisionCapableModel(cleanModel)) add(cleanModel)
+                add(AiToolRouter.DEFAULT_MODEL_ID)
                 add("qwen/qwen2.5-vl-72b-instruct")
-                if (AiToolRouter.isVisionCapableModel(cleanModel) && !cleanModel.contains("nemotron")) add(cleanModel)
-                add("nvidia/nemotron-3.5-super-vl-120b-a12b")
             }.distinct()
 
             for (mdl in vlmCandidates) {
                 val bodyObj = JSONObject()
                     .put("model", mdl)
-                    .put("temperature", 0.15)
-                    .put("max_tokens", 1024)
+                    .put("temperature", 0.0)
+                    .put("max_tokens", 640)
                     .put(
                         "messages",
                         JSONArray().put(
@@ -404,11 +405,11 @@ object AiShapePenEngine {
                     )
                 var code = 0
                 var resp = ""
-                for (attempt in 0..1) {
+                run {
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 8000
-                        readTimeout = 15000
+                        connectTimeout = 4500
+                        readTimeout = 9000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer $cleanKey")
@@ -417,8 +418,6 @@ object AiShapePenEngine {
                     code = conn.responseCode
                     resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
                     conn.disconnect()
-                    if (code in 200..299) break
-                    if (code == 503 && attempt == 0) Thread.sleep(350L) else break
                 }
                 if (code in 200..299) {
                     val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
@@ -491,7 +490,7 @@ object AiShapePenEngine {
         val aspect = max(w, h) / min(w, h)
         val corners = countPolygonCorners(raw, max(12f, diag * 0.085f))
         return when {
-            corners == 3 -> ShapeKind.TRIANGLE
+            corners == 3 -> if (isRightTriangleStroke(raw)) ShapeKind.RIGHT_TRIANGLE else ShapeKind.TRIANGLE
             corners == 4 -> {
                 if (fillRatio < 0.68f) ShapeKind.DIAMOND
                 else if (aspect < 1.24f) ShapeKind.SQUARE
@@ -560,6 +559,126 @@ object AiShapePenEngine {
         "fish" to "Goldfish", "bird" to "Parrot", "bee" to "Honeybee", "dino" to "T-Rex", "dinosaur" to "T-Rex"
     )
 
+    private fun isRightTriangleStroke(pts: List<Offset>): Boolean {
+        if (pts.size < 6) return false
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (p in pts) {
+            minX = min(minX, p.x); maxX = max(maxX, p.x)
+            minY = min(minY, p.y); maxY = max(maxY, p.y)
+        }
+        val w = (maxX - minX).coerceAtLeast(1f)
+        val h = (maxY - minY).coerceAtLeast(1f)
+        val unitCorners = listOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f)
+        val cornerMinDists = unitCorners.map { (ux, uy) ->
+            var best = Float.MAX_VALUE
+            for (p in pts) {
+                val dx = (p.x - minX) / w - ux
+                val dy = (p.y - minY) / h - uy
+                val d = dx * dx + dy * dy
+                if (d < best) best = d
+            }
+            best
+        }
+        val maxEmpty = cornerMinDists.maxOrNull() ?: 0f
+        val minOcc = cornerMinDists.minOrNull() ?: 0f
+        return maxEmpty > 0.14f && minOcc < 0.035f
+    }
+
+    private fun buildOrientedGeometricPoints(
+        kind: ShapeKind,
+        sourceStrokes: List<BoardStroke>,
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float
+    ): List<Offset> {
+        val srcPts = sourceStrokes.flatMap { it.points }
+        if (srcPts.size < 2) return ShapeUtils.buildShapePoints(kind, Offset(minX, minY), Offset(maxX, maxY))
+        var sMinX = Float.MAX_VALUE; var sMaxX = -Float.MAX_VALUE
+        var sMinY = Float.MAX_VALUE; var sMaxY = -Float.MAX_VALUE
+        for (p in srcPts) {
+            sMinX = min(sMinX, p.x); sMaxX = max(sMaxX, p.x)
+            sMinY = min(sMinY, p.y); sMaxY = max(sMaxY, p.y)
+        }
+        val sw = (sMaxX - sMinX).coerceAtLeast(1f)
+        val sh = (sMaxY - sMinY).coerceAtLeast(1f)
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+
+        return when (kind) {
+            ShapeKind.TRIANGLE, ShapeKind.ISOSCELES_TRIANGLE -> {
+                val topPts = srcPts.filter { it.y <= sMinY + sh * 0.28f }
+                val botPts = srcPts.filter { it.y >= sMaxY - sh * 0.28f }
+                val leftPts = srcPts.filter { it.x <= sMinX + sw * 0.28f }
+                val rightPts = srcPts.filter { it.x >= sMaxX - sw * 0.28f }
+                val topSpan = if (topPts.isNotEmpty()) topPts.maxOf { it.x } - topPts.minOf { it.x } else 0f
+                val botSpan = if (botPts.isNotEmpty()) botPts.maxOf { it.x } - botPts.minOf { it.x } else 0f
+                val leftSpan = if (leftPts.isNotEmpty()) leftPts.maxOf { it.y } - leftPts.minOf { it.y } else 0f
+                val rightSpan = if (rightPts.isNotEmpty()) rightPts.maxOf { it.y } - rightPts.minOf { it.y } else 0f
+                when {
+                    topSpan > botSpan * 1.35f && topSpan > sw * 0.42f ->
+                        listOf(Offset(minX, minY), Offset(maxX, minY), Offset(cx, maxY), Offset(minX, minY))
+                    leftSpan > rightSpan * 1.35f && leftSpan > sh * 0.42f && botSpan <= topSpan * 1.35f ->
+                        listOf(Offset(minX, minY), Offset(maxX, cy), Offset(minX, maxY), Offset(minX, minY))
+                    rightSpan > leftSpan * 1.35f && rightSpan > sh * 0.42f && botSpan <= topSpan * 1.35f ->
+                        listOf(Offset(maxX, minY), Offset(maxX, maxY), Offset(minX, cy), Offset(maxX, minY))
+                    else ->
+                        listOf(Offset(cx, minY), Offset(maxX, maxY), Offset(minX, maxY), Offset(cx, minY))
+                }
+            }
+            ShapeKind.RIGHT_TRIANGLE -> {
+                val unitCorners = listOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f)
+                var emptyIdx = 2
+                var maxEmptyDist = -1f
+                unitCorners.forEachIndexed { idx, (ux, uy) ->
+                    var minD = Float.MAX_VALUE
+                    for (p in srcPts) {
+                        val dx = (p.x - sMinX) / sw - ux
+                        val dy = (p.y - sMinY) / sh - uy
+                        val d = dx * dx + dy * dy
+                        if (d < minD) minD = d
+                    }
+                    if (minD > maxEmptyDist) {
+                        maxEmptyDist = minD
+                        emptyIdx = idx
+                    }
+                }
+                // Opposite corner to the empty hypotenuse-side corner is the 90-degree vertex
+                when ((emptyIdx + 2) % 4) {
+                    0 -> listOf(Offset(minX, minY), Offset(maxX, minY), Offset(minX, maxY), Offset(minX, minY))
+                    1 -> listOf(Offset(maxX, minY), Offset(maxX, maxY), Offset(minX, minY), Offset(maxX, minY))
+                    2 -> listOf(Offset(maxX, maxY), Offset(minX, maxY), Offset(maxX, minY), Offset(maxX, maxY))
+                    else -> listOf(Offset(minX, maxY), Offset(minX, minY), Offset(maxX, maxY), Offset(minX, maxY))
+                }
+            }
+            ShapeKind.LINE, ShapeKind.DASHED_LINE, ShapeKind.ARROW, ShapeKind.DOUBLE_ARROW -> {
+                val rawStart = sourceStrokes.first().points.first()
+                val rawEnd = sourceStrokes.last().points.last()
+                val tw = (maxX - minX).coerceAtLeast(1f)
+                val th = (maxY - minY).coerceAtLeast(1f)
+                var p1 = Offset(minX + ((rawStart.x - sMinX) / sw) * tw, minY + ((rawStart.y - sMinY) / sh) * th)
+                var p2 = Offset(minX + ((rawEnd.x - sMinX) / sw) * tw, minY + ((rawEnd.y - sMinY) / sh) * th)
+                val dx = p2.x - p1.x
+                val dy = p2.y - p1.y
+                val dist = hypot(dx, dy).coerceAtLeast(1f)
+                if (abs(dy) < dist * 0.14f) {
+                    val midY = (p1.y + p2.y) / 2f
+                    p1 = Offset(p1.x, midY)
+                    p2 = Offset(p2.x, midY)
+                } else if (abs(dx) < dist * 0.14f) {
+                    val midX = (p1.x + p2.x) / 2f
+                    p1 = Offset(midX, p1.y)
+                    p2 = Offset(midX, p2.y)
+                }
+                ShapeUtils.buildShapePoints(kind, p1, p2)
+            }
+            else -> ShapeUtils.buildShapePoints(kind, Offset(minX, minY), Offset(maxX, maxY))
+        }
+    }
+
     private fun buildStrokesForMatch(
         name: String,
         cx: Float,
@@ -571,7 +690,8 @@ object AiShapePenEngine {
         sizePx: Float,
         activeColor: Color,
         strokeWidth: Float,
-        isRainbow: Boolean
+        isRainbow: Boolean,
+        sourceStrokes: List<BoardStroke> = emptyList()
     ): List<BoardStroke> {
         val rawKey = name.trim().lowercase()
         val resolvedName = ALIAS_MAP[rawKey]
@@ -582,9 +702,7 @@ object AiShapePenEngine {
 
         val geomKind = GEOMETRIC_SHAPES[key]
         if (geomKind != null) {
-            val start = Offset(minX, minY)
-            val end = Offset(maxX, maxY)
-            val pts = ShapeUtils.buildShapePoints(geomKind, start, end)
+            val pts = buildOrientedGeometricPoints(geomKind, sourceStrokes, minX, minY, maxX, maxY)
             return if (pts.size >= 2) {
                 listOf(BoardStroke(System.nanoTime(), pts, activeColor, boldWidth, isGeometric = true, isRainbow = isRainbow))
             } else emptyList()

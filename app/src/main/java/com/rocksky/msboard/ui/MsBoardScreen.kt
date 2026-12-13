@@ -602,7 +602,7 @@ fun MsBoardScreen() {
     LaunchedEffect(shapePenTrigger) {
         if (shapePenTrigger == 0 || shapePenBatch.isEmpty()) return@LaunchedEffect
         offlineShapePicker = null
-        delay(1600L)
+        delay(420L)
         val batch = shapePenBatch.toList()
         shapePenBatch.clear()
         if (batch.isEmpty()) return@LaunchedEffect
