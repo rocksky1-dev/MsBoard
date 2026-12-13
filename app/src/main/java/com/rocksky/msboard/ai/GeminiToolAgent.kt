@@ -83,6 +83,7 @@ object GeminiToolAgent {
                 val finalReplies = mutableListOf<String>()
                 var wroteOnBoard = false
                 var didSelfCheck = false
+                var didCreatePptDeck = false
 
                 val loopStartMs = System.currentTimeMillis()
                 for (step in 0 until 4) {
@@ -145,6 +146,11 @@ object GeminiToolAgent {
 
                     val fnResponses = JSONArray()
                     var hadFnCall = false
+                    val hasPptInBatch = (0 until parts.length()).any { idx ->
+                        val n = parts.optJSONObject(idx)?.optJSONObject("functionCall")?.optString("name").orEmpty()
+                        AiToolRouter.isPptDeckTool(n)
+                    }
+                    if (hasPptInBatch) didCreatePptDeck = true
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
                         if (part.has("text") && !part.optBoolean("thought", false)) {
@@ -179,6 +185,8 @@ object GeminiToolAgent {
                             val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
                             val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
                             val resJson = when {
+                                didCreatePptDeck && !AiToolRouter.isPostPptAllowedTool(name) ->
+                                    """{"status":"blocked_after_ppt","note":"STRICT PPT LOCK: PPT slides are already complete. Do NOT add extra text, headings, lists, or drawings onto the slides. Reply briefly to the user now."}"""
                                 didSelfCheck && AiToolRouter.isBoardWriteTool(name) && !isLayoutFixTool ->
                                     """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
                                 !isLayoutFixTool && !executedSignatures.add(sig) ->
@@ -201,7 +209,7 @@ object GeminiToolAgent {
                     }
 
                     if (!hadFnCall) {
-                        if (wroteOnBoard && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
+                        if (wroteOnBoard && !didCreatePptDeck && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
                             onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
@@ -259,7 +267,7 @@ object GeminiToolAgent {
                     }
                 }
 
-                if (wroteOnBoard) {
+                if (wroteOnBoard && !didCreatePptDeck) {
                     actions.flushBoardAnimations()
                     val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
                     if (autoFixes > 0) {

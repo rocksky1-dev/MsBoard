@@ -38,6 +38,7 @@ object AiToolRouter {
         "LANGUAGE & TONE RULE: Speak naturally like a helpful smart companion in both Hinglish and English! " +
         "If the user writes in Hinglish (e.g., 'batao', 'kya hai', 'solve kar', 'bhai'), reply in crisp, natural conversational Hinglish (e.g., 'Bilkul! Ye raha...', 'Dekho simple me...'). " +
         "If the user writes in Hindi, reply in clear Hindi or Hinglish. If the user writes in English, reply in clean, natural English. Keep answers clear, concise, and easy to read. " +
+        "STRICT PPT-ONLY RULE (CRITICAL): Whenever you call create_qa_ppt, create_quiz_ppt, create_smart_ppt, or create_ppt_deck, NEVER call add_text, add_heading, add_subheading, add_numbered_list, add_bullet_list, add_sticky_note, draw_text, or any draw_* tool before, alongside, or after! Those PPT tools already render all titles, numbers, questions, and answers cleanly inside the template slides. Once the PPT tool completes, reply ONLY with a brief 1-2 line chat confirmation — do NOT write anything extra onto the board.\n" +
         "STRICT SCOPE RULE (CRITICAL): Do ONLY what the user explicitly asked for! If the user asks ONLY to draw/place/show a diagram, animal, fruit, character, or 3D model (e.g. 'plant cell ka diagram laga', 'heart diagram dikhao', 'mango draw kar'), ONLY draw/insert that diagram cleanly — do NOT write unrequested explanations, definitions, or bullet lists on the board or long essays in chat! " +
         "CHAT vs BOARD RULE: For normal non-diagram questions, answer in chat text. HOWEVER, whenever the user asks ANY math, geometry, trigonometry, mensuration, coordinate, or physics question where a diagram helps (e.g. Pythagoras, ΔABC proof, circle tangent, area/volume, quadratic), PROACTIVELY draw the clean labeled diagram on the board alongside the solution! " +
         "BOARD TRANSLATOR RULE: When the user asks to translate text on the board/screen/slide/PDF (e.g. 'hindi ko english me translate kar', 'translate this board to English'), FIRST inspect the live board screenshot via analyze_board_image (if not already attached), read every visible word/sentence accurately, and call translate_board_region(translatedText=..., normX=..., normY=..., itemId=-1 or matching text item id from BOARD_JSON, fontSizeSp=..., colorHex=..., bgColorHex=..., font='modern_clean') for each text block so the translation lands cleanly at the exact same screen position with a matching background cover! " +
@@ -144,6 +145,7 @@ object AiToolRouter {
                 var finalText = ""
                 var wroteOnBoard = false
                 var didSelfCheck = false
+                var didCreatePptDeck = false
 
                 val loopStartMs = System.currentTimeMillis()
                 // Clean 4-phase loop: Think -> Action -> Image Check & Fix -> Complete (no loop stucks)
@@ -337,7 +339,7 @@ object AiToolRouter {
                         else if (reasoningStr.isNotBlank()) finalText = reasoningStr
                     }
                     if (toolCalls.length() == 0) {
-                        if (wroteOnBoard && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
+                        if (wroteOnBoard && !didCreatePptDeck && !didSelfCheck && step < 3 && (System.currentTimeMillis() - loopStartMs) < 21_000L) {
                             didSelfCheck = true
                             onPlanUpdate("Step ${step + 1} • Re-Capturing Screen...", "Flushing strokes, fixing overlaps & verifying live board...")
                             actions.flushBoardAnimations()
@@ -368,6 +370,11 @@ object AiToolRouter {
                     messages.put(message)
                     onPhaseChange(BotAnimState.EXECUTING)
 
+                    val hasPptInBatch = (0 until toolCalls.length()).any { idx ->
+                        val n = toolCalls.optJSONObject(idx)?.optJSONObject("function")?.optString("name").orEmpty()
+                        isPptDeckTool(n)
+                    }
+                    if (hasPptInBatch) didCreatePptDeck = true
                     for (i in 0 until toolCalls.length()) {
                         val tc = toolCalls.getJSONObject(i)
                         val callId = tc.optString("id", "call_${step}_$i")
@@ -393,6 +400,8 @@ object AiToolRouter {
                         val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
                         val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "replace_or_delete_text", "translate_board_region", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
                         val toolResult = when {
+                            didCreatePptDeck && !isPostPptAllowedTool(name) ->
+                                """{"status":"blocked_after_ppt","note":"STRICT PPT LOCK: PPT slides are already complete. Do NOT add extra text, headings, lists, or drawings onto the slides. Reply briefly to the user now."}"""
                             didSelfCheck && isBoardWriteTool(name) && !isLayoutFixTool ->
                                 """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
                             !isLayoutFixTool && !executedSignatures.add(sig) ->
@@ -434,7 +443,7 @@ object AiToolRouter {
                     }
                 }
 
-                if (wroteOnBoard) {
+                if (wroteOnBoard && !didCreatePptDeck) {
                     actions.flushBoardAnimations()
                     val autoFixes = BoardLayoutAgent.autoFixIfNeeded(actions)
                     if (autoFixes > 0) {
@@ -471,6 +480,32 @@ object AiToolRouter {
     private var cursorX = 64f
     private var cursorY = 48f
     private val occupiedRects = mutableListOf<Rect>()
+
+    fun isPptDeckTool(name: String): Boolean {
+        return name in setOf(
+            "create_qa_ppt",
+            "create_quiz_ppt",
+            "create_smart_ppt",
+            "create_ppt_deck",
+            "start_ppt_outline",
+            "generate_next_ppt_slide",
+            "finalize_and_export_ppt"
+        )
+    }
+
+    fun isPostPptAllowedTool(name: String): Boolean {
+        return isPptDeckTool(name) || name in setOf(
+            "export_pptx",
+            "create_presentation",
+            "send_ppt_to_class",
+            "switch_page",
+            "open_page",
+            "next_page",
+            "prev_page",
+            "list_pages",
+            "play_sound_effect"
+        )
+    }
 
     fun isBoardWriteTool(name: String): Boolean {
         return name.startsWith("add_") ||

@@ -217,7 +217,7 @@ object AiToolCatalog {
 
     fun hasPptIntent(prompt: String): Boolean {
         val q = prompt.lowercase()
-        return listOf("ppt", "presentation", "powerpoint", "slides", "slide deck", "deck bana", "deck create", "quiz", "mcq", "question")
+        return listOf("ppt", "presentation", "powerpoint", "slides", "slide deck", "deck bana", "deck create", "quiz", "mcq", "question", "translation", "translat", "grammar", "exercise")
             .any { q.contains(it) }
     }
 
