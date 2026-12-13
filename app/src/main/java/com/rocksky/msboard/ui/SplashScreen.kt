@@ -30,7 +30,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        delay(3400L)
+        delay(3200L)
         finishOnce()
     }
 
@@ -41,7 +41,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(0.70f),
             factory = { ctx ->
                 VideoView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)

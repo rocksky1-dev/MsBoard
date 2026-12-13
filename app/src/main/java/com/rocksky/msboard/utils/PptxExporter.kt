@@ -61,7 +61,12 @@ object PptxExporter {
             putExtra(Intent.EXTRA_SUBJECT, deckTitle)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Export MsBoard PPTX"))
+        val chooser = Intent.createChooser(shareIntent, "Export MsBoard PPTX").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { context.startActivity(chooser) }
+        }
         return outFile
     }
 
@@ -83,9 +88,23 @@ object PptxExporter {
             pages.forEachIndexed { idx, page ->
                 val slideNum = idx + 1
                 onProgress(slideNum, total)
-                val pngBytes = renderPageToPngBytes(page)
-                writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
-                writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
+                val quiz = page.quizSlidePayload
+                val tplData = page.templateSlideData
+                if (quiz != null) {
+                    val bgOnly = page.copy(textItems = emptyList(), strokes = emptyList(), images = emptyList())
+                    val pngBytes = renderPageToPngBytes(bgOnly)
+                    writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
+                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", quizSlideXml(slideNum, quiz))
+                } else if (tplData != null) {
+                    val bgWithVisuals = page.copy(textItems = emptyList())
+                    val pngBytes = renderPageToPngBytes(bgWithVisuals)
+                    writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
+                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", templateSlideXml(slideNum, tplData))
+                } else {
+                    val pngBytes = renderPageToPngBytes(page)
+                    writeBytesEntry(zos, "ppt/media/slide$slideNum.png", pngBytes)
+                    writeEntry(zos, "ppt/slides/slide$slideNum.xml", slideWithImageXml(slideNum))
+                }
                 writeEntry(zos, "ppt/slides/_rels/slide$slideNum.xml.rels", slideRelsWithMediaXml(slideNum))
             }
         }
@@ -177,6 +196,134 @@ object PptxExporter {
 <p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank">
   <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
 </p:sldLayout>"""
+
+    private fun xmlEscape(raw: String): String {
+        return raw.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+    }
+
+    private fun buildTextShapeXml(
+        id: Int,
+        name: String,
+        xNorm: Double,
+        yNorm: Double,
+        wNorm: Double,
+        hNorm: Double,
+        text: String,
+        fontPt: Int,
+        bold: Boolean,
+        centerAlign: Boolean,
+        colorHex: String = "0F172A",
+        fontFamily: String = "Aptos"
+    ): String {
+        val slideW = 12192000.0
+        val slideH = 6858000.0
+        val x = (xNorm * slideW).toLong()
+        val y = (yNorm * slideH).toLong()
+        val w = (wNorm * slideW).toLong()
+        val h = (hNorm * slideH).toLong()
+        val sz = fontPt * 100
+        val bAttr = if (bold) "1" else "0"
+        val algn = if (centerAlign) "ctr" else "l"
+        val paras = text.split("\n").joinToString("") { line ->
+            val safe = xmlEscape(line)
+            "<a:p><a:pPr algn=\"$algn\"/><a:r><a:rPr lang=\"en-US\" sz=\"$sz\" b=\"$bAttr\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"${colorHex.removePrefix("#")}\"/></a:solidFill><a:latin typeface=\"$fontFamily\"/><a:ea typeface=\"$fontFamily\"/><a:cs typeface=\"$fontFamily\"/></a:rPr><a:t>$safe</a:t></a:r></a:p>"
+        }
+        return """
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+        <p:spPr>
+          <a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$w" cy="$h"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+          <a:noFill/>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr wrap="square" anchor="ctr" lIns="45720" tIns="22860" rIns="45720" bIns="22860"><a:normAutofit/></a:bodyPr>
+          <a:lstStyle/>
+          $paras
+        </p:txBody>
+      </p:sp>"""
+    }
+
+    private fun templateSlideXml(slideNum: Int, data: com.rocksky.msboard.model.TemplateSlidePayload): String {
+        val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(data.templateId)
+        val shapes = buildString {
+            if (spec != null) {
+                var shapeId = 3
+                for (ph in spec.placeholders) {
+                    val txt = data.fields[ph.id]?.trim().orEmpty()
+                    if (txt.isEmpty()) continue
+                    append(
+                        buildTextShapeXml(
+                            id = shapeId++,
+                            name = ph.id,
+                            xNorm = ph.xNorm.toDouble(),
+                            yNorm = ph.yNorm.toDouble(),
+                            wNorm = ph.wNorm.toDouble(),
+                            hNorm = ph.hNorm.toDouble(),
+                            text = txt,
+                            fontPt = ph.fontSizePt,
+                            bold = ph.isBold,
+                            centerAlign = ph.align == com.rocksky.msboard.ppt.PlaceholderAlign.CENTER,
+                            colorHex = ph.colorHex,
+                            fontFamily = ph.fontFamily
+                        )
+                    )
+                }
+            }
+        }
+        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:pic>
+        <p:nvPicPr><p:cNvPr id="2" name="TemplateBg$slideNum"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
+        <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+      </p:pic>$shapes
+    </p:spTree>
+  </p:cSld>
+</p:sld>"""
+    }
+
+    private fun quizSlideXml(slideNum: Int, q: com.rocksky.msboard.model.QuizSlidePayload): String {
+        val qPt = when {
+            q.question.length > 170 -> 18
+            q.question.length > 105 -> 21
+            else -> 24
+        }
+        fun optPt(s: String): Int = when {
+            s.length > 48 -> 13
+            s.length > 28 -> 15
+            else -> 18
+        }
+        val shapes = buildString {
+            append(buildTextShapeXml(3, "QuestionBox", 0.075, 0.230, 0.815, 0.250, q.question, qPt, bold = true, centerAlign = true))
+            append(buildTextShapeXml(4, "OptionA", 0.145, 0.568, 0.330, 0.088, q.optA, optPt(q.optA), bold = false, centerAlign = false))
+            append(buildTextShapeXml(5, "OptionB", 0.602, 0.568, 0.320, 0.088, q.optB, optPt(q.optB), bold = false, centerAlign = false))
+            append(buildTextShapeXml(6, "OptionC", 0.145, 0.710, 0.330, 0.088, q.optC, optPt(q.optC), bold = false, centerAlign = false))
+            append(buildTextShapeXml(7, "OptionD", 0.602, 0.710, 0.320, 0.088, q.optD, optPt(q.optD), bold = false, centerAlign = false))
+        }
+        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:pic>
+        <p:nvPicPr><p:cNvPr id="2" name="QuizBg$slideNum"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
+        <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+      </p:pic>$shapes
+    </p:spTree>
+  </p:cSld>
+</p:sld>"""
+    }
 
     private fun slideWithImageXml(slideNum: Int): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">

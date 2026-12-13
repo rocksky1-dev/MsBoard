@@ -47,11 +47,15 @@ object AiToolRouter {
         "ACCURACY RULE: Use web_search / wikipedia_summary for lookups, evaluate_math_expr for math, insert_map for country/Indian state maps, insert_periodic_elements for real HD+ Periodic Table element cards, create_mind_map for rich mind maps, draw_art_design / draw_blueprint for designs & paintings, and draw_outline for highlighting regions. For ANY custom color requested for pen or board background (e.g. golden, emerald, royal blue, pastel pink), compute its exact #FFRRGGBB hex code (like #FFFFD700 for golden) and pass it to set_pen_color or change_background! " +
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
-        "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To remove or fix a specific word, shape, stroke, or diagram, use delete_item(itemType, id), edit_text_item, or move_item!\n" +
+        "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To delete or replace a specific text/word on the board, ALWAYS call replace_or_delete_text(matchText=..., newText=..., deleteOnly=...) so ONLY that matching text is removed or replaced at its exact (x, y) spot! For shapes/strokes/images, use delete_item(itemType, id) or move_item!\n" +
         "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic (bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
+        "QUIZ PPTX GENERATOR RULE (CRITICAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions/slides they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs (A, B, C, D) and call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false_unless_requested, autoExportPptx=true) in ONE call! (3) Never add question numbers unless requested, never reveal correct answers on question slides, never add a timer or bottom progress bar, and confirm total question slides, subject/chapter, Quiz Time template, and exported PPTX!\n" +
+        "SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=true) using MsBoard's structured templates instead of plain slides! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
         "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
+        "FIT-INSIDE-SHAPE RULE (CRITICAL): Whenever the user asks to draw/put a shape or text INSIDE an existing drawn circle, box, or shape on the board (e.g. 'circle me triangle daal de', 'put star inside this circle'), ALWAYS call draw_inside_shape(targetStrokeId=..., shape=..., color=...) instead of guessing coordinates with add_shape! It measures the exact inner contour so zero corners poke outside.\n" +
+        "BOARD BOUNDS & SIZE RULE (CRITICAL): ALWAYS read safe_area (left, top, right, bottom, max_diagram_size_dp) in BOARD_JSON! NEVER place diagrams, images, or text below safe_area.bottom (the bottom dock) or outside safe_area.left..right, even if an attached photo is tall/portrait — always fit diagrams inside the Right Column (right_column_center) within max_diagram_size_dp!\n" +
         "VISION-FIRST & <30s VERIFY RULE (CRITICAL): Inspect the board screenshot and BOARD_JSON (left_column_x, right_column_center, safe_area) BEFORE writing so you never collapse or overlap existing items. Place text/steps in the Left Column and diagrams/images in the Right Column. After writing, inspect the re-captured board screenshot and fix any overlap cleanly using move_item / resize_item / delete_item (NEVER re-draw existing items)!"
 
     suspend fun runAgent(
@@ -382,7 +386,7 @@ object AiToolRouter {
                             (planSteps.takeLast(2) + "▶ $liveActionLine").joinToString("\n")
                         )
                         val sig = "$name:${args.toString().lowercase().replace(Regex("\\s+"), "")}"
-                        val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "translate_board_region", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
+                        val isLayoutFixTool = name in setOf("move_item", "resize_item", "delete_item", "edit_text_item", "replace_or_delete_text", "translate_board_region", "analyze_board_image", "inspect_board_layout", "next_page", "prev_page", "switch_page", "list_pages", "control_stopwatch", "play_sound_effect")
                         val toolResult = when {
                             didSelfCheck && isBoardWriteTool(name) && !isLayoutFixTool ->
                                 """{"status":"skipped_selfcheck","note":"Layout fix phase: only move_item/resize_item/delete_item allowed. Do not re-draw."}"""
@@ -502,25 +506,35 @@ object AiToolRouter {
 
     private fun findFreeDiagramCenter(prefX: Float, prefY: Float, halfW: Float = 180f, halfH: Float = 155f): Offset {
         val m = activeMetrics
-        val rightCx = (m.widthPx * 0.74f).coerceIn(m.safeLeft + halfW, m.safeRight - halfW)
-        val midCy = (m.safeTop + m.safeHeight * 0.45f).coerceIn(m.safeTop + halfH, m.safeBottom - halfH)
-        val leftCx = (m.widthPx * 0.28f).coerceIn(m.safeLeft + halfW, m.safeRight - halfW)
+        val hw = halfW.coerceIn(40f, (m.safeWidth * 0.46f).coerceAtLeast(40f))
+        val hh = halfH.coerceIn(40f, (m.safeHeight * 0.46f).coerceAtLeast(40f))
+        val minCx = m.safeLeft + hw
+        val maxCx = (m.safeRight - hw).coerceAtLeast(minCx)
+        val minCy = m.safeTop + hh
+        val maxCy = (m.safeBottom - hh).coerceAtLeast(minCy)
+
+        val rightCx = (m.widthPx * 0.74f).coerceIn(minCx, maxCx)
+        val midCy = (m.safeTop + m.safeHeight * 0.48f).coerceIn(minCy, maxCy)
+        val leftCx = (m.widthPx * 0.28f).coerceIn(minCx, maxCx)
+        val centerCx = ((minCx + maxCx) * 0.5f).coerceIn(minCx, maxCx)
         val candidates = listOf(
             Offset(rightCx, midCy),
-            Offset(prefX.coerceIn(m.safeLeft + halfW, m.safeRight - halfW), prefY.coerceIn(m.safeTop + halfH, m.safeBottom - halfH)),
-            Offset(rightCx, (m.safeTop + m.safeHeight * 0.62f).coerceAtMost(m.safeBottom - halfH)),
-            Offset(leftCx, (m.safeTop + m.safeHeight * 0.62f).coerceAtMost(m.safeBottom - halfH)),
-            Offset(m.safeLeft + m.safeWidth * 0.5f, midCy)
+            Offset(prefX.coerceIn(minCx, maxCx), prefY.coerceIn(minCy, maxCy)),
+            Offset(rightCx, (m.safeTop + m.safeHeight * 0.62f).coerceIn(minCy, maxCy)),
+            Offset(leftCx, midCy),
+            Offset(centerCx, midCy),
+            Offset(rightCx, minCy),
+            Offset(leftCx, minCy)
         )
         for (c in candidates) {
-            val rect = Rect(c.x - halfW, c.y - halfH, c.x + halfW, c.y + halfH)
+            val rect = Rect(c.x - hw, c.y - hh, c.x + hw, c.y + hh)
             if (overlapsAny(rect) == null) {
                 occupiedRects.add(rect)
                 return c
             }
         }
         val fallback = Offset(rightCx, midCy)
-        occupiedRects.add(Rect(fallback.x - halfW, fallback.y - halfH, fallback.x + halfW, fallback.y + halfH))
+        occupiedRects.add(Rect(fallback.x - hw, fallback.y - hh, fallback.x + hw, fallback.y + hh))
         return fallback
     }
 
@@ -751,6 +765,102 @@ object AiToolRouter {
                 val newText = args.optString("newText", "")
                 val ok = actions.editTextItem(id, newText)
                 "{\"status\":\"${if (ok) "ok" else "not_found"}\"}"
+            }
+            "replace_or_delete_text" -> {
+                val reqId = args.optLong("id", -1L)
+                val matchText = args.optString("matchText", "").trim()
+                val rawNewText = args.optString("newText", "").trim()
+                val newText = if (rawNewText.isNotEmpty()) cleanBoardText(rawNewText) else ""
+                val deleteOnly = args.optBoolean("deleteOnly", false) || newText.isEmpty()
+                val colorRaw = args.optString("color", "").trim()
+                val fontSizeArg = args.optDouble("fontSizeSp", -1.0).toFloat()
+                val fontName = args.optString("font", "sans").trim().ifBlank { "sans" }
+
+                val ctxJson = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull() ?: JSONObject()
+                val textArr = ctxJson.optJSONArray("text_items") ?: JSONArray()
+                var matchedObj: JSONObject? = null
+
+                if (reqId > 0L) {
+                    for (i in 0 until textArr.length()) {
+                        val obj = textArr.optJSONObject(i) ?: continue
+                        if (obj.optLong("id", -1L) == reqId) {
+                            matchedObj = obj
+                            break
+                        }
+                    }
+                }
+                if (matchedObj == null && matchText.isNotEmpty()) {
+                    val needle = matchText.lowercase()
+                    var bestScore = 0
+                    for (i in 0 until textArr.length()) {
+                        val obj = textArr.optJSONObject(i) ?: continue
+                        val txt = obj.optString("text", "").trim()
+                        val low = txt.lowercase()
+                        val score = when {
+                            low == needle -> 1000
+                            low.contains(needle) -> 500 + needle.length
+                            needle.contains(low) && low.isNotEmpty() -> 300 + low.length
+                            else -> {
+                                val nTokens = needle.split(Regex("\\s+")).filter { it.length >= 2 }.toSet()
+                                val tTokens = low.split(Regex("\\s+")).filter { it.length >= 2 }.toSet()
+                                val overlap = nTokens.intersect(tTokens).size
+                                if (overlap > 0) overlap * 50 else 0
+                            }
+                        }
+                        if (score > bestScore) {
+                            bestScore = score
+                            matchedObj = obj
+                        }
+                    }
+                }
+
+                if (matchedObj == null) {
+                    JSONObject()
+                        .put("status", "not_found")
+                        .put("matchText", matchText)
+                        .put("textItemsCount", textArr.length())
+                        .toString()
+                } else {
+                    val targetId = matchedObj.optLong("id", -1L)
+                    val oldTxt = matchedObj.optString("text", "")
+                    val tx = matchedObj.optDouble("x", 120.0).toFloat()
+                    val ty = matchedObj.optDouble("y", 140.0).toFloat()
+                    val origSize = matchedObj.optDouble("fontSize", 18.0).toFloat()
+                    if (deleteOnly) {
+                        val ok = actions.deleteItem("text", targetId)
+                        JSONObject()
+                            .put("status", if (ok) "deleted" else "not_found")
+                            .put("id", targetId)
+                            .put("deletedText", oldTxt)
+                            .put("x", tx)
+                            .put("y", ty)
+                            .toString()
+                    } else if (colorRaw.isBlank() && fontSizeArg <= 0f && fontName == "sans") {
+                        val ok = actions.editTextItem(targetId, newText)
+                        JSONObject()
+                            .put("status", if (ok) "replaced" else "not_found")
+                            .put("id", targetId)
+                            .put("oldText", oldTxt)
+                            .put("newText", newText)
+                            .put("x", tx)
+                            .put("y", ty)
+                            .toString()
+                    } else {
+                        actions.deleteItem("text", targetId)
+                        val finalSize = if (fontSizeArg > 0f) fontSizeArg.coerceIn(10f, 64f) else origSize.coerceIn(10f, 64f)
+                        val darkBg = ctxJson.optBoolean("is_dark_background", false)
+                        val finalColor = if (colorRaw.isNotBlank()) parseColor(colorRaw) else if (darkBg) Color.White else Color(0xFF0F172A)
+                        actions.drawText(newText, Offset(tx, ty), finalColor, finalSize, false, null, fontName)
+                        JSONObject()
+                            .put("status", "replaced_styled")
+                            .put("id", targetId)
+                            .put("oldText", oldTxt)
+                            .put("newText", newText)
+                            .put("x", tx)
+                            .put("y", ty)
+                            .toString()
+                    }
+                }
             }
             "translate_board_region" -> {
                 val translated = cleanBoardText(args.optString("translatedText", ""))
@@ -1196,16 +1306,20 @@ object AiToolRouter {
             }
             "draw_blueprint" -> {
                 val bpName = args.optString("name", "").ifBlank { args.optString("query", "Apple") }
-                val sizePx = args.optDouble("sizePx", 420.0).toFloat()
+                val m = activeMetrics
+                val d = m.density.coerceIn(1f, 4f)
+                val maxAllowedPx = minOf(m.safeWidth * 0.48f, m.safeHeight * 0.78f).coerceAtLeast(180f)
+                val sizePx = args.optDouble("sizePx", (maxAllowedPx * 0.88f).toDouble()).toFloat().coerceIn(160f, maxAllowedPx)
                 val showLabels = args.optBoolean("showLabels", true)
                 val prefX = if (args.has("x")) args.optDouble("x", cx.toDouble()).toFloat() else cx
                 val prefY = if (args.has("y")) args.optDouble("y", cy.toDouble()).toFloat() else cy
-                val freeC = findFreeDiagramCenter(prefX, prefY, sizePx * 0.45f, sizePx * 0.45f)
-                val dpSize = (sizePx / activeMetrics.density.coerceIn(1f, 4f)).coerceIn(200f, 420f)
+                val freeC = findFreeDiagramCenter(prefX, prefY, sizePx * 0.50f, sizePx * 0.50f)
+                val dpSize = (sizePx / d).coerceIn(120f, 340f)
+                val imgPx = dpSize * d
                 val renderedName = actions.insertBlueprintImage(
                     name = bpName,
-                    x = (freeC.x - sizePx * 0.36f).coerceAtLeast(activeMetrics.safeLeft),
-                    y = (freeC.y - sizePx * 0.36f).coerceAtLeast(activeMetrics.safeTop),
+                    x = (freeC.x - imgPx * 0.5f).coerceIn(m.safeLeft, (m.safeRight - imgPx).coerceAtLeast(m.safeLeft)),
+                    y = (freeC.y - imgPx * 0.5f).coerceIn(m.safeTop, (m.safeBottom - imgPx).coerceAtLeast(m.safeTop)),
                     sizeDp = dpSize,
                     showLabels = showLabels
                 )
@@ -1227,6 +1341,85 @@ object AiToolRouter {
             }
 
             // === 6. GENERAL SHAPES, TABLES, MIND MAPS & ANNOTATIONS ===
+            "draw_inside_shape" -> {
+                val targetId = args.optLong("targetStrokeId", -1L)
+                val sName = args.optString("shape", "TRIANGLE").uppercase()
+                val textInside = cleanBoardText(args.optString("text", "").trim())
+                val colName = args.optString("color", "cyan")
+                val color = parseColor(colName)
+                val rainbow = isRainbowColor(colName)
+                val marginPx = args.optDouble("marginPx", 18.0).toFloat().coerceIn(8f, 60f)
+
+                val ptsJsonStr = actions.getStrokePointsJson(targetId)
+                val ptsArr = runCatching { JSONArray(ptsJsonStr) }.getOrNull() ?: JSONArray()
+                val outerPts = mutableListOf<Offset>()
+                for (i in 0 until ptsArr.length()) {
+                    val pair = ptsArr.optJSONArray(i) ?: continue
+                    outerPts.add(Offset(pair.optDouble(0).toFloat(), pair.optDouble(1).toFloat()))
+                }
+                if (outerPts.size < 3) {
+                    val kind = runCatching { ShapeKind.valueOf(sName) }.getOrDefault(ShapeKind.TRIANGLE)
+                    val pts = ShapeUtils.buildShapePoints(kind, Offset(420f, 180f), Offset(680f, 440f))
+                    actions.drawStroke(BoardStroke(System.nanoTime() + indexOffset, pts, color, 4.5f, isGeometric = true, isRainbow = rainbow))
+                    okJson("draw_inside_shape_fallback", sName)
+                } else {
+                    val cx = outerPts.map { it.x }.average().toFloat()
+                    val cy = outerPts.map { it.y }.average().toFloat()
+                    val outerPolar = outerPts.map { p ->
+                        val dx = p.x - cx
+                        val dy = p.y - cy
+                        kotlin.math.atan2(dy, dx) to kotlin.math.hypot(dx, dy)
+                    }
+                    val globalMinR = outerPolar.minOf { it.second }
+
+                    fun maxAllowedRAtAngle(angle: Float): Float {
+                        var minInCone = Float.MAX_VALUE
+                        for ((oa, od) in outerPolar) {
+                            var diff = kotlin.math.abs(oa - angle)
+                            if (diff > PI.toFloat()) diff = (2f * PI.toFloat()) - diff
+                            if (diff <= 0.36f && od < minInCone) {
+                                minInCone = od
+                            }
+                        }
+                        val rawR = if (minInCone < Float.MAX_VALUE) minInCone else globalMinR
+                        return (rawR - marginPx).coerceAtLeast(16f)
+                    }
+
+                    if (textInside.isNotEmpty()) {
+                        val safeSp = (globalMinR * 0.24f).coerceIn(14f, 34f)
+                        actions.drawText(textInside, Offset(cx - globalMinR * 0.42f, cy - safeSp * 0.7f), color, safeSp, true)
+                        okJson("inside_text", textInside)
+                    } else {
+                        val kind = runCatching { ShapeKind.valueOf(sName) }.getOrDefault(ShapeKind.TRIANGLE)
+                        var testR = (outerPolar.maxOf { it.second } - marginPx).coerceAtLeast(24f)
+                        var bestPts = ShapeUtils.buildShapePoints(kind, Offset(cx - testR, cy - testR), Offset(cx + testR, cy + testR))
+                        for (attempt in 0 until 22) {
+                            val cand = ShapeUtils.buildShapePoints(kind, Offset(cx - testR, cy - testR), Offset(cx + testR, cy + testR))
+                            val fits = cand.all { pt ->
+                                val dx = pt.x - cx
+                                val dy = pt.y - cy
+                                val d = kotlin.math.hypot(dx, dy)
+                                val a = kotlin.math.atan2(dy, dx)
+                                d <= maxAllowedRAtAngle(a)
+                            }
+                            if (fits) {
+                                bestPts = cand
+                                break
+                            }
+                            testR = (testR * 0.92f).coerceAtLeast(20f)
+                            bestPts = cand
+                        }
+                        actions.drawStroke(BoardStroke(System.nanoTime() + indexOffset, bestPts, color, 4.5f, isGeometric = true, isRainbow = rainbow))
+                        JSONObject()
+                            .put("status", "ok")
+                            .put("shape", sName)
+                            .put("cx", cx.toInt())
+                            .put("cy", cy.toInt())
+                            .put("fittedRadius", testR.toInt())
+                            .toString()
+                    }
+                }
+            }
             "add_shape", "draw_shape" -> {
                 val sName = args.optString("shape", "RECTANGLE").uppercase()
                 val kind = runCatching { ShapeKind.valueOf(sName) }.getOrDefault(ShapeKind.RECTANGLE)
@@ -1554,16 +1747,326 @@ object AiToolRouter {
             "insert_science_image" -> {
                 val q = args.optString("query", "Plant Cell")
                 val m = actions.getBoardMetrics()
-                val sz = args.optDouble("sizeDp", 340.0).toFloat().coerceIn(150f, 500f)
-                val defaultX = (m.widthPx * 0.54f).coerceAtLeast(m.safeLeft)
-                val ix = if (args.has("x")) args.optDouble("x", defaultX.toDouble()).toFloat() else defaultX
-                val iy = if (args.has("y")) args.optDouble("y", m.safeTop.toDouble()).toFloat() else m.safeTop
+                val d = m.density.coerceIn(1f, 4f)
+                val maxDp = (minOf(m.safeWidth * 0.48f, m.safeHeight * 0.78f) / d).coerceIn(120f, 340f)
+                val sz = args.optDouble("sizeDp", maxDp.toDouble()).toFloat().coerceIn(120f, maxDp)
+                val szPx = sz * d
+                val prefX = if (args.has("x")) args.optDouble("x", (m.widthPx * 0.72f).toDouble()).toFloat() + szPx * 0.5f else m.widthPx * 0.72f
+                val prefY = if (args.has("y")) args.optDouble("y", (m.safeTop + m.safeHeight * 0.45f).toDouble()).toFloat() + szPx * 0.5f else (m.safeTop + m.safeHeight * 0.45f)
+                val freeC = findFreeDiagramCenter(prefX, prefY, szPx * 0.5f, szPx * 0.5f)
+                val ix = (freeC.x - szPx * 0.5f).coerceIn(m.safeLeft, (m.safeRight - szPx).coerceAtLeast(m.safeLeft))
+                val iy = (freeC.y - szPx * 0.5f).coerceIn(m.safeTop, (m.safeBottom - szPx).coerceAtLeast(m.safeTop))
                 val inserted = actions.insertScienceImage(q, ix, iy, sz)
                 if (inserted != null) okJson("inserted_science_image", inserted) else "{\"status\":\"not_found\"}"
             }
             "zoom_canvas" -> { actions.setZoomPan(args.optDouble("zoom", 1.0).toFloat().coerceIn(0.5f, 3f), Offset.Zero); okJson("zoomed", "true") }
             "reset_viewport" -> { actions.setZoomPan(1f, Offset.Zero); okJson("reset", "true") }
             "toggle_split_mode" -> { actions.toggleSplitMode(args.optBoolean("enabled", true)); okJson("split", "toggled") }
+            "create_quiz_ppt" -> {
+                val topic = cleanBoardText(args.optString("topic", "Classroom Quiz"))
+                val includeAnswerKey = args.optBoolean("includeAnswerKey", false)
+                val autoExport = args.optBoolean("autoExportPptx", true)
+                val qArr = runCatching {
+                    val raw = args.optJSONArray("questionsJson")
+                    raw ?: JSONArray(args.optString("questionsJson", "[]"))
+                }.getOrDefault(JSONArray())
+
+                if (qArr.length() == 0) {
+                    "{\"status\":\"error\",\"message\":\"questionsJson array is empty\"}"
+                } else {
+                    val m = actions.getBoardMetrics()
+                    val bgRatio = 16f / 9f
+                    val boardRatio = m.widthPx / m.heightPx.coerceAtLeast(1f)
+                    val fitW: Float
+                    val fitH: Float
+                    val fitLeft: Float
+                    val fitTop: Float
+                    if (boardRatio > bgRatio) {
+                        fitH = m.heightPx
+                        fitW = fitH * bgRatio
+                        fitLeft = (m.widthPx - fitW) * 0.5f
+                        fitTop = 0f
+                    } else {
+                        fitW = m.widthPx
+                        fitH = fitW / bgRatio
+                        fitLeft = 0f
+                        fitTop = (m.heightPx - fitH) * 0.5f
+                    }
+
+                    fun wrapLine(raw: String, maxChars: Int): String {
+                        val words = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val lines = mutableListOf<String>()
+                        var cur = StringBuilder()
+                        for (w in words) {
+                            if (cur.isEmpty()) {
+                                cur.append(w)
+                            } else if (cur.length + 1 + w.length <= maxChars) {
+                                cur.append(" ").append(w)
+                            } else {
+                                lines.add(cur.toString())
+                                cur = StringBuilder(w)
+                            }
+                        }
+                        if (cur.isNotEmpty()) lines.add(cur.toString())
+                        return lines.joinToString("\n")
+                    }
+
+                    fun cleanOptText(raw: String): String {
+                        return cleanBoardText(raw).replace(Regex("^[A-Da-d][).:\\-]\\s+"), "").trim()
+                    }
+
+                    val existingCtx = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull()
+                    val currentEmpty = existingCtx != null &&
+                        (existingCtx.optJSONArray("strokes")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("text_items")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("images")?.length() ?: 0) == 0
+
+                    val answers = mutableListOf<String>()
+                    val totalQ = qArr.length()
+
+                    for (i in 0 until totalQ) {
+                        val qObj = qArr.optJSONObject(i) ?: continue
+                        val qText = cleanBoardText(qObj.optString("question", "Question ${i + 1}"))
+                        val optA = cleanOptText(qObj.optString("optA", qObj.optString("a", "Option A")))
+                        val optB = cleanOptText(qObj.optString("optB", qObj.optString("b", "Option B")))
+                        val optC = cleanOptText(qObj.optString("optC", qObj.optString("c", "Option C")))
+                        val optD = cleanOptText(qObj.optString("optD", qObj.optString("d", "Option D")))
+                        val ans = qObj.optString("answer", "").trim()
+                        if (ans.isNotEmpty()) answers.add("${i + 1}. $ans")
+
+                        if (i == 0 && currentEmpty) {
+                            actions.renamePage("Quiz ${i + 1}")
+                        } else {
+                            actions.createPage("Quiz ${i + 1}")
+                        }
+                        val payload = com.rocksky.msboard.model.QuizSlidePayload(qText, optA, optB, optC, optD)
+                        actions.applyQuizTemplateBackground(payload)
+
+                        val qSizeSp = when {
+                            qText.length > 160 -> 15.5f
+                            qText.length > 95 -> 18.0f
+                            else -> 21.0f
+                        }
+                        val qWrapped = wrapLine(qText, if (qSizeSp <= 16f) 66 else 54)
+                        val qLines = qWrapped.lines().size
+                        val qY = fitTop + fitH * (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
+                        val qX = fitLeft + fitW * 0.088f
+                        actions.drawText(qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "sans")
+
+                        fun drawOpt(optTxt: String, normX: Float, normY: Float) {
+                            val sp = when {
+                                optTxt.length > 42 -> 12.5f
+                                optTxt.length > 26 -> 14.5f
+                                else -> 16.5f
+                            }
+                            val wrapped = wrapLine(optTxt, if (sp <= 13f) 32 else 25)
+                            actions.drawText(wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "sans")
+                        }
+                        drawOpt(optA, 0.152f, 0.590f)
+                        drawOpt(optB, 0.608f, 0.590f)
+                        drawOpt(optC, 0.152f, 0.732f)
+                        drawOpt(optD, 0.608f, 0.732f)
+                    }
+
+                    if (includeAnswerKey && answers.isNotEmpty()) {
+                        actions.createPage("Answer Key")
+                        actions.changeBackgroundColor(BoardBackground.WHITE, 0xFFF8FAFC.toInt())
+                        actions.drawText("$topic - Answer Key", Offset(fitLeft + fitW * 0.08f, fitTop + fitH * 0.10f), Color(0xFF1D4ED8), 24f, true, null, "sans")
+                        val cols = answers.chunked(5)
+                        cols.forEachIndexed { colIdx, chunk ->
+                            val colX = fitLeft + fitW * (0.08f + colIdx * 0.22f)
+                            actions.drawText(chunk.joinToString("\n"), Offset(colX, fitTop + fitH * 0.22f), Color(0xFF0F172A), 17f, false, null, "sans")
+                        }
+                    }
+
+                    actions.flushBoardAnimations()
+                    val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
+                    JSONObject()
+                        .put("status", "created")
+                        .put("topic", topic)
+                        .put("questionSlides", totalQ)
+                        .put("includeAnswerKey", includeAnswerKey)
+                        .put("template", "Quiz Time Blue & White (16:9)")
+                        .put("pptxExport", exportMsg)
+                        .toString()
+                }
+            }
+            "create_smart_ppt" -> {
+                val topic = cleanBoardText(args.optString("topic", "Presentation"))
+                val subject = cleanBoardText(args.optString("subject", "General"))
+                val className = cleanBoardText(args.optString("className", ""))
+                val autoExport = args.optBoolean("autoExportPptx", true)
+                val slidesArr = runCatching {
+                    val raw = args.optJSONArray("slidesJson")
+                    raw ?: JSONArray(args.optString("slidesJson", "[]"))
+                }.getOrDefault(JSONArray())
+
+                if (slidesArr.length() == 0) {
+                    "{\"status\":\"error\",\"message\":\"slidesJson array is empty\"}"
+                } else {
+                    val m = actions.getBoardMetrics()
+                    val bgRatio = 16f / 9f
+                    val boardRatio = m.widthPx / m.heightPx.coerceAtLeast(1f)
+                    val fitW: Float
+                    val fitH: Float
+                    val fitLeft: Float
+                    val fitTop: Float
+                    if (boardRatio > bgRatio) {
+                        fitH = m.heightPx
+                        fitW = fitH * bgRatio
+                        fitLeft = (m.widthPx - fitW) * 0.5f
+                        fitTop = 0f
+                    } else {
+                        fitW = m.widthPx
+                        fitH = fitW / bgRatio
+                        fitLeft = 0f
+                        fitTop = (m.heightPx - fitH) * 0.5f
+                    }
+
+                    fun fitTextToPh(raw: String, ph: com.rocksky.msboard.ppt.TemplatePlaceholder): String {
+                        val cleaned = cleanBoardText(raw).take(ph.maxChars)
+                        val approxCharsPerLine = ((ph.wNorm * 1280f) / (ph.fontSizePt * 0.56f)).toInt().coerceIn(14, 90)
+                        val words = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val lines = mutableListOf<String>()
+                        var cur = StringBuilder()
+                        for (w in words) {
+                            if (cur.isEmpty()) {
+                                cur.append(w)
+                            } else if (cur.length + 1 + w.length <= approxCharsPerLine) {
+                                cur.append(" ").append(w)
+                            } else {
+                                lines.add(cur.toString())
+                                if (lines.size >= ph.maxLines) break
+                                cur = StringBuilder(w)
+                            }
+                        }
+                        if (cur.isNotEmpty() && lines.size < ph.maxLines) lines.add(cur.toString())
+                        return lines.joinToString("\n")
+                    }
+
+                    val existingCtx = runCatching { JSONObject(actions.getBoardContextJson()) }.getOrNull()
+                    val currentEmpty = existingCtx != null &&
+                        (existingCtx.optJSONArray("strokes")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("text_items")?.length() ?: 0) == 0 &&
+                        (existingCtx.optJSONArray("images")?.length() ?: 0) == 0
+
+                    val usedTemplates = mutableListOf<String>()
+                    val totalSlides = slidesArr.length()
+
+                    for (i in 0 until totalSlides) {
+                        val sObj = slidesArr.optJSONObject(i) ?: continue
+                        val reqTplId = sObj.optString("templateId", "tpl_01_topic_intro").trim()
+                        val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(reqTplId)
+                            ?: com.rocksky.msboard.ppt.PptTemplateRegistry.templates.first()
+                        usedTemplates.add(spec.name)
+
+                        val fieldsObj = sObj.optJSONObject("fields") ?: JSONObject()
+                        val fieldMap = mutableMapOf<String, String>()
+                        val keys = fieldsObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            fieldMap[k] = cleanBoardText(fieldsObj.optString(k, ""))
+                        }
+                        if (spec.id == "tpl_03_3d_showcase") {
+                            fieldMap["model_label"] = "3D"
+                            if (fieldMap["model_name"].isNullOrBlank()) {
+                                fieldMap["model_name"] = sObj.optString("model3dQuery", topic).ifBlank { topic }
+                            }
+                        }
+                        val diagQuery = sObj.optString("diagramQuery", "").trim().takeIf { it.isNotEmpty() }
+                        val model3dQuery = sObj.optString("model3dQuery", "").trim().takeIf { it.isNotEmpty() }
+
+                        if (i == 0 && currentEmpty) {
+                            actions.renamePage("${spec.name} 1")
+                        } else {
+                            actions.createPage("${spec.name} ${i + 1}")
+                        }
+
+                        val fittedMap = mutableMapOf<String, String>()
+                        for (ph in spec.placeholders) {
+                            val rawVal = fieldMap[ph.id] ?: continue
+                            if (rawVal.isNotBlank()) fittedMap[ph.id] = fitTextToPh(rawVal, ph)
+                        }
+                        val payload = com.rocksky.msboard.model.TemplateSlidePayload(
+                            templateId = spec.id,
+                            fields = fittedMap,
+                            diagramQuery = diagQuery,
+                            model3dName = fieldMap["model_name"] ?: model3dQuery
+                        )
+                        actions.applyPptTemplateBackground(spec.id, payload)
+
+                        for (ph in spec.placeholders) {
+                            when (ph.type) {
+                                com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM,
+                                com.rocksky.msboard.ppt.PlaceholderType.IMAGE -> {
+                                    val q = diagQuery ?: fieldMap["diagram_name"] ?: topic
+                                    val boxW = fitW * ph.wNorm
+                                    val boxH = fitH * ph.hNorm
+                                    val d = m.density.coerceIn(1f, 4f)
+                                    val szDp = (minOf(boxW, boxH) / d).coerceIn(110f, 320f)
+                                    val szPx = szDp * d
+                                    val ix = fitLeft + fitW * ph.xNorm + (boxW - szPx) * 0.5f
+                                    val iy = fitTop + fitH * ph.yNorm + (boxH - szPx) * 0.5f
+                                    actions.insertScienceImage(q, ix, iy, szDp)
+                                        ?: actions.insertBlueprintImage(q, ix, iy, szDp, true)
+                                }
+                                com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D -> {
+                                    val mq = if (ph.id == "model_2_viewport") (sObj.optString("model3dQuery2", "").ifBlank { fieldMap["model_2_name"] ?: model3dQuery ?: topic }) else if (ph.id == "model_1_viewport") (fieldMap["model_1_name"] ?: model3dQuery ?: topic) else (model3dQuery ?: fieldMap["model_name"] ?: topic)
+                                    val d = m.density.coerceIn(1f, 4f)
+                                    val vx = fitLeft + fitW * ph.xNorm
+                                    val vy = fitTop + fitH * ph.yNorm
+                                    val vwDp = ((fitW * ph.wNorm) / d).coerceIn(180f, 520f)
+                                    val vhDp = ((fitH * ph.hNorm) / d).coerceIn(150f, 420f)
+                                    val sfRes = runCatching { SketchfabRepository.searchModels(mq).firstOrNull() }.getOrNull()
+                                    if (sfRes != null) {
+                                        actions.insertSketchfabModelAt(sfRes.uid, sfRes.name, sfRes.embedUrl, vx, vy, vwDp, vhDp, locked = true)
+                                    } else {
+                                        val cx3d = vx + (fitW * ph.wNorm) * 0.5f
+                                        val cy3d = vy + (fitH * ph.hNorm) * 0.5f
+                                        val sz3d = minOf(fitW * ph.wNorm, fitH * ph.hNorm) * 0.65f
+                                        Ai3DEngine.draw3DObject(actions, mq, cx3d, cy3d, sz3d, 32f, 22f, Color(0xFF38BDF8), "")
+                                    }
+                                }
+                                else -> {
+                                    val txt = fittedMap[ph.id] ?: continue
+                                    val px = fitLeft + fitW * ph.xNorm
+                                    val py = fitTop + fitH * ph.yNorm
+                                    val col = parseColor(ph.colorHex)
+                                    val baseSp = (ph.fontSizePt * (fitH / 720f).coerceIn(0.82f, 1.35f)).coerceIn(11.5f, 26f)
+                                    val densityScale = if (txt.length > ph.maxChars * 0.78f) 0.90f else 1.0f
+                                    val sp = (baseSp * densityScale).coerceIn(10.5f, 26f)
+                                    val hasHindi = Regex("[\u0900-\u097F]").containsMatchIn(txt)
+                                    val fontStyle = when {
+                                        hasHindi && ph.isBold -> "hindi_bold"
+                                        hasHindi -> "hindi_sans"
+                                        ph.type == com.rocksky.msboard.ppt.PlaceholderType.FORMULA ||
+                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.EQUATION -> "math_serif"
+                                        ph.type == com.rocksky.msboard.ppt.PlaceholderType.TITLE ||
+                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_LABEL ||
+                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_NAME ||
+                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM_NAME ||
+                                            ph.type == com.rocksky.msboard.ppt.PlaceholderType.TIMELINE_DATE -> "geometric"
+                                        else -> "modern_clean"
+                                    }
+                                    actions.drawText(txt, Offset(px, py), col, sp, ph.isBold, null, fontStyle)
+                                }
+                            }
+                        }
+                    }
+
+                    actions.flushBoardAnimations()
+                    val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
+                    JSONObject()
+                        .put("status", "created")
+                        .put("title", topic)
+                        .put("subject", subject)
+                        .put("className", className)
+                        .put("slideCount", totalSlides)
+                        .put("templatesUsed", JSONArray(usedTemplates.distinct()))
+                        .put("pptxExport", exportMsg)
+                        .toString()
+                }
+            }
             "create_ppt_deck" -> {
                 val topic = cleanBoardText(args.optString("topic", "Presentation"))
                 val theme = args.optString("theme", "dark_pro").lowercase()
@@ -1826,15 +2329,23 @@ object AiToolRouter {
             }
             "insert_map" -> {
                 val q = args.optString("query", "India")
+                val m = actions.getBoardMetrics()
                 val posStr = args.optString("position", "center").lowercase()
-                val defaultX = when (posStr) {
-                    "left" -> 80f
-                    "right" -> 620f
-                    else -> 260f
+                val prefCx = when (posStr) {
+                    "left" -> m.safeLeft + m.safeWidth * 0.25f
+                    "right" -> m.safeLeft + m.safeWidth * 0.74f
+                    else -> m.safeLeft + m.safeWidth * 0.50f
                 }
-                val x = args.optDouble("x", defaultX.toDouble()).toFloat()
-                val y = args.optDouble("y", 85.0).toFloat()
-                val inserted = actions.insertMap(q, x, y)
+                val freeC = findFreeDiagramCenter(
+                    args.optDouble("x", prefCx.toDouble()).toFloat(),
+                    args.optDouble("y", (m.safeTop + m.safeHeight * 0.48f).toDouble()).toFloat(),
+                    minOf(m.safeWidth * 0.26f, m.safeHeight * 0.40f),
+                    minOf(m.safeWidth * 0.26f, m.safeHeight * 0.40f)
+                )
+                val mapSidePx = minOf(m.safeWidth * 0.50f, m.safeHeight * 0.80f)
+                val ix = (freeC.x - mapSidePx * 0.5f).coerceIn(m.safeLeft, (m.safeRight - mapSidePx).coerceAtLeast(m.safeLeft))
+                val iy = (freeC.y - mapSidePx * 0.5f).coerceIn(m.safeTop, (m.safeBottom - mapSidePx).coerceAtLeast(m.safeTop))
+                val inserted = actions.insertMap(q, ix, iy)
                 if (inserted != null) okJson("map", inserted) else "{\"status\":\"not_found\",\"query\":\"$q\"}"
             }
             "draw_outline" -> {

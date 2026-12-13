@@ -197,7 +197,12 @@ object BoardExporter {
             putExtra(Intent.EXTRA_SUBJECT, "MsBoard Class Notes")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, title))
+        val chooser = Intent.createChooser(shareIntent, title).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { context.startActivity(chooser) }
+        }
     }
 
     fun drawPageToCanvas(

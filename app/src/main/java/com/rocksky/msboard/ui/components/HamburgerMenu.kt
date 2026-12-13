@@ -97,6 +97,7 @@ fun HamburgerMenuPopup(
     onExportPptx: () -> Unit,
     onApplyBackground: (BoardBackground) -> Unit,
     onSaveBackgroundWithColor: (BoardBackground, Int?) -> Unit = { bg, _ -> onApplyBackground(bg) },
+    onOpenPptTemplates: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -126,7 +127,7 @@ fun HamburgerMenuPopup(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        val maxMenuH = (LocalConfiguration.current.screenHeightDp * 0.72f).coerceIn(220f, 440f).dp
+        val maxMenuH = (LocalConfiguration.current.screenHeightDp - 74f).coerceIn(250f, 560f).dp
         // Main Vertical Hamburger Menu Panel (scrollable on any screen size)
         Column(
             modifier = Modifier
@@ -134,7 +135,7 @@ fun HamburgerMenuPopup(
                 .heightIn(max = maxMenuH)
                 .liquidGlass3D(cornerRadius = 20.dp, elevation = 20.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -172,6 +173,10 @@ fun HamburgerMenuPopup(
             MenuOptionRow("Background", selected = subPanel == MenuSubPanel.BACKGROUND, icon = { ImageBgIcon(NavyInk) }) {
                 subPanel = if (subPanel == MenuSubPanel.BACKGROUND) MenuSubPanel.NONE else MenuSubPanel.BACKGROUND
             }
+            MenuOptionRow("PPT Templates", icon = { TemplatesGridIcon(Color(0xFF1D4ED8)) }) {
+                onOpenPptTemplates()
+                onClose()
+            }
             MenuOptionRow("Templates", selected = subPanel == MenuSubPanel.TEMPLATES, icon = { TemplatesGridIcon(NavyInk) }) {
                 subPanel = if (subPanel == MenuSubPanel.TEMPLATES) MenuSubPanel.NONE else MenuSubPanel.TEMPLATES
             }
@@ -198,7 +203,6 @@ fun HamburgerMenuPopup(
                     .clip(RoundedCornerShape(18.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEEF0F6FF))))
                     .border(1.2.dp, Color(0xFFBFDBFE), RoundedCornerShape(18.dp))
-                    .verticalScroll(rememberScrollState())
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -521,7 +525,7 @@ private fun MenuOptionRow(
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) Color(0xFFE0EAFF) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon()

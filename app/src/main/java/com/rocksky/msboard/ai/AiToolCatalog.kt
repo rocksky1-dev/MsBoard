@@ -29,6 +29,7 @@ object AiToolCatalog {
         ToolSpec("add_definition_card", "Write term and definition card", mapOf("term" to "string", "definition" to "string", "x" to "number", "y" to "number")),
         ToolSpec("add_hindi_text", "Write Hindi Devanagari text on board with optional font", mapOf("text" to "string", "x" to "number", "y" to "number", "color" to "string", "fontSizeSp" to "number", "font" to "string")),
         ToolSpec("edit_text_item", "Update existing text item by id from BOARD_JSON", mapOf("id" to "number", "newText" to "string")),
+        ToolSpec("replace_or_delete_text", "Find a specific existing text item on the board by matching text (or id) and either delete ONLY that text item or replace it at the exact same (x, y) position with newText, optional color, fontSizeSp, and font—WITHOUT clearing the page.", mapOf("matchText" to "string", "id" to "number", "newText" to "string", "deleteOnly" to "boolean", "color" to "string", "fontSizeSp" to "number", "font" to "string")),
         ToolSpec("translate_board_region", "Translate text visible on board screenshot (Hindi/English/any language) and place translated text at exact normalized screen coordinates (normX, normY in 0.0..1.0) with matching background cover.", mapOf("translatedText" to "string", "normX" to "number", "normY" to "number", "itemId" to "number", "fontSizeSp" to "number", "colorHex" to "string", "bgColorHex" to "string", "font" to "string")),
         ToolSpec("resize_text_item", "Change font size of existing text item", mapOf("id" to "number", "scale" to "number")),
 
@@ -94,6 +95,7 @@ object AiToolCatalog {
 
         // === 6. GENERAL SHAPES, TABLES, MIND MAPS & ANNOTATIONS (12) ===
         ToolSpec("add_shape", "Draw basic shape (CIRCLE, RECTANGLE, TRIANGLE, ARROW, STAR, LINE, ELLIPSE, ROUNDED_RECT, SPEECH_BUBBLE)", mapOf("shape" to "string", "startX" to "number", "startY" to "number", "endX" to "number", "endY" to "number", "color" to "string", "dashed" to "boolean")),
+        ToolSpec("draw_inside_shape", "Measure an existing drawn shape/circle/stroke on the board (by targetStrokeId, or auto-pick the largest drawn shape) and draw a requested shape (TRIANGLE, CIRCLE, RECTANGLE, SQUARE, STAR, PENTAGON, HEXAGON, ELLIPSE, ROUNDED_RECT) or text STRICTLY inside its actual inner contour with clean margin so ZERO corners poke outside.", mapOf("targetStrokeId" to "number", "shape" to "string", "text" to "string", "color" to "string", "marginPx" to "number")),
         ToolSpec("draw_freehand_path", "Draw custom polyline from comma-separated x,y pairs", mapOf("points" to "string", "color" to "string", "width" to "number")),
         ToolSpec("draw_arrow_connector", "Draw arrow connecting (x1,y1) to (x2,y2)", mapOf("x1" to "number", "y1" to "number", "x2" to "number", "y2" to "number", "color" to "string")),
         ToolSpec("draw_highlight_box", "Draw translucent highlight rectangle around area", mapOf("x" to "number", "y" to "number", "w" to "number", "h" to "number", "color" to "string")),
@@ -143,6 +145,8 @@ object AiToolCatalog {
         ToolSpec("zoom_canvas", "Set board zoom (0.5 to 3.0)", mapOf("zoom" to "number")),
         ToolSpec("reset_viewport", "Reset board zoom to 1.0 and pan to 0,0", emptyMap()),
         ToolSpec("toggle_split_mode", "Enable or disable split screen board mode", mapOf("enabled" to "boolean")),
+        ToolSpec("create_quiz_ppt", "Create a multi-slide 16:9 Quiz PPTX using the permanent blue-and-white Quiz Time template on every question slide, placing each question in the question panel and options A/B/C/D inside their exact answer bars, and exporting a real editable .pptx file. questionsJson: JSON array [{\"question\":\"...\",\"optA\":\"...\",\"optB\":\"...\",\"optC\":\"...\",\"optD\":\"...\",\"answer\":\"A\"}]", mapOf("topic" to "string", "questionsJson" to "string", "includeAnswerKey" to "boolean", "autoExportPptx" to "boolean")),
+        ToolSpec("create_smart_ppt", "Create a multi-slide 16:9 editable PowerPoint presentation using MsBoard's glossy 3D glass PPT Templates (tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase, tpl_04_diagram_kp, and tpl_05..tpl_10). Combine different templates across slides! slidesJson: JSON array [{\"templateId\":\"tpl_01_topic_intro\",\"fields\":{\"topic_title\":\"...\",\"about_topic\":\"...\",\"kp_1\":\"...\",\"kp_2\":\"...\",\"kp_3\":\"...\",\"kp_4\":\"...\",\"quick_fact\":\"...\"},\"diagramQuery\":\"...\",\"model3dQuery\":\"...\"}]", mapOf("topic" to "string", "subject" to "string", "className" to "string", "slidesJson" to "string", "autoExportPptx" to "boolean")),
         ToolSpec("create_ppt_deck", "AI PPT Maker with 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple). slidesJson: JSON array of slides [{\"title\":\"...\",\"subtitle\":\"...\",\"bullets\":[\"...\"],\"diagram\":\"...\",\"callout\":\"...\",\"font\":\"headline\"}]", mapOf("topic" to "string", "templateId" to "string", "theme" to "string", "slidesJson" to "string", "autoExportPptx" to "boolean")),
         ToolSpec("export_pptx", "Export all board pages as PPTX presentation", emptyMap()),
 
@@ -193,9 +197,9 @@ object AiToolCatalog {
         val keywords = listOf(
             "board", "page", "screen", "canvas", "draw", "write", "likho", "banao", "bana",
             "dikhao", "diagram", "3d", "ppt", "slide", "deck", "presentation", "clear", "delete",
-            "remove", "hatao", "move", "resize", "edit", "layout", "map", "periodic", "element",
+            "remove", "hata", "hatao", "replace", "badal", "jagah", "text", "move", "resize", "edit", "layout", "map", "periodic", "element",
             "stopwatch", "timer", "graph", "plot", "chart", "pie", "bar", "venn", "number line",
-            "geometry", "triangle", "circle", "angle", "polygon", "proof", "solve", "equation",
+            "geometry", "triangle", "circle", "triangle", "rectangle", "square", "star", "andar", "inside", "angle", "polygon", "proof", "solve", "equation",
             "quiz", "mcq", "sticky", "callout", "formula", "definition", "heading", "bullet",
             "hindi", "color", "pen", "brush", "background", "theme", "zoom", "undo", "redo",
             "save", "search", "wiki", "youtube", "browser", "mind map", "art", "mandala", "blueprint",
@@ -205,11 +209,11 @@ object AiToolCatalog {
         return keywords.any { q.contains(it) }
     }
 
-    private val PPT_ONLY_TOOLS = setOf("create_ppt_deck", "export_pptx", "create_presentation")
+    private val PPT_ONLY_TOOLS = setOf("create_ppt_deck", "create_smart_ppt", "export_pptx", "create_presentation")
 
     fun hasPptIntent(prompt: String): Boolean {
         val q = prompt.lowercase()
-        return listOf("ppt", "presentation", "powerpoint", "slides", "slide deck", "deck bana", "deck create")
+        return listOf("ppt", "presentation", "powerpoint", "slides", "slide deck", "deck bana", "deck create", "quiz", "mcq", "question")
             .any { q.contains(it) }
     }
 

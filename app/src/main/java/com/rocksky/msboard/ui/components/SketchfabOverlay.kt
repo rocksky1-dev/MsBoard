@@ -73,6 +73,7 @@ fun SketchfabModelOverlay(
     onDelete: () -> Unit
 ) {
     var isLoading by remember(model.id, model.embedUrl) { mutableStateOf(true) }
+    var webViewRef by remember(model.id) { mutableStateOf<WebView?>(null) }
     val onMoveState by rememberUpdatedState(onMove)
     val onResizeState by rememberUpdatedState(onResize)
     val isLockedState by rememberUpdatedState(model.isLocked)
@@ -218,7 +219,7 @@ fun SketchfabModelOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (model.isLocked) "Locked • Drag disabled" else "3D Viewer • Drag top bar to move",
+                            text = if (model.isLocked) "Position Locked • Rotate & Zoom 3D" else "3D Viewer • Drag top bar to move",
                             fontSize = 8.5.sp,
                             color = Color(0xFF93C5FD),
                             maxLines = 1
@@ -250,6 +251,20 @@ fun SketchfabModelOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text("+", color = Color(0xFFE0F2FE), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x24FFFFFF))
+                            .border(1.dp, Color(0x44FFFFFF), CircleShape)
+                            .clickable {
+                                isLoading = true
+                                webViewRef?.reload()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("⟳", color = Color(0xFFE0F2FE), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(
                         modifier = Modifier
@@ -317,6 +332,7 @@ fun SketchfabModelOverlay(
                                 isLoading = false
                             }
                         }
+                        webViewRef = this
                         loadUrl(model.embedUrl)
                     }
                 },

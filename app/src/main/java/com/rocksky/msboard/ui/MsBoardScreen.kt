@@ -122,6 +122,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -178,6 +180,7 @@ import com.rocksky.msboard.ui.components.FloatingTimerWidget
 import com.rocksky.msboard.ui.components.FunctionPlotterWidget
 import com.rocksky.msboard.ui.components.TeamScoreboardWidget
 import com.rocksky.msboard.ui.components.HamburgerMenuPopup
+import com.rocksky.msboard.ui.components.PptTemplatesLibraryDialog
 import com.rocksky.msboard.ui.components.SettingsPopup
 import com.rocksky.msboard.audio.SoundEffects
 import com.rocksky.msboard.ui.tools.CalculatorToolWindow
@@ -316,6 +319,7 @@ fun MsBoardScreen() {
     var showSavePptxDialog by remember { mutableStateOf(false) }
     var savePptxNameInput by remember { mutableStateOf("MsBoard_Presentation") }
     var showOpenProjectDialog by remember { mutableStateOf(false) }
+    var showPptTemplatesDialog by remember { mutableStateOf(false) }
 
     val legacyStoragePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -734,15 +738,23 @@ fun MsBoardScreen() {
             val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
             if (fileName.endsWith(".pptx") || mime.contains("presentation")) {
                 scope.launch {
+                    val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                     transferProgress = TransferProgressState(false, 0, 1, "Importing PPTX...")
-                    val imported = withContext(Dispatchers.IO) {
-                        runCatching {
-                            PptxImporter.importPptxFromUri(context, uri, 1) { cur, total ->
-                                android.os.Handler(android.os.Looper.getMainLooper()).post { transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($fileName)") }
-                            }
-                        }.getOrDefault(emptyList())
+                    val imported = try {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                PptxImporter.importPptxFromUri(context, uri, 1) { cur, total ->
+                                    if (!done.get()) mainH.post {
+                                        if (!done.get()) transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($fileName)")
+                                    }
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                    } finally {
+                        done.set(true)
+                        transferProgress = null
                     }
-                    transferProgress = null
                     if (imported.isNotEmpty()) {
                         pages.clear()
                         pages.addAll(imported)
@@ -784,16 +796,24 @@ fun MsBoardScreen() {
             val snapshot = pages.toList()
             val dispName = resolveDisplayName(uri).ifBlank { "${savePptxNameInput.trim().ifBlank { "MsBoard_Presentation" }}.pptx" }
             scope.launch {
+                val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                 transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $dispName")
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        PptxExporter.exportSlidesToPptxUri(context, snapshot, uri) { cur, total ->
-                            transferProgress = TransferProgressState(true, cur, total, "Exporting $dispName")
+                val res = try {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            PptxExporter.exportSlidesToPptxUri(context, snapshot, uri) { cur, total ->
+                                if (!done.get()) mainH.post {
+                                    if (!done.get()) transferProgress = TransferProgressState(true, cur, total, "Exporting $dispName")
+                                }
+                            }
+                            BoardRepository.savePagesLocally(context, snapshot)
                         }
-                        BoardRepository.savePagesLocally(context, snapshot)
                     }
+                } finally {
+                    done.set(true)
+                    transferProgress = null
                 }
-                transferProgress = null
                 res.onSuccess {
                     menuStatusMsg = "Saved $dispName successfully."
                     showSavePptxDialog = false
@@ -887,15 +907,20 @@ fun MsBoardScreen() {
                 mime == "application/pdf" || fileName.endsWith(".pdf") -> {
                     val startId = pages.size + 1
                     scope.launch {
+                        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                         transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
-                        val importedPages = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val list = mutableListOf<BoardPage>()
-                                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                                    val renderer = PdfRenderer(pfd)
-                                    val count = renderer.pageCount.coerceAtMost(30)
-                                    for (i in 0 until count) {
-                                        transferProgress = TransferProgressState(false, i + 1, count, "Importing $origName")
+                        val importedPages = try {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val list = mutableListOf<BoardPage>()
+                                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                                        val renderer = PdfRenderer(pfd)
+                                        val count = renderer.pageCount.coerceAtMost(30)
+                                        for (i in 0 until count) {
+                                            if (!done.get()) mainH.post {
+                                                if (!done.get()) transferProgress = TransferProgressState(false, i + 1, count, "Importing $origName")
+                                            }
                                         val p = renderer.openPage(i)
                                         val pw = p.width.coerceAtLeast(1)
                                         val ph = p.height.coerceAtLeast(1)
@@ -910,8 +935,11 @@ fun MsBoardScreen() {
                                 }
                                 list
                             }.getOrDefault(emptyList())
+                            }
+                        } finally {
+                            done.set(true)
+                            transferProgress = null
                         }
-                        transferProgress = null
                         if (importedPages.isNotEmpty()) {
                             pages.addAll(importedPages)
                             currentPageIdx = pages.size - importedPages.size
@@ -926,15 +954,23 @@ fun MsBoardScreen() {
                 mime.contains("presentation") || fileName.endsWith(".pptx") -> {
                     val startId = pages.size + 1
                     scope.launch {
+                        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                         transferProgress = TransferProgressState(false, 0, 1, "Importing $origName")
-                        val imported = withContext(Dispatchers.IO) {
-                            runCatching {
-                                PptxImporter.importPptxFromUri(context, uri, startId) { cur, total ->
-                                    android.os.Handler(android.os.Looper.getMainLooper()).post { transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($origName)") }
-                                }
-                            }.getOrDefault(emptyList())
+                        val imported = try {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    PptxImporter.importPptxFromUri(context, uri, startId) { cur, total ->
+                                        if (!done.get()) mainH.post {
+                                            if (!done.get()) transferProgress = TransferProgressState(false, cur, total, "Rendering Slide $cur / $total ($origName)")
+                                        }
+                                    }
+                                }.getOrDefault(emptyList())
+                            }
+                        } finally {
+                            done.set(true)
+                            transferProgress = null
                         }
-                        transferProgress = null
                         if (imported.isNotEmpty()) {
                             pages.addAll(imported)
                             currentPageIdx = pages.size - imported.size
@@ -1058,6 +1094,19 @@ fun MsBoardScreen() {
             override fun changeBackgroundColor(bg: BoardBackground, customColorArgb: Int?) {
                 mutatePage { it.copy(background = bg, customBackgroundColor = customColorArgb, backgroundBitmap = null) }
             }
+            override fun applyQuizTemplateBackground(quizPayload: com.rocksky.msboard.model.QuizSlidePayload?) {
+                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, com.rocksky.msboard.R.drawable.ms_quiz_template_bg)
+                if (bmp != null) {
+                    mutatePage { it.copy(background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, quizSlidePayload = quizPayload) }
+                }
+            }
+            override fun applyPptTemplateBackground(templateId: String, payload: com.rocksky.msboard.model.TemplateSlidePayload?) {
+                val spec = com.rocksky.msboard.ppt.PptTemplateRegistry.findById(templateId) ?: return
+                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, spec.drawableResId)
+                if (bmp != null) {
+                    mutatePage { it.copy(background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, templateSlideData = payload) }
+                }
+            }
             override fun insertPeriodicElements(query: String, startX: Float, startY: Float): List<String> {
                 val cropped = PeriodicTableHelper.cropElementsByQuery(context, query)
                 if (cropped.isEmpty()) return emptyList()
@@ -1148,8 +1197,14 @@ fun MsBoardScreen() {
                 return arr.toString()
             }
             override fun insertScienceImage(query: String, x: Float, y: Float, sizeDp: Float): String? {
-                val pos = Offset(x, y)
-                val sz = sizeDp.coerceIn(160f, 520f)
+                val m = getBoardMetrics()
+                val maxImgDp = (minOf(m.safeWidth * 0.50f, m.safeHeight * 0.80f) / m.density).coerceIn(110f, 360f)
+                val sz = sizeDp.coerceIn(110f, maxImgDp)
+                val szPx = sz * m.density
+                val pos = Offset(
+                    x.coerceIn(m.safeLeft, (m.safeRight - szPx).coerceAtLeast(m.safeLeft)),
+                    y.coerceIn(m.safeTop, (m.safeBottom - szPx).coerceAtLeast(m.safeTop))
+                )
                 // Priority 1: High-detail 3D Science WebP diagrams (with labeled parts)
                 val bundled3D = com.rocksky.msboard.utils.BlueprintImageLibrary.findBundled(context, query)
                 if (bundled3D != null) {
@@ -1172,8 +1227,14 @@ fun MsBoardScreen() {
                 return "${hit.title} (Class ${hit.classLevel} ${hit.subject})"
             }
             override fun insertBlueprintImage(name: String, x: Float, y: Float, sizeDp: Float, showLabels: Boolean): String? {
-                val pos = Offset(x.coerceAtLeast(24f), y.coerceAtLeast(24f))
-                val sz = sizeDp.coerceIn(160f, 500f)
+                val m = getBoardMetrics()
+                val maxImgDp = (minOf(m.safeWidth * 0.50f, m.safeHeight * 0.80f) / m.density).coerceIn(110f, 360f)
+                val sz = sizeDp.coerceIn(110f, maxImgDp)
+                val szPx = sz * m.density
+                val pos = Offset(
+                    x.coerceIn(m.safeLeft, (m.safeRight - szPx).coerceAtLeast(m.safeLeft)),
+                    y.coerceIn(m.safeTop, (m.safeBottom - szPx).coerceAtLeast(m.safeTop))
+                )
 
                 // Tier 1: Bundled 4-5KB real 3D WebP renders (48 iconic characters, animals, landmarks, objects)
                 val bundled = com.rocksky.msboard.utils.BlueprintImageLibrary.findBundled(context, name)
@@ -1228,19 +1289,42 @@ fun MsBoardScreen() {
             override fun insertSketchfabModel(uid: String, title: String, embedUrl: String) {
                 mutatePage { cur ->
                     cur.copy(
-                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(System.nanoTime(), uid, title, embedUrl, Offset(300f, 140f))
+                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(System.nanoTime(), uid, title, embedUrl, Offset(300f, 140f), isLocked = true)
+                    )
+                }
+            }
+            override fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean) {
+                mutatePage { cur ->
+                    cur.copy(
+                        sketchfabModels = cur.sketchfabModels + BoardSketchfabModel(
+                            id = System.nanoTime(),
+                            uid = uid,
+                            title = title,
+                            embedUrl = embedUrl,
+                            position = Offset(xPx, yPx),
+                            widthDp = widthDp.coerceIn(180f, 720f),
+                            heightDp = heightDp.coerceIn(150f, 540f),
+                            isLocked = locked
+                        )
                     )
                 }
             }
             override fun insertMap(query: String, x: Float, y: Float): String? {
                 val found = MapsToolHelper.findAndDecodeMap(context, query) ?: return null
+                val m = getBoardMetrics()
+                val mapDp = (minOf(m.safeWidth * 0.52f, m.safeHeight * 0.82f) / m.density).coerceIn(140f, 360f)
+                val mapPx = mapDp * m.density
+                val clampedPos = Offset(
+                    x.coerceIn(m.safeLeft, (m.safeRight - mapPx).coerceAtLeast(m.safeLeft)),
+                    y.coerceIn(m.safeTop, (m.safeBottom - mapPx).coerceAtLeast(m.safeTop))
+                )
                 mutatePage { cur ->
                     cur.copy(
                         images = cur.images + BoardImageItem(
                             id = System.nanoTime(),
                             bitmap = found.second,
-                            position = Offset(x, y),
-                            sizeDp = 500f
+                            position = clampedPos,
+                            sizeDp = mapDp
                         )
                     )
                 }
@@ -1447,17 +1531,40 @@ fun MsBoardScreen() {
                     }
                 }
             }
+            override fun getStrokePointsJson(strokeId: Long): String {
+                val cur = pages[currentPageIdx]
+                val target = if (strokeId > 0L) {
+                    cur.strokes.firstOrNull { it.id == strokeId }
+                } else {
+                    cur.strokes.filter { it.points.size >= 4 }.maxByOrNull { s ->
+                        val w = (s.points.maxOf { it.x } - s.points.minOf { it.x })
+                        val h = (s.points.maxOf { it.y } - s.points.minOf { it.y })
+                        w * h
+                    }
+                } ?: return "[]"
+                val arr = org.json.JSONArray()
+                val step = (target.points.size / 180).coerceAtLeast(1)
+                var idx = 0
+                while (idx < target.points.size) {
+                    val pt = target.points[idx]
+                    arr.put(org.json.JSONArray().put(pt.x.toDouble()).put(pt.y.toDouble()))
+                    idx += step
+                }
+                return arr.toString()
+            }
             override fun getBoardContextJson(): String {
                 val cur = pages[currentPageIdx]
                 val root = org.json.JSONObject()
                 val m = getBoardMetrics()
                 root.put("canvas", "${m.widthPx.toInt()}x${m.heightPx.toInt()}")
                 root.put("density", m.density.toDouble())
+                val maxDiagDp = (minOf(m.safeWidth * 0.48f, m.safeHeight * 0.78f) / m.density).coerceIn(120f, 340f).toInt()
                 root.put("safe_area", org.json.JSONObject()
                     .put("left", m.safeLeft.toInt())
                     .put("top", m.safeTop.toInt())
                     .put("right", m.safeRight.toInt())
-                    .put("bottom", m.safeBottom.toInt()))
+                    .put("bottom", m.safeBottom.toInt())
+                    .put("max_diagram_size_dp", maxDiagDp))
                 root.put("left_column_x", "${m.safeLeft.toInt()}..${(m.widthPx * 0.49f).toInt()}")
                 root.put("right_column_center", org.json.JSONObject()
                     .put("cx", (m.widthPx * 0.74f).toInt())
@@ -1473,12 +1580,22 @@ fun MsBoardScreen() {
                 val sArr = org.json.JSONArray()
                 cur.strokes.takeLast(45).forEach { s ->
                     if (s.points.isNotEmpty()) {
+                        val minX = s.points.minOf { it.x }
+                        val minY = s.points.minOf { it.y }
+                        val maxX = s.points.maxOf { it.x }
+                        val maxY = s.points.maxOf { it.y }
+                        val cx = s.points.map { it.x }.average().toFloat()
+                        val cy = s.points.map { it.y }.average().toFloat()
+                        val minR = s.points.minOf { kotlin.math.hypot(it.x - cx, it.y - cy) }
                         val so = org.json.JSONObject()
                         so.put("id", s.id)
-                        so.put("minX", s.points.minOf { it.x }.toInt())
-                        so.put("minY", s.points.minOf { it.y }.toInt())
-                        so.put("maxX", s.points.maxOf { it.x }.toInt())
-                        so.put("maxY", s.points.maxOf { it.y }.toInt())
+                        so.put("minX", minX.toInt())
+                        so.put("minY", minY.toInt())
+                        so.put("maxX", maxX.toInt())
+                        so.put("maxY", maxY.toInt())
+                        so.put("cx", cx.toInt())
+                        so.put("cy", cy.toInt())
+                        so.put("inscribedR", minR.toInt())
                         so.put("width", s.width.toInt())
                         sArr.put(so)
                     }
@@ -2339,22 +2456,61 @@ fun MsBoardScreen() {
                     activePopup = ActivePopup.NONE
                     showSavePptxDialog = true
                 },
-                onImportFile = { universalImportLauncher.launch(arrayOf("*/*")) },
-                onExportPdfHd = { BoardExporter.exportAllPagesToPdfAndShare(context, pages.toList()) },
-                onExportPdf480p = { BoardExporter.exportCompressed480pPdfAndShare(context, pages.toList()) },
-                onExportPng = { BoardExporter.exportPageToPngAndShare(context, currentPage) },
-                onExportPptx = {
+                onImportFile = {
+                    activePopup = ActivePopup.NONE
+                    universalImportLauncher.launch(arrayOf("*/*"))
+                },
+                onExportPdfHd = {
+                    activePopup = ActivePopup.NONE
                     val snapshot = pages.toList()
                     scope.launch {
+                        transferProgress = TransferProgressState(true, 1, snapshot.size.coerceAtLeast(1), "Exporting HD PDF...")
+                        try {
+                            withContext(Dispatchers.IO) { runCatching { BoardExporter.exportAllPagesToPdfAndShare(context, snapshot) } }
+                        } finally { transferProgress = null }
+                    }
+                },
+                onExportPdf480p = {
+                    activePopup = ActivePopup.NONE
+                    val snapshot = pages.toList()
+                    scope.launch {
+                        transferProgress = TransferProgressState(true, 1, snapshot.size.coerceAtLeast(1), "Exporting 480p PDF...")
+                        try {
+                            withContext(Dispatchers.IO) { runCatching { BoardExporter.exportCompressed480pPdfAndShare(context, snapshot) } }
+                        } finally { transferProgress = null }
+                    }
+                },
+                onExportPng = {
+                    activePopup = ActivePopup.NONE
+                    val pageSnap = currentPage
+                    scope.launch {
+                        transferProgress = TransferProgressState(true, 1, 1, "Exporting PNG...")
+                        try {
+                            withContext(Dispatchers.IO) { runCatching { BoardExporter.exportPageToPngAndShare(context, pageSnap) } }
+                        } finally { transferProgress = null }
+                    }
+                },
+                onExportPptx = {
+                    activePopup = ActivePopup.NONE
+                    val snapshot = pages.toList()
+                    scope.launch {
+                        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                         transferProgress = TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting Presentation.pptx")
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                PptxExporter.exportSlidesToPptxAndShare(context, snapshot) { cur, total ->
-                                    transferProgress = TransferProgressState(true, cur, total, "Exporting Presentation.pptx")
+                        try {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    PptxExporter.exportSlidesToPptxAndShare(context, snapshot) { cur, total ->
+                                        if (!done.get()) mainH.post {
+                                            if (!done.get()) transferProgress = TransferProgressState(true, cur, total, "Exporting Presentation.pptx")
+                                        }
+                                    }
                                 }
                             }
+                        } finally {
+                            done.set(true)
+                            transferProgress = null
                         }
-                        transferProgress = null
                     }
                 },
                 onApplyBackground = { bg -> mutatePage { it.copy(background = bg, customBackgroundColor = null) } },
@@ -2362,6 +2518,7 @@ fun MsBoardScreen() {
                     mutatePage { it.copy(background = bg, customBackgroundColor = customColor) }
                     bgSavedToast = "Background Saved!"
                 },
+                onOpenPptTemplates = { showPptTemplatesDialog = true },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -3061,7 +3218,48 @@ fun MsBoardScreen() {
         }
 
         // Open Project Dialog (lists MsBoard/ .pptx & .json files + Browse Device button)
-        if (showOpenProjectDialog) {
+        if (showPptTemplatesDialog) {
+        PptTemplatesLibraryDialog(
+            onUseTemplate = { spec, asNewSlide ->
+                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, spec.drawableResId)
+                if (bmp != null) {
+                    val cur = pages[currentPageIdx]
+                    val curEmpty = cur.strokes.isEmpty() && cur.textItems.isEmpty() && cur.images.isEmpty() && cur.sketchfabModels.isEmpty()
+                    val tplPayload = com.rocksky.msboard.model.TemplateSlidePayload(templateId = spec.id)
+                    if (asNewSlide && !curEmpty) {
+                        val nextId = (pages.maxOfOrNull { it.id } ?: 0) + 1
+                        pages.add(BoardPage(id = nextId, title = spec.name, background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, templateSlideData = tplPayload))
+                        currentPageIdx = pages.lastIndex
+                    } else {
+                        mutatePage { it.copy(title = spec.name, background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, templateSlideData = tplPayload) }
+                    }
+                    pageZooms[pages[currentPageIdx].id] = 1f
+                    pagePans[pages[currentPageIdx].id] = Offset.Zero
+                }
+            },
+            onExportTemplatePptx = { spec ->
+                runCatching {
+                    val exportDir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+                    val fileName = spec.pptxAssetPath.substringAfterLast('/')
+                    val outFile = java.io.File(exportDir, fileName)
+                    context.assets.open(spec.pptxAssetPath).use { inp ->
+                        outFile.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, spec.name)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Export ${spec.name}"))
+                }
+            },
+            onDismiss = { showPptTemplatesDialog = false }
+        )
+    }
+
+    if (showOpenProjectDialog) {
             OpenSavedProjectDialog(
                 context = context,
                 scope = scope,
@@ -3118,6 +3316,16 @@ fun MsBoardScreen() {
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MsColors.TextMuted
+                    )
+                    Text(
+                        text = "Hide",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MsColors.SelectBlue,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { transferProgress = null }
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -4100,6 +4308,7 @@ private fun BoxScope.AiAssistantChatPopup(
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.MsPagesDrawerPopup(
     uiScale: Float,
@@ -4111,8 +4320,62 @@ private fun BoxScope.MsPagesDrawerPopup(
 ) {
     var draggingPageId by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val rowStepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 102.dp.toPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rowStepPx = with(density) { 102.dp.toPx() }
+    val edgeZonePx = with(density) { 46.dp.toPx() }
+    val scrollSpeedPx = with(density) { 8.dp.toPx() }
     val latestCurrentIdx by rememberUpdatedState(currentPageIdx)
+    val listState = rememberLazyListState()
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+
+    fun tryLiveSwap(pageId: Int) {
+        var curDrag = pages.indexOfFirst { it.id == pageId }
+        if (curDrag !in pages.indices || pages.size < 2) return
+        val activeId = pages.getOrNull(latestCurrentIdx)?.id
+        while (dragOffsetY > rowStepPx * 0.52f && curDrag < pages.lastIndex) {
+            val moved = pages.removeAt(curDrag)
+            curDrag += 1
+            pages.add(curDrag, moved)
+            dragOffsetY -= rowStepPx
+        }
+        while (dragOffsetY < -rowStepPx * 0.52f && curDrag > 0) {
+            val moved = pages.removeAt(curDrag)
+            curDrag -= 1
+            pages.add(curDrag, moved)
+            dragOffsetY += rowStepPx
+        }
+        if (activeId != null) {
+            val newActive = pages.indexOfFirst { it.id == activeId }
+            if (newActive >= 0 && newActive != latestCurrentIdx) {
+                onSelectPage(newActive)
+            }
+        }
+    }
+
+    LaunchedEffect(draggingPageId) {
+        val activeDragId = draggingPageId ?: return@LaunchedEffect
+        while (draggingPageId == activeDragId) {
+            kotlinx.coroutines.delay(16L)
+            val vpH = viewportHeightPx
+            if (vpH <= 0f) continue
+            val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeDragId } ?: continue
+            val visualTop = itemInfo.offset + dragOffsetY
+            val visualBottom = visualTop + itemInfo.size
+            if (visualBottom > vpH - edgeZonePx && listState.canScrollForward) {
+                val scrolled = listState.scrollBy(scrollSpeedPx)
+                if (scrolled > 0f) {
+                    dragOffsetY += scrolled * 0.35f
+                    tryLiveSwap(activeDragId)
+                }
+            } else if (visualTop < edgeZonePx && listState.canScrollBackward) {
+                val scrolled = listState.scrollBy(-scrollSpeedPx)
+                if (scrolled < 0f) {
+                    dragOffsetY += scrolled * 0.35f
+                    tryLiveSwap(activeDragId)
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -4151,7 +4414,10 @@ private fun BoxScope.MsPagesDrawerPopup(
         }
 
         LazyColumn(
-            modifier = Modifier.heightIn(max = 264.dp),
+            state = listState,
+            modifier = Modifier
+                .heightIn(max = 264.dp)
+                .onSizeChanged { viewportHeightPx = it.height.toFloat() },
             userScrollEnabled = draggingPageId == null,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -4179,6 +4445,7 @@ private fun BoxScope.MsPagesDrawerPopup(
 
                 Box(
                     modifier = Modifier
+                        .then(if (!isDragging) Modifier.animateItemPlacement(spring(dampingRatio = 0.85f, stiffness = 520f)) else Modifier)
                         .fillMaxWidth()
                         .height(94.dp)
                         .zIndex(if (isDragging) 10f else 0f)
@@ -4204,24 +4471,10 @@ private fun BoxScope.MsPagesDrawerPopup(
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     dragOffsetY += dragAmount.y
+                                    tryLiveSwap(p.id)
                                 },
                                 onDragEnd = {
-                                    runCatching {
-                                        val curDrag = pages.indexOfFirst { it.id == p.id }
-                                        if (curDrag in pages.indices && pages.size > 1) {
-                                            val deltaSteps = (dragOffsetY / rowStepPx).let { kotlin.math.round(it).toInt() }
-                                            val targetIdx = (curDrag + deltaSteps).coerceIn(0, pages.lastIndex)
-                                            if (targetIdx != curDrag) {
-                                                val activeId = pages.getOrNull(latestCurrentIdx)?.id
-                                                val moved = pages.removeAt(curDrag)
-                                                pages.add(targetIdx, moved)
-                                                if (activeId != null) {
-                                                    val newActive = pages.indexOfFirst { it.id == activeId }
-                                                    if (newActive >= 0) onSelectPage(newActive)
-                                                }
-                                            }
-                                        }
-                                    }
+                                    runCatching { tryLiveSwap(p.id) }
                                     draggingPageId = null
                                     dragOffsetY = 0f
                                 },
@@ -4889,16 +5142,24 @@ private fun SavePptxProjectDialog(
                             val targetFile = File(msBoardPublicFolder(), "$safeName.pptx")
                             scope.launch {
                                 onDismiss()
+                                val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                                val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                                 onTransferProgress(TransferProgressState(true, 0, snapshot.size.coerceAtLeast(1), "Exporting $safeName.pptx"))
-                                val res = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        PptxExporter.exportSlidesToPptxFile(snapshot, targetFile) { cur, total ->
-                                            onTransferProgress(TransferProgressState(true, cur, total, "Exporting $safeName.pptx"))
+                                val res = try {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            PptxExporter.exportSlidesToPptxFile(snapshot, targetFile) { cur, total ->
+                                                if (!done.get()) mainH.post {
+                                                    if (!done.get()) onTransferProgress(TransferProgressState(true, cur, total, "Exporting $safeName.pptx"))
+                                                }
+                                            }
+                                            BoardRepository.savePagesLocally(context, snapshot)
                                         }
-                                        BoardRepository.savePagesLocally(context, snapshot)
                                     }
+                                } finally {
+                                    done.set(true)
+                                    onTransferProgress(null)
                                 }
-                                onTransferProgress(null)
                                 res.onSuccess {
                                     onMenuStatusMsg("Saved to MsBoard/$safeName.pptx")
                                 }.onFailure {
@@ -4991,15 +5252,23 @@ private fun OpenSavedProjectDialog(
                                     if (isPptx) {
                                         scope.launch {
                                             onDismiss()
+                                            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                                            val mainH = android.os.Handler(android.os.Looper.getMainLooper())
                                             onTransferProgress(TransferProgressState(false, 0, 1, "Importing ${file.name}"))
-                                            val imported = withContext(Dispatchers.IO) {
-                                                runCatching {
-                                                    PptxImporter.importPptxFromFile(context, file, 1) { cur, total ->
-                                                        onTransferProgress(TransferProgressState(false, cur, total, "Importing ${file.name}"))
-                                                    }
-                                                }.getOrDefault(emptyList())
+                                            val imported = try {
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        PptxImporter.importPptxFromFile(context, file, 1) { cur, total ->
+                                                            if (!done.get()) mainH.post {
+                                                                if (!done.get()) onTransferProgress(TransferProgressState(false, cur, total, "Importing ${file.name}"))
+                                                            }
+                                                        }
+                                                    }.getOrDefault(emptyList())
+                                                }
+                                            } finally {
+                                                done.set(true)
+                                                onTransferProgress(null)
                                             }
-                                            onTransferProgress(null)
                                             if (imported.isNotEmpty()) {
                                                 pages.clear()
                                                 pages.addAll(imported)

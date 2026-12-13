@@ -220,12 +220,29 @@ data class BoardPageSnapshot(
     val mediaItems: List<BoardMediaItem> = emptyList()
 )
 
+data class QuizSlidePayload(
+    val question: String,
+    val optA: String,
+    val optB: String,
+    val optC: String,
+    val optD: String
+)
+
+data class TemplateSlidePayload(
+    val templateId: String,
+    val fields: Map<String, String> = emptyMap(),
+    val diagramQuery: String? = null,
+    val model3dName: String? = null
+)
+
 data class BoardPage(
     val id: Int,
     val title: String = "Page $id",
     val background: BoardBackground = BoardBackground.DARK_SLATE,
     val customBackgroundColor: Int? = 0xFF000000.toInt(),
     val backgroundBitmap: Bitmap? = null,
+    val quizSlidePayload: QuizSlidePayload? = null,
+    val templateSlideData: TemplateSlidePayload? = null,
     val strokes: List<BoardStroke> = emptyList(),
     val textItems: List<BoardTextItem> = emptyList(),
     val models3D: List<Board3DObject> = emptyList(),

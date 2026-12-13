@@ -6,6 +6,8 @@ import com.rocksky.msboard.model.BoardBackground
 import com.rocksky.msboard.model.BoardStroke
 import com.rocksky.msboard.model.Model3DKind
 import com.rocksky.msboard.model.PenStyle
+import com.rocksky.msboard.model.QuizSlidePayload
+import com.rocksky.msboard.model.TemplateSlidePayload
 
 data class BoardMetrics(
     val widthPx: Float = 1280f,
@@ -42,6 +44,9 @@ interface AgentActions {
     fun setPenOpacity(opacity: Float)
     fun changeBackground(bg: BoardBackground)
     fun changeBackgroundColor(bg: BoardBackground, customColorArgb: Int?) { changeBackground(bg) }
+    fun applyQuizTemplateBackground(quizPayload: QuizSlidePayload? = null) {}
+    fun applyPptTemplateBackground(templateId: String, payload: TemplateSlidePayload? = null) {}
+    fun insertSketchfabModelAt(uid: String, title: String, embedUrl: String, xPx: Float, yPx: Float, widthDp: Float, heightDp: Float, locked: Boolean = true) { insertSketchfabModel(uid, title, embedUrl) }
     fun insertPeriodicElements(query: String, startX: Float = 260f, startY: Float = 160f): List<String> = emptyList()
     fun createPage(title: String): Int
     fun switchPage(pageNumber1Based: Int): Boolean
@@ -70,6 +75,7 @@ interface AgentActions {
     fun openUtilityTool(toolName: String, arg: String = "")
     fun controlStopwatch(action: String, autoStopAfterSec: Int? = null) {}
     fun getBoardContextJson(): String
+    fun getStrokePointsJson(strokeId: Long): String = "[]"
     fun getBoardMetrics(): BoardMetrics = BoardMetrics()
     suspend fun flushBoardAnimations() {}
     fun captureBoardImageBase64(): String? = null
