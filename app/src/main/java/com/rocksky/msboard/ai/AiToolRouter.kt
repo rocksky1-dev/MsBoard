@@ -2017,7 +2017,7 @@ object AiToolRouter {
                                     val vy = fitTop + fitH * ph.yNorm
                                     val vwDp = ((fitW * ph.wNorm) / d).coerceIn(180f, 520f)
                                     val vhDp = ((fitH * ph.hNorm) / d).coerceIn(150f, 420f)
-                                    val sfRes = runCatching { SketchfabRepository.searchModels(mq).firstOrNull() }.getOrNull()
+                                    val sfRes = SketchfabRepository.searchModels(mq).getOrNull()?.firstOrNull()
                                     if (sfRes != null) {
                                         actions.insertSketchfabModelAt(sfRes.uid, sfRes.name, sfRes.embedUrl, vx, vy, vwDp, vhDp, locked = true)
                                     } else {
