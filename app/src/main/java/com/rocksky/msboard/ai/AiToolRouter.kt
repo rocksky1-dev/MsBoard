@@ -13,7 +13,9 @@ import com.rocksky.msboard.ui.components.BotAnimState
 import com.rocksky.msboard.utils.MathEvaluator
 import com.rocksky.msboard.utils.ShapeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1880,7 +1882,7 @@ object AiToolRouter {
                     }
 
                     actions.flushBoardAnimations()
-                    actions.openPage(1)
+                    actions.switchPage(1)
                     val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
                     JSONObject()
                         .put("status", "created")
@@ -2028,9 +2030,7 @@ object AiToolRouter {
                         if (contSpec != null) {
                             actions.createPage("${spec.name} (Cont.)")
                             val contTitle = "Continued: ${fieldMap["topic_title"] ?: fieldMap["diagram_name"] ?: session?.topic ?: "Notes"}"
-                            val contBody = overflowChunks.joinToString("
-
-")
+                            val contBody = overflowChunks.joinToString("\n\n")
                             val contFitted = listOfNotNull(
                                 contSpec.placeholders.getOrNull(0)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contTitle, it, fitW, fitH, m.density) },
                                 contSpec.placeholders.getOrNull(1)?.let { com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(contBody, it, fitW, fitH, m.density) }
@@ -2065,7 +2065,7 @@ object AiToolRouter {
             "finalize_and_export_ppt" -> {
                 val autoExport = args.optBoolean("autoExportPptx", false)
                 val session = com.rocksky.msboard.ppt.SequentialPptLockEngine.activeSession
-                actions.openPage(1)
+                actions.switchPage(1)
                 val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
                 val lockedCount = session?.lockedSlides?.size ?: 0
                 com.rocksky.msboard.ppt.SequentialPptLockEngine.clearSession()
@@ -2113,7 +2113,7 @@ object AiToolRouter {
                     val deckSession = com.rocksky.msboard.ppt.SequentialPptLockEngine.startSession(topic, subject, className, outlineList)
 
                     // Parallel pre-fetch of non-dependent 3D model metadata for <30s target while keeping slide rendering strictly sequential
-                    val prefetchedModels = kotlinx.coroutines.coroutineScope {
+                    val prefetchedModels = coroutineScope {
                         val queries = mutableSetOf<String>()
                         for (idx in 0 until slidesArr.length()) {
                             val o = slidesArr.optJSONObject(idx) ?: continue
@@ -2121,7 +2121,7 @@ object AiToolRouter {
                             o.optString("model3dQuery2", "").trim().takeIf { it.isNotEmpty() }?.let { queries.add(it) }
                         }
                         queries.map { q ->
-                            kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+                            async(Dispatchers.IO) {
                                 q to SketchfabRepository.searchModels(q).getOrNull()?.firstOrNull()
                             }
                         }.awaitAll().toMap()
@@ -2287,7 +2287,7 @@ object AiToolRouter {
                     }
 
                     actions.flushBoardAnimations()
-                    actions.openPage(1)
+                    actions.switchPage(1)
                     val exportMsg = if (autoExport) actions.exportPresentation() else "not_exported"
                     JSONObject()
                         .put("status", "created")

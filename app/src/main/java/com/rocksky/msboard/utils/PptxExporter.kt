@@ -24,9 +24,9 @@ object PptxExporter {
     fun exportSlidesToPptxFile(
         pages: List<BoardPage>,
         outFile: File,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
         srcWidthPx: Int = 0,
-        srcHeightPx: Int = 0
+        srcHeightPx: Int = 0,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): File {
         outFile.parentFile?.mkdirs()
         FileOutputStream(outFile).use { fos ->
@@ -39,9 +39,9 @@ object PptxExporter {
         context: Context,
         pages: List<BoardPage>,
         uri: Uri,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
         srcWidthPx: Int = 0,
-        srcHeightPx: Int = 0
+        srcHeightPx: Int = 0,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ) {
         context.contentResolver.openOutputStream(uri)?.use { os ->
             exportSlidesToPptxStream(pages, os, onProgress, srcWidthPx, srcHeightPx)
@@ -52,13 +52,13 @@ object PptxExporter {
         context: Context,
         pages: List<BoardPage>,
         deckTitle: String = "MsBoard_Presentation",
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
         srcWidthPx: Int = 0,
-        srcHeightPx: Int = 0
+        srcHeightPx: Int = 0,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): File {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val outFile = File(exportDir, "${deckTitle}_${System.currentTimeMillis()}.pptx")
-        exportSlidesToPptxFile(pages, outFile, onProgress, srcWidthPx, srcHeightPx)
+        exportSlidesToPptxFile(pages, outFile, srcWidthPx, srcHeightPx, onProgress)
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
