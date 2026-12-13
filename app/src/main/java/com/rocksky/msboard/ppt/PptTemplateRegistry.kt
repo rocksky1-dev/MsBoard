@@ -330,7 +330,7 @@ object PptTemplateRegistry {
                 TemplatePlaceholder(
                     id = "q_num_$n",
                     type = PlaceholderType.MODEL_LABEL,
-                    label = "Q Number $n",
+                    sectionName = "Q Number $n",
                     xNorm = 0.104f,
                     yNorm = ry + 0.015f,
                     wNorm = 0.036f,
@@ -349,7 +349,7 @@ object PptTemplateRegistry {
                 TemplatePlaceholder(
                     id = "q_$n",
                     type = PlaceholderType.KEY_POINT,
-                    label = "Question $n",
+                    sectionName = "Question $n",
                     xNorm = 0.154f,
                     yNorm = ry + 0.012f,
                     wNorm = 0.788f,
@@ -377,7 +377,7 @@ object PptTemplateRegistry {
                 TemplatePlaceholder(
                     id = "ans_num_$n",
                     type = PlaceholderType.MODEL_LABEL,
-                    label = "Answer Number $n",
+                    sectionName = "Answer Number $n",
                     xNorm = 0.133f,
                     yNorm = ry + 0.020f,
                     wNorm = 0.036f,
@@ -396,7 +396,7 @@ object PptTemplateRegistry {
                 TemplatePlaceholder(
                     id = "ans_$n",
                     type = PlaceholderType.KEY_POINT,
-                    label = "Answer $n",
+                    sectionName = "Answer $n",
                     xNorm = 0.172f,
                     yNorm = ry + 0.014f,
                     wNorm = 0.770f,

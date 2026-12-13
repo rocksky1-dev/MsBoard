@@ -2720,6 +2720,40 @@ fun MsBoardScreen() {
                     }
                 },
                 onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
+                onSetWallpaper = {
+                    settingsStatusNote = "Applying Smartboard wallpaper..."
+                    coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val res = runCatching {
+                            val wm = android.app.WallpaperManager.getInstance(context)
+                            val dm = context.resources.displayMetrics
+                            val targetW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
+                            val targetH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
+                            runCatching { wm.suggestDesiredDimensions(targetW, targetH) }
+                            val raw = android.graphics.BitmapFactory.decodeResource(
+                                context.resources,
+                                com.rocksky.msboard.R.drawable.ms_smartboard_wallpaper
+                            ) ?: error("Wallpaper resource missing")
+                            val scale = maxOf(targetW.toFloat() / raw.width, targetH.toFloat() / raw.height)
+                            val sw = (raw.width * scale).toInt().coerceAtLeast(targetW)
+                            val sh = (raw.height * scale).toInt().coerceAtLeast(targetH)
+                            val scaled = Bitmap.createScaledBitmap(raw, sw, sh, true)
+                            val cx = ((sw - targetW) / 2).coerceAtLeast(0)
+                            val cy = ((sh - targetH) / 2).coerceAtLeast(0)
+                            val cropped = Bitmap.createBitmap(scaled, cx, cy, targetW, targetH)
+                            wm.setBitmap(cropped)
+                            if (cropped !== scaled) cropped.recycle()
+                            if (scaled !== raw) scaled.recycle()
+                            raw.recycle()
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            settingsStatusNote = if (res.isSuccess) {
+                                "Smartboard wallpaper set ✓"
+                            } else {
+                                "Wallpaper failed: ${res.exceptionOrNull()?.localizedMessage ?: "error"}"
+                            }
+                        }
+                    }
+                },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)

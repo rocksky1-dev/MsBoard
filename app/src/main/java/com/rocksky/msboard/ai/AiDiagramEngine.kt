@@ -139,18 +139,20 @@ object AiDiagramEngine {
 
     fun drawCircleRadius(actions: AgentActions, radiusCm: Float, unit: String, showDiameter: Boolean, cx: Float, cy: Float) {
         val r = radiusCm.coerceAtLeast(0.5f)
-        val dScale = actions.getBoardMetrics().diagramScale
+        val bm = actions.getBoardMetrics()
+        val dScale = bm.diagramScale
+        val dens = bm.density.coerceIn(1f, 3.5f)
         val rPx = (r * PX_PER_CM * dScale).coerceIn(95f * dScale, 220f * dScale)
         actions.drawStroke(stroke(circlePts(cx, cy, rPx, 64), BLUE, 4f))
-        actions.drawStroke(stroke(circlePts(cx, cy, 4f, 12), RED, 4f))
+        actions.drawStroke(stroke(circlePts(cx, cy, 4f * dens * 0.5f, 12), RED, 4f))
         if (showDiameter) {
             actions.drawStroke(stroke(listOf(Offset(cx - rPx, cy), Offset(cx + rPx, cy)), RED, 3f, dashed = true))
-            actions.drawText("d = ${formatNum(r * 2f)} $unit", Offset(cx - 32f, cy - 28f), RED, 15f, true)
+            actions.drawText("d = ${formatNum(r * 2f)} $unit", Offset(cx - 28f * dens, cy - 24f * dens), RED, 15f, true)
         } else {
             actions.drawStroke(stroke(listOf(Offset(cx, cy), Offset(cx + rPx, cy)), RED, 3f))
-            actions.drawText("r = ${formatNum(r)} $unit", Offset(cx + rPx * 0.35f, cy - 26f), RED, 15f, true)
+            actions.drawText("r = ${formatNum(r)} $unit", Offset(cx + rPx * 0.25f, cy - 24f * dens), RED, 15f, true)
         }
-        actions.drawText("O", Offset(cx - 18f, cy + 6f), INK, 15f, true)
+        actions.drawText("O", Offset(cx - 16f * dens, cy + 6f * dens), INK, 15f, true)
     }
 
     fun drawAngleProtractor(actions: AgentActions, angleDeg: Float, cx: Float, cy: Float) {
