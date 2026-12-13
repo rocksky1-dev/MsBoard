@@ -1844,9 +1844,9 @@ object AiToolRouter {
                         val qX = fitLeft + fitW * 0.088f
                         val qNormY = (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
                         actions.addTextDirect(
-                            qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "geometric",
+                            qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "baloo",
                             maxWidthPx = fitW * 0.82f,
-                            slideNormX = 0.088f, slideNormY = qNormY, slideNormW = 0.82f, slideBaseScale = (fitW / 1280f).coerceAtLeast(0.1f),
+                            slideNormX = 0.088f, slideNormY = qNormY, slideNormW = 0.82f, slideBaseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f),
                             placeholderId = "question"
                         )
 
@@ -1858,9 +1858,9 @@ object AiToolRouter {
                             }
                             val wrapped = wrapLine(optTxt, if (sp <= 13f) 32 else 25)
                             actions.addTextDirect(
-                                wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "modern_clean",
+                                wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "hindi_sans",
                                 maxWidthPx = fitW * 0.31f,
-                                slideNormX = normX, slideNormY = normY, slideNormW = 0.31f, slideBaseScale = (fitW / 1280f).coerceAtLeast(0.1f),
+                                slideNormX = normX, slideNormY = normY, slideNormW = 0.31f, slideBaseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f),
                                 placeholderId = phId
                             )
                         }
@@ -1981,7 +1981,7 @@ object AiToolRouter {
                     )
                     session?.transitionState(slideNumber, com.rocksky.msboard.ppt.SlideGenerationState.RENDERING)
                     actions.applyPptTemplateBackground(spec.id, payload)
-                    val baseScale = (fitW / 1280f).coerceAtLeast(0.1f)
+                    val baseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f)
                     for (item in validated) {
                         actions.addTextDirect(
                             item.fittedText,
@@ -2194,7 +2194,7 @@ object AiToolRouter {
                         )
                         deckSession.transitionState(slideNum, com.rocksky.msboard.ppt.SlideGenerationState.RENDERING)
                         actions.applyPptTemplateBackground(spec.id, payload)
-                        val baseScale = (fitW / 1280f).coerceAtLeast(0.1f)
+                        val baseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f)
 
                         for (item in validatedItems) {
                             val ph = item.placeholder

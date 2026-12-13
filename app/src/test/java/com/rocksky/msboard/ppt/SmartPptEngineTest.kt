@@ -24,8 +24,13 @@ class SmartPptEngineTest {
             assertTrue("Height must fit viewport", rect.heightPx <= vh + 0.5f)
             assertTrue("Centered X >= 0", rect.leftPx >= -0.5f)
             assertTrue("Centered Y >= 0", rect.topPx >= -0.5f)
-            val renderedRatio = rect.widthPx / rect.heightPx
-            assertTrue("Aspect ratio preserved", abs(renderedRatio - slideRatio) < 0.01f)
+            if (vw >= vh) {
+                assertTrue("Landscape fills width", abs(rect.widthPx - vw) < 0.5f)
+                assertTrue("Landscape fills height", abs(rect.heightPx - vh) < 0.5f)
+            } else {
+                val renderedRatio = rect.widthPx / rect.heightPx
+                assertTrue("Portrait aspect ratio preserved", abs(renderedRatio - slideRatio) < 0.01f)
+            }
         }
     }
 

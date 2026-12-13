@@ -35,11 +35,12 @@ object ResponsiveSlideViewport {
         val srcW = slideWidthPx.coerceAtLeast(1f)
         val srcH = slideHeightPx.coerceAtLeast(1f)
 
+        val isLandscapeViewport = availW >= availH
         val scale = minOf(availW / srcW, availH / srcH)
-        val renderedW = srcW * scale
-        val renderedH = srcH * scale
-        val left = (availW - renderedW) * 0.5f
-        val top = (availH - renderedH) * 0.5f
+        val renderedW = if (isLandscapeViewport) availW else srcW * scale
+        val renderedH = if (isLandscapeViewport) availH else srcH * scale
+        val left = if (isLandscapeViewport) 0f else (availW - renderedW) * 0.5f
+        val top = if (isLandscapeViewport) 0f else (availH - renderedH) * 0.5f
 
         return ViewportFitRect(
             leftPx = left,

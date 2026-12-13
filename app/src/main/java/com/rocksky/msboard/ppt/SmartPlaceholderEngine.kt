@@ -65,12 +65,14 @@ object SmartPlaceholderEngine {
         val safeH = boardH.coerceAtLeast(240f)
         val safeDensity = density.coerceIn(1f, 4f)
 
-        val padX = ph.paddingXNorm * safeW
-        val padY = ph.paddingYNorm * safeH
+        val rawBoxW = (ph.wNorm * safeW).coerceAtLeast(48f)
+        val rawBoxH = (ph.hNorm * safeH).coerceAtLeast(22f)
+        val padX = (ph.paddingXNorm * safeW).coerceAtMost(rawBoxW * 0.06f)
+        val padY = (ph.paddingYNorm * safeH).coerceAtMost(rawBoxH * 0.06f)
         val boxX = (ph.xNorm * safeW + padX).coerceIn(0f, safeW - 24f)
         val boxY = (ph.yNorm * safeH + padY).coerceIn(0f, safeH - 20f)
-        val boxW = (ph.wNorm * safeW - padX * 2f).coerceIn(40f, safeW - boxX)
-        val boxH = (ph.hNorm * safeH - padY * 2f).coerceIn(18f, safeH - boxY)
+        val boxW = (rawBoxW - padX * 2f).coerceIn(40f, safeW - boxX)
+        val boxH = (rawBoxH - padY * 2f).coerceIn(20f, safeH - boxY)
 
         val cleaned = rawText
             .replace(Regex("\\{\\{[^}]+\\}\\}"), "")
@@ -85,16 +87,22 @@ object SmartPlaceholderEngine {
         }
 
         val maxPt = ph.fontSizePt.coerceAtLeast(ph.minFontSizePt)
-        val minPt = ph.minFontSizePt.coerceIn(9, maxPt)
+        val minPt = ph.minFontSizePt.coerceIn(8, maxPt)
+        val maxSingleLineSp = (boxH / (safeDensity * 1.22f)).coerceIn(8.5f, 26f)
 
         var chosenPt = maxPt
-        var chosenSp = (chosenPt * scaleFactor).coerceIn(minPt.toFloat(), 28f)
+        var chosenSp = (chosenPt * scaleFactor).coerceIn(8.5f, minOf(26f, maxSingleLineSp))
         var layout = measureLayout(cleaned, paint, chosenSp * safeDensity, boxW.toInt())
 
         // Step down font size cleanly until both height and lineCount fit inside the box
         while (chosenPt > minPt && (layout.height > boxH || layout.lineCount > ph.maxLines)) {
             chosenPt -= 1
-            chosenSp = (chosenPt * scaleFactor).coerceIn(minPt.toFloat(), 28f)
+            chosenSp = (chosenPt * scaleFactor).coerceIn(8.5f, minOf(26f, maxSingleLineSp))
+            layout = measureLayout(cleaned, paint, chosenSp * safeDensity, boxW.toInt())
+        }
+        // Final vertical safety step if dense phone screen still exceeds boxH
+        while (chosenSp > 8.5f && layout.height > boxH) {
+            chosenSp = (chosenSp - 0.8f).coerceAtLeast(8.5f)
             layout = measureLayout(cleaned, paint, chosenSp * safeDensity, boxW.toInt())
         }
 

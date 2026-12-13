@@ -846,8 +846,8 @@ fun BoardCanvas(
                 item.slideNormH * slideFitRect[3]
             } else item.maxHeightPx
             val liveFontSp = if (slideFitRect != null && item.slideNormX != null) {
-                val curScale = (slideFitRect[2] / 1280f).coerceAtLeast(0.1f)
-                (item.fontSizeSp * (curScale / item.slideBaseScale.coerceAtLeast(0.1f))).coerceIn(9f, 48f)
+                val curScale = minOf(slideFitRect[2] / 1280f, slideFitRect[3] / 720f).coerceAtLeast(0.1f)
+                (item.fontSizeSp * (curScale / item.slideBaseScale.coerceAtLeast(0.1f))).coerceIn(8.5f, 44f)
             } else item.fontSizeSp
             val mod = Modifier
                 .offset { IntOffset(liveX, liveY) }
@@ -900,6 +900,10 @@ fun BoardCanvas(
                     letterSpacing = fontSpec.letterSpacing,
                     textAlign = if (item.textAlign == "center") androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.PlatformTextStyle(includeFontPadding = false),
+                        lineHeight = (liveFontSp * 1.15f).sp
+                    ),
                     modifier = constrainedMod
                 )
             }

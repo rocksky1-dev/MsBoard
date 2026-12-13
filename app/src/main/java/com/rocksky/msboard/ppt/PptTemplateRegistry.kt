@@ -69,13 +69,13 @@ object PptTemplateRegistry {
             drawableResId = R.drawable.ms_ppt_tpl_01,
             pptxAssetPath = "ppt_templates/template_01_topic_introduction.pptx",
             placeholders = listOf(
-                TemplatePlaceholder("topic_title", PlaceholderType.TITLE, "Main Topic", 0.375f, 0.288f, 0.560f, 0.048f, "Poppins", 18, true, PlaceholderAlign.LEFT, "#1D4ED8", 65, 1, minFontSizePt = 13),
-                TemplatePlaceholder("about_topic", PlaceholderType.PARAGRAPH, "About This Topic", 0.375f, 0.340f, 0.560f, 0.122f, "Segoe UI", 14, false, PlaceholderAlign.LEFT, "#0F172A", 220, 4, minFontSizePt = 11),
-                TemplatePlaceholder("kp_1", PlaceholderType.KEY_POINT, "Key Points", 0.432f, 0.576f, 0.515f, 0.044f, "Segoe UI", 14, false, PlaceholderAlign.LEFT, "#0F172A", 80, 1, minFontSizePt = 11),
-                TemplatePlaceholder("kp_2", PlaceholderType.KEY_POINT, "Key Points", 0.432f, 0.631f, 0.515f, 0.044f, "Segoe UI", 14, false, PlaceholderAlign.LEFT, "#0F172A", 80, 1, minFontSizePt = 11),
-                TemplatePlaceholder("kp_3", PlaceholderType.KEY_POINT, "Key Points", 0.432f, 0.686f, 0.515f, 0.044f, "Segoe UI", 14, false, PlaceholderAlign.LEFT, "#0F172A", 80, 1, minFontSizePt = 11),
-                TemplatePlaceholder("kp_4", PlaceholderType.KEY_POINT, "Key Points", 0.432f, 0.741f, 0.515f, 0.044f, "Segoe UI", 14, false, PlaceholderAlign.LEFT, "#0F172A", 80, 1, minFontSizePt = 11),
-                TemplatePlaceholder("quick_fact", PlaceholderType.QUICK_FACT, "Quick Fact", 0.068f, 0.876f, 0.640f, 0.066f, "Poppins", 14, true, PlaceholderAlign.LEFT, "#0F172A", 140, 2, minFontSizePt = 11)
+                TemplatePlaceholder("topic_title", PlaceholderType.TITLE, "Main Topic", 0.378f, 0.295f, 0.555f, 0.052f, "Poppins", 17, true, PlaceholderAlign.LEFT, "#1D4ED8", 65, 1, minFontSizePt = 11),
+                TemplatePlaceholder("about_topic", PlaceholderType.PARAGRAPH, "About This Topic", 0.378f, 0.352f, 0.555f, 0.115f, "Segoe UI", 13, false, PlaceholderAlign.LEFT, "#0F172A", 210, 4, minFontSizePt = 10),
+                TemplatePlaceholder("kp_1", PlaceholderType.KEY_POINT, "Key Points", 0.435f, 0.572f, 0.510f, 0.048f, "Segoe UI", 13, false, PlaceholderAlign.LEFT, "#0F172A", 75, 1, minFontSizePt = 10),
+                TemplatePlaceholder("kp_2", PlaceholderType.KEY_POINT, "Key Points", 0.435f, 0.628f, 0.510f, 0.048f, "Segoe UI", 13, false, PlaceholderAlign.LEFT, "#0F172A", 75, 1, minFontSizePt = 10),
+                TemplatePlaceholder("kp_3", PlaceholderType.KEY_POINT, "Key Points", 0.435f, 0.684f, 0.510f, 0.048f, "Segoe UI", 13, false, PlaceholderAlign.LEFT, "#0F172A", 75, 1, minFontSizePt = 10),
+                TemplatePlaceholder("kp_4", PlaceholderType.KEY_POINT, "Key Points", 0.435f, 0.740f, 0.510f, 0.048f, "Segoe UI", 13, false, PlaceholderAlign.LEFT, "#0F172A", 75, 1, minFontSizePt = 10),
+                TemplatePlaceholder("quick_fact", PlaceholderType.QUICK_FACT, "Quick Fact", 0.070f, 0.858f, 0.630f, 0.068f, "Poppins", 13, true, PlaceholderAlign.LEFT, "#0F172A", 130, 2, minFontSizePt = 10)
             )
         ),
         PptTemplateSpec(
