@@ -64,7 +64,6 @@ object AiShapePenEngine {
 
     data class ShapePenCandidate(
         val name: String,
-        val score: Float,
         val previewStrokes: List<BoardStroke>
     )
 
@@ -77,8 +76,7 @@ object AiShapePenEngine {
         val cx: Float,
         val cy: Float,
         val sizePx: Float,
-        val candidates: List<ShapePenCandidate>,
-        val errorMessage: String? = null
+        val candidates: List<ShapePenCandidate>
     )
 
     sealed class ShapePenOutcome {
@@ -108,24 +106,17 @@ object AiShapePenEngine {
         val cy = (minY + maxY) / 2f
         val sizePx = max(w, h).coerceIn(110f, 540f)
 
-        var aiError: String? = null
-        val aiRankedNames = if (apiKey.isBlank()) {
-            aiError = "No API key configured — showing local matches"
-            emptyList()
-        } else {
+        val aiRankedNames = if (apiKey.isNotBlank()) {
             val sketchB64 = renderSketchBase64(strokes, minX, minY, w, h)
-            if (sketchB64.isBlank()) {
-                aiError = "Could not capture drawing"
-                emptyList()
-            } else {
-                val res = recognizeTopMatchesWithAiResult(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h)
-                aiError = res.second
-                res.first
-            }
-        }
+            if (sketchB64.isNotBlank()) {
+                runCatching {
+                    recognizeTopMatchesWithAiResult(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h).first
+                }.getOrDefault(emptyList())
+            } else emptyList()
+        } else emptyList()
 
-        // Rank up to 3 candidates scored 1.0–10.0 in descending order of geometric + visual similarity
-        val candidates = rankTop3Candidates(strokes, w, h, activeColor, isRainbow, aiRankedNames)
+        // Present Top-10 ranked similar diagrams (most similar first) in classic 2x2 scrollable grid
+        val candidates = rankTop10Candidates(strokes, w, h, activeColor, isRainbow, aiRankedNames)
         ShapePenOutcome.OfflineCandidates(
             ShapePenOfflineState(
                 batchStrokes = strokes,
@@ -136,8 +127,7 @@ object AiShapePenEngine {
                 cx = cx,
                 cy = cy,
                 sizePx = sizePx,
-                candidates = candidates,
-                errorMessage = aiError
+                candidates = candidates
             )
         )
     }
@@ -165,7 +155,7 @@ object AiShapePenEngine {
         )
     }
 
-    private fun rankTop3Candidates(
+    private fun rankTop10Candidates(
         strokes: List<BoardStroke>,
         w: Float,
         h: Float,
@@ -253,7 +243,7 @@ object AiShapePenEngine {
         names.clear()
         names.addAll(ordered)
 
-        return names.take(3).map { nm ->
+        return names.take(10).map { nm ->
             val preview = buildStrokesForMatch(
                 name = nm,
                 cx = 50f,
@@ -268,9 +258,8 @@ object AiShapePenEngine {
                 isRainbow = isRainbow,
                 sourceStrokes = strokes
             )
-            val realScore = computeRealSimilarityScore(strokes, preview, w, h)
-            ShapePenCandidate(nm, realScore, preview)
-        }.sortedByDescending { it.score }
+            ShapePenCandidate(nm, preview)
+        }
     }
 
     private fun computeRealSimilarityScore(
@@ -407,9 +396,9 @@ object AiShapePenEngine {
                 baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
         }
 
-        val promptText = "Do NOT output <think> or explanations. Look closely at this tightly cropped hand-drawn sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
-            "Identify the intended shape or diagram and reply with ONLY up to 3 comma-separated best matching names ordered from MOST similar (#1) to least similar (#3), " +
-            "choosing from geometric shapes or diagrams in this catalog: $CATALOG_NAMES"
+        val promptText = "Do NOT output <think> or explanations. Look closely at this hand-drawn sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
+            "Guess what this drawing is and reply with ONLY 6 comma-separated best matching names ordered from MOST similar (#1) to least similar (#6), " +
+            "choosing from geometric shapes or real-world objects/diagrams in this catalog: $CATALOG_NAMES"
 
         var rawAnswer = ""
         var lastErr: String? = null
@@ -444,8 +433,8 @@ object AiShapePenEngine {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 2500
-                    readTimeout = 5500
+                    connectTimeout = 6000
+                    readTimeout = 14000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
@@ -478,17 +467,14 @@ object AiShapePenEngine {
                 AiToolRouter.DEFAULT_BASE_URL
             } else rawBase
             val url = URL("$cleanBase/chat/completions")
-            val vlmCandidates = buildList {
-                if (AiToolRouter.isVisionCapableModel(cleanModel)) add(cleanModel)
-                add(AiToolRouter.DEFAULT_MODEL_ID)
-                add("qwen/qwen2.5-vl-72b-instruct")
-            }.distinct()
+            val chatVisionModel = if (AiToolRouter.isVisionCapableModel(cleanModel)) cleanModel else AiToolRouter.DEFAULT_MODEL_ID
+            val vlmCandidates = listOf(chatVisionModel, AiToolRouter.DEFAULT_MODEL_ID).distinct()
 
             for (mdl in vlmCandidates) {
                 val bodyObj = JSONObject()
                     .put("model", mdl)
-                    .put("temperature", 0.0)
-                    .put("max_tokens", 640)
+                    .put("temperature", 0.1)
+                    .put("max_tokens", 1024)
                     .put(
                         "messages",
                         JSONArray().put(
@@ -505,8 +491,8 @@ object AiShapePenEngine {
                 try {
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 2500
-                        readTimeout = 5500
+                        connectTimeout = 6000
+                        readTimeout = 14000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer $cleanKey")
@@ -556,7 +542,7 @@ object AiShapePenEngine {
             }
             if (!resolved.isNullOrBlank()) out.add(resolved)
         }
-        return out.distinctBy { it.lowercase() }.take(3) to null
+        return out.distinctBy { it.lowercase() }.take(8) to null
     }
 
     private fun detectSingleStrokeKind(raw: List<Offset>): ShapeKind? {

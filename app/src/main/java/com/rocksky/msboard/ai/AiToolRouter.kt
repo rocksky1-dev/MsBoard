@@ -51,7 +51,7 @@ object AiToolRouter {
         "STOPWATCH & TOOL CONTROL RULE: When user asks to run/start/stop/reset stopwatch or timer (e.g. '10 second ka stopwatch chala'), ALWAYS call control_stopwatch(action='start', autoStopAfterSec=10) so it actually starts and auto-stops! Use pause/reset/lap as requested. " +
         "MATH GEOMETRY PROOF RULE: For geometry theorems/questions (like ΔABC with altitudes BE, CF, congruent triangles, circle+tangent, quadrilateral), ALWAYS call draw_geometry_proof(figureType=..., title=..., labels=...) alongside clean non-overlapping proof steps! " +
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To delete or replace a specific text/word on the board, ALWAYS call replace_or_delete_text(matchText=..., newText=..., deleteOnly=...) so ONLY that matching text is removed or replaced at its exact (x, y) spot! For shapes/strokes/images, use delete_item(itemType, id) or move_item!\n" +
-        "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic (bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
+        "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic/Quiz (danbury_caps, danbury_small, bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
         "QUIZ PPTX GENERATOR RULE (CRITICAL — PAIRED QUESTION + ANSWER REVEAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs where EVERY item in questionsJson MUST include \"question\", \"optA\", \"optB\", \"optC\", \"optD\", \"answer\" (exact letter \"A\", \"B\", \"C\", or \"D\"), and optional concise \"explanation\" (1 short sentence). Call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false, autoExportPptx=false) in ONE call (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file). (3) create_quiz_ppt AUTOMATICALLY creates TWO paired slides per question: Slide 1 = clean Question Slide (no answer revealed), Slide 2 (next slide) = identical Answer-Reveal Slide with the Green Glass + Tick template highlighting the exact correct option (A/B/C/D) plus brief answer explanation. Never reveal the answer on the Question slide, never add a timer or bottom progress bar, and confirm total paired slides!\n" +
         "SEQUENTIAL PPT LOCK RULE (CRITICAL — COMPLETE -> VALIDATE -> LOCK -> NEXT SLIDE): Never dump all slide contents onto one page! First build a lightweight slide outline, then process ONE active slide at a time: select template, fill ONLY its named placeholder fields (respecting maxChars), validate & repair, LOCK the slide, and only then advance to the next slide. SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=false) using MsBoard's structured templates instead of plain slides (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
@@ -671,7 +671,17 @@ object AiToolRouter {
             "add_text", "draw_text", "add_hindi_text" -> {
                 val txt = cleanBoardText(args.optString("text", "Note"))
                 val bold = args.optBoolean("bold", false)
-                val fontName = args.optString("font", if (name == "add_hindi_text") "hindi" else "sans")
+                val rawFont = args.optString("font", "").trim()
+                val hasHindi = Regex("[\u0900-\u097F]").containsMatchIn(txt)
+                val fontName = when {
+                    rawFont.isNotEmpty() && !rawFont.equals("sans", ignoreCase = true) -> rawFont
+                    hasHindi && bold -> "baloo"
+                    hasHindi -> "hindi_sans"
+                    name == "add_hindi_text" -> "hindi_sans"
+                    txt.contains("=") || txt.contains("→") || txt.contains("∫") || txt.contains("∑") -> "math_serif"
+                    bold -> "baloo"
+                    else -> "hindi_sans"
+                }
                 val fontSize = args.optDouble("fontSizeSp", if (bold) 22.0 else 18.0).toFloat().coerceIn(12f, 48f)
                 val pos = placeFlowBlock(args, txt, fontSize)
                 val color = parseColor(args.optString("color", "black"))
@@ -1873,8 +1883,9 @@ object AiToolRouter {
                                 val wrapped = wrapLine(optTxt, if (sp <= 13f) 28 else 22)
                                 val isCorrectOpt = revealLetter == optLetter
                                 val txtCol = if (isCorrectOpt) Color(0xFF065F46) else Color(0xFF0F172A)
+                                val optFont = if (Regex("[\u0900-\u097F]").containsMatchIn(optTxt)) "hindi_sans" else "danbury_caps"
                                 actions.addTextDirect(
-                                    wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), txtCol, sp, isCorrectOpt, null, "hindi_sans",
+                                    wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), txtCol, sp, isCorrectOpt, null, optFont,
                                     maxWidthPx = fitW * 0.275f,
                                     slideNormX = normX, slideNormY = normY, slideNormW = 0.275f, slideBaseScale = baseSc,
                                     placeholderId = phId
@@ -1901,13 +1912,7 @@ object AiToolRouter {
                         val ansPayload = com.rocksky.msboard.model.QuizSlidePayload(qText, optA, optB, optC, optD, correctOption = correctLetter)
                         actions.applyQuizTemplateBackground(ansPayload)
                         populateQuizTexts(revealLetter = correctLetter)
-                        val ansSummary = if (explanation.isNotEmpty()) "Answer: Option $correctLetter — $explanation" else "Correct Answer: Option $correctLetter"
-                        actions.addTextDirect(
-                            ansSummary, Offset(fitLeft + fitW * 0.12f, fitTop + fitH * 0.855f), Color(0xFF065F46), 13.5f, true, Color(0xFFD1FAE5), "hindi_sans",
-                            maxWidthPx = fitW * 0.76f,
-                            slideNormX = 0.12f, slideNormY = 0.855f, slideNormW = 0.76f, slideBaseScale = baseSc,
-                            placeholderId = "answer_banner"
-                        )
+
                     }
 
                     if (includeAnswerKey && answers.isNotEmpty()) {
@@ -2221,8 +2226,20 @@ object AiToolRouter {
                                 ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE ||
                                 ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) continue
                             val rawVal = resolvePlaceholderField(ph, fieldMap, topic, diagQuery, model3dQuery) ?: continue
+                            val adjPh = if (spec.id == "tpl_08_comparison" && (ph.id == "left_points" || ph.id == "right_points")) {
+                                ph.copy(wNorm = 0.230f)
+                            } else ph
+                            val slideFont = sObj.optString("font", "").trim().takeIf { it.isNotEmpty() }
+                            val prefFont = when {
+                                adjPh.type == com.rocksky.msboard.ppt.PlaceholderType.TITLE ||
+                                    adjPh.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_NAME ||
+                                    adjPh.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM_NAME ->
+                                    sObj.optString("titleFont", "").trim().takeIf { it.isNotEmpty() } ?: slideFont
+                                else ->
+                                    sObj.optString("bodyFont", "").trim().takeIf { it.isNotEmpty() } ?: slideFont
+                            }
                             if (rawVal.isNotBlank()) {
-                                val fitted = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(rawVal, ph, fitW, fitH, m.density)
+                                val fitted = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(rawVal, adjPh, fitW, fitH, m.density, prefFont)
                                 rawFitted.add(fitted)
                                 if (!fitted.overflowRemainder.isNullOrBlank()) {
                                     overflowChunks.add(fitted.overflowRemainder)
@@ -2268,6 +2285,23 @@ object AiToolRouter {
                                 slideBaseScale = baseScale,
                                 placeholderId = ph.id
                             )
+                        }
+
+                        if (spec.id == "tpl_08_comparison") {
+                            val leftQ = sObj.optString("leftDiagramQuery", "").trim()
+                                .ifEmpty { resolvePlaceholderField(spec.placeholders[0], fieldMap, topic, diagQuery, model3dQuery) ?: topic }
+                            val rightQ = sObj.optString("rightDiagramQuery", "").trim()
+                                .ifEmpty { resolvePlaceholderField(spec.placeholders[2], fieldMap, topic, diagQuery, model3dQuery) ?: topic }
+                            val d = m.density.coerceIn(1f, 4f)
+                            val cmpSzDp = ((minOf(fitW * 0.145f, fitH * 0.270f)) / d).coerceIn(96f, 220f)
+                            val lx = fitLeft + fitW * 0.295f
+                            val ly = fitTop + fitH * 0.320f
+                            val rx = fitLeft + fitW * 0.795f
+                            val ry = fitTop + fitH * 0.320f
+                            actions.insertScienceImage(leftQ, lx, ly, cmpSzDp)
+                                ?: actions.insertBlueprintImage(leftQ, lx, ly, cmpSzDp, true)
+                            actions.insertScienceImage(rightQ, rx, ry, cmpSzDp)
+                                ?: actions.insertBlueprintImage(rightQ, rx, ry, cmpSzDp, true)
                         }
 
                         for (ph in spec.placeholders) {
@@ -2761,28 +2795,70 @@ object AiToolRouter {
             "diagram_name" -> listOf("diagramName", "diagram_title", "title", "slide_title", "topic_title")
             "about_diagram" -> listOf("aboutDiagram", "about_topic", "about", "description", "explanation", "summary")
             "about_topic" -> listOf("aboutTopic", "about", "description", "explanation", "summary", "intro")
+            "about_model" -> listOf("aboutModel", "about_topic", "about", "description", "explanation", "summary")
             "topic_title", "slide_title" -> listOf("topic_title", "slide_title", "title", "heading")
             "quick_fact" -> listOf("quickFact", "fact", "fun_fact", "remember_this")
             "model_name" -> listOf("modelName", "title", "diagram_name")
             "main_content" -> listOf("content", "body", "text", "summary")
+            "left_title" -> listOf("leftTitle", "left_topic", "leftTopic", "item_a", "title_a")
+            "right_title" -> listOf("rightTitle", "right_topic", "rightTopic", "item_b", "title_b")
+            "left_points" -> listOf("leftPoints", "left_features", "left_content", "left", "points_a")
+            "right_points" -> listOf("rightPoints", "right_features", "right_content", "right", "points_b")
+            "main_diff" -> listOf("mainDiff", "main_difference", "difference", "summary", "conclusion")
             else -> emptyList()
         }
         for (a in aliases) {
             val v = fieldMap[a]?.trim()?.takeIf { it.isNotEmpty() }
             if (v != null) return v
         }
+
+        // Split list/bullet strings for feat_1..4 or kp_1..4 if LLM supplied a combined field
+        if (ph.id.startsWith("feat_") || ph.id.startsWith("kp_")) {
+            val idx = ph.id.substringAfter("_").toIntOrNull()?.minus(1) ?: -1
+            val combined = listOf("features", "key_features", "keyFeatures", "key_points", "keyPoints", "points", "bullets")
+                .firstNotNullOfOrNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            if (combined != null && idx >= 0) {
+                val items = combined.split("\n", ";", "•")
+                    .map { it.trim().trimStart('-', '*', '•', ' ') }
+                    .filter { it.isNotEmpty() }
+                if (idx < items.size) return items[idx]
+            }
+        }
+
+        val subj = (model3dQuery ?: fieldMap["model_name"] ?: diagQuery ?: fieldMap["diagram_name"] ?: topic).trim()
+        val vsParts = Regex("""\s+(?:vs\.?|versus|and)\s+""", RegexOption.IGNORE_CASE).split(topic.trim(), 2)
+        val leftSubj = vsParts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() } ?: "$topic (Part A)"
+        val rightSubj = vsParts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } ?: "$topic (Part B)"
+
         return when (ph.id) {
             "diagram_name" -> (diagQuery ?: topic).trim().takeIf { it.isNotEmpty() }
             "about_diagram" -> {
                 val kpSummary = listOf("kp_1", "kp_2").mapNotNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }.joinToString(". ")
-                val subj = (diagQuery ?: fieldMap["diagram_name"] ?: topic).trim()
                 if (kpSummary.isNotEmpty()) "$subj: $kpSummary." else "Labeled visual overview of $subj."
             }
             "about_topic" -> {
                 val kpSummary = listOf("kp_1", "kp_2").mapNotNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }.joinToString(". ")
                 if (kpSummary.isNotEmpty()) "$topic — $kpSummary." else "Key concepts and overview of $topic."
             }
-            "model_name" -> (model3dQuery ?: topic).trim().takeIf { it.isNotEmpty() }
+            "about_model" -> {
+                val featSummary = listOf("feat_1", "feat_2").mapNotNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }.joinToString(". ")
+                if (featSummary.isNotEmpty()) "$subj is an interactive 3D structure. $featSummary."
+                else "Interactive 3D visualization of $subj showing its key structural parts and spatial organization."
+            }
+            "feat_1" -> "Core structure and primary outer boundary of $subj"
+            "feat_2" -> "Specialized internal components working together in $subj"
+            "feat_3" -> "Key functional processes supported by $subj"
+            "feat_4" -> "Essential role of $subj in $topic"
+            "kp_1" -> "Core definition and structure of $subj"
+            "kp_2" -> "Primary functions and key components of $subj"
+            "kp_3" -> "Important characteristics observed in $subj"
+            "kp_4" -> "Real-world significance in $topic"
+            "model_name" -> subj.takeIf { it.isNotEmpty() }
+            "left_title" -> leftSubj
+            "right_title" -> rightSubj
+            "left_points" -> "• Distinct structure of $leftSubj\n• Primary components & role\n• Key observable traits"
+            "right_points" -> "• Distinct structure of $rightSubj\n• Primary components & role\n• Key observable traits"
+            "main_diff" -> "$leftSubj and $rightSubj differ in structure, composition, and specialized function."
             else -> null
         }
     }

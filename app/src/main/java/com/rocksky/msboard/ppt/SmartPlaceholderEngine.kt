@@ -39,18 +39,21 @@ data class SlideValidationReport(
  */
 object SmartPlaceholderEngine {
 
-    fun resolveFontStyle(text: String, ph: TemplatePlaceholder): String {
+    fun resolveFontStyle(text: String, ph: TemplatePlaceholder, preferredFont: String? = null): String {
         val hasHindi = Regex("[\u0900-\u097F]").containsMatchIn(text)
+        if (!hasHindi && !preferredFont.isNullOrBlank()) {
+            return preferredFont.trim()
+        }
         return when {
             hasHindi && ph.isBold -> "hindi_bold"
             hasHindi -> "hindi_sans"
             ph.type == PlaceholderType.FORMULA || ph.type == PlaceholderType.EQUATION -> "math_serif"
+            ph.type == PlaceholderType.MODEL_LABEL || ph.type == PlaceholderType.TIMELINE_DATE -> "danbury_caps"
             ph.type == PlaceholderType.TITLE ||
-                ph.type == PlaceholderType.MODEL_LABEL ||
                 ph.type == PlaceholderType.MODEL_NAME ||
-                ph.type == PlaceholderType.DIAGRAM_NAME ||
-                ph.type == PlaceholderType.TIMELINE_DATE -> "geometric"
-            else -> "modern_clean"
+                ph.type == PlaceholderType.DIAGRAM_NAME -> "baloo"
+            ph.type == PlaceholderType.QUICK_FACT -> "hindi_serif"
+            else -> "hindi_sans"
         }
     }
 
@@ -59,7 +62,8 @@ object SmartPlaceholderEngine {
         ph: TemplatePlaceholder,
         boardW: Float,
         boardH: Float,
-        density: Float
+        density: Float,
+        preferredFont: String? = null
     ): FittedPlaceholderItem {
         val safeW = boardW.coerceAtLeast(320f)
         val safeH = boardH.coerceAtLeast(240f)

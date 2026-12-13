@@ -60,17 +60,25 @@ object BoardFontCatalog {
         Font(R.font.font_mono_courier, FontWeight.Normal),
         Font(R.font.font_mono_courier, FontWeight.Bold)
     )
+    private val DANBURY_CAPS = FontFamily(
+        Font(R.font.font_danbury_caps, FontWeight.Normal),
+        Font(R.font.font_danbury_caps, FontWeight.Bold)
+    )
+    private val DANBURY_SMALL = FontFamily(
+        Font(R.font.font_danbury_small, FontWeight.Normal),
+        Font(R.font.font_danbury_small, FontWeight.Bold)
+    )
 
     val ALL_FONTS: List<BoardFontSpec> = listOf(
         BoardFontSpec("sans", FontFamily.SansSerif, FontWeight.Normal, FontStyle.Normal, 0.sp, Typeface.NORMAL, "sans-serif"),
-        BoardFontSpec("modern_clean", FontFamily.SansSerif, FontWeight.Medium, FontStyle.Normal, 0.2.sp, Typeface.NORMAL, "sans-serif-medium"),
+        BoardFontSpec("modern_clean", HINDI_SANS, FontWeight.Normal, FontStyle.Normal, 0.15.sp, Typeface.NORMAL, "sans-serif-medium"),
         BoardFontSpec("bold_poster", POSTER_ANTON, FontWeight.Normal, FontStyle.Normal, 0.5.sp, Typeface.BOLD, "sans-serif-black"),
         BoardFontSpec("headline", POSTER_ANTON, FontWeight.Normal, FontStyle.Normal, 0.3.sp, Typeface.BOLD, "sans-serif"),
         BoardFontSpec("minimal", FontFamily.SansSerif, FontWeight.Light, FontStyle.Normal, 0.5.sp, Typeface.NORMAL, "sans-serif-light"),
         BoardFontSpec("condensed", FontFamily.SansSerif, FontWeight.SemiBold, FontStyle.Normal, (-0.4).sp, Typeface.NORMAL, "sans-serif-condensed"),
         BoardFontSpec("condensed_bold", POSTER_ANTON, FontWeight.Normal, FontStyle.Normal, 0.2.sp, Typeface.BOLD, "sans-serif-condensed"),
         BoardFontSpec("wide_spaced", SERIF_CINZEL, FontWeight.Normal, FontStyle.Normal, 1.4.sp, Typeface.NORMAL, "serif"),
-        BoardFontSpec("geometric", FontFamily.SansSerif, FontWeight.SemiBold, FontStyle.Normal, 0.3.sp, Typeface.NORMAL, "sans-serif"),
+        BoardFontSpec("geometric", HINDI_BALOO, FontWeight.Normal, FontStyle.Normal, 0.2.sp, Typeface.BOLD, "sans-serif"),
         BoardFontSpec("whiteboard", HAND_CAVEAT, FontWeight.Normal, FontStyle.Normal, 0.2.sp, Typeface.NORMAL, "casual"),
 
         // Hindi / Devanagari Fonts
@@ -131,7 +139,10 @@ object BoardFontCatalog {
         BoardFontSpec("diagram_tag", FontFamily.SansSerif, FontWeight.SemiBold, FontStyle.Normal, 0.3.sp, Typeface.BOLD, "sans-serif"),
         BoardFontSpec("badge_caps", POSTER_ANTON, FontWeight.Normal, FontStyle.Normal, 0.9.sp, Typeface.BOLD, "sans-serif-black"),
         BoardFontSpec("caption", HAND_CAVEAT, FontWeight.Normal, FontStyle.Normal, 0.2.sp, Typeface.ITALIC, "sans-serif"),
-        BoardFontSpec("neon_display", ANIME_BANGERS, FontWeight.Normal, FontStyle.Normal, 0.9.sp, Typeface.BOLD, "sans-serif-black")
+        BoardFontSpec("neon_display", ANIME_BANGERS, FontWeight.Normal, FontStyle.Normal, 0.9.sp, Typeface.BOLD, "sans-serif-black"),
+        BoardFontSpec("danbury_caps", DANBURY_CAPS, FontWeight.Normal, FontStyle.Normal, 0.4.sp, Typeface.BOLD, "sans-serif"),
+        BoardFontSpec("danbury", DANBURY_CAPS, FontWeight.Normal, FontStyle.Normal, 0.4.sp, Typeface.BOLD, "sans-serif"),
+        BoardFontSpec("danbury_small", DANBURY_SMALL, FontWeight.Normal, FontStyle.Normal, 0.3.sp, Typeface.NORMAL, "sans-serif")
     )
 
     private val byId = ALL_FONTS.associateBy { it.id.lowercase() }
