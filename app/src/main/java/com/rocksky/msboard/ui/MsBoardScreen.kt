@@ -1145,7 +1145,14 @@ fun MsBoardScreen() {
                 mutatePage { it.copy(background = bg, customBackgroundColor = customColorArgb, backgroundBitmap = null) }
             }
             override fun applyQuizTemplateBackground(quizPayload: com.rocksky.msboard.model.QuizSlidePayload?) {
-                val bmp = decodeTemplateBitmapCached(com.rocksky.msboard.R.drawable.ms_quiz_template_bg)
+                val resId = when (quizPayload?.correctOption?.trim()?.uppercase()) {
+                    "A" -> com.rocksky.msboard.R.drawable.ms_quiz_template_ans_a
+                    "B" -> com.rocksky.msboard.R.drawable.ms_quiz_template_ans_b
+                    "C" -> com.rocksky.msboard.R.drawable.ms_quiz_template_ans_c
+                    "D" -> com.rocksky.msboard.R.drawable.ms_quiz_template_ans_d
+                    else -> com.rocksky.msboard.R.drawable.ms_quiz_template_bg
+                }
+                val bmp = decodeTemplateBitmapCached(resId)
                 if (bmp != null) {
                     mutatePage { it.copy(background = BoardBackground.WHITE, customBackgroundColor = null, backgroundBitmap = bmp, quizSlidePayload = quizPayload) }
                 }

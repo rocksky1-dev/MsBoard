@@ -53,7 +53,7 @@ object AiToolRouter {
         "PAGE & TARGETED DELETE RULE (CRITICAL): You have full page tools: list_pages, create_page, open_page/switch_page, rename_page, delete_page(pageNumber). NEVER call clear_page unless the user explicitly asks to clear the whole board! To delete or replace a specific text/word on the board, ALWAYS call replace_or_delete_text(matchText=..., newText=..., deleteOnly=...) so ONLY that matching text is removed or replaced at its exact (x, y) spot! For shapes/strokes/images, use delete_item(itemType, id) or move_item!\n" +
         "50 FONTS & SCREEN-FIT PEN RULE: Always use crisp, proportional pen sizes (width 2.5 to 4.0, NEVER oversized 8+ strokes) and readable text sizes (title 22sp, subtitle 15sp, body 13-14.5sp). You have real bundled TTF fonts across every style: Cursive/Handwriting (cursive, handwriting, calligraphy, signature, notebook), Hindi/Devanagari (hindi, hindi_serif, hindi_bold, baloo), Anime/Manga/Comic (anime, manga, comic, marker, neon_display), Posters/Academic (bold_poster, headline, academic, formal_exam), and Code/Formula (mono, code, typewriter, formula). Automatically pick the best matching font='...' (or use the exact style the user requests, e.g. anime/cursive/hindi) in add_text/add_heading/add_subheading/add_hindi_text! Use set_brush_size(2..32) to increase or decrease pen thickness when needed.\n" +
         "500+ SCIENCE IMAGES RULE: For Class 9-12 Biology, Chemistry, Physics diagrams (heart, nephron, cell, DNA, Rutherford, Daniell cell, lenses, circuits, etc.), call insert_science_image(query, x, y, sizeDp) (or search_science_images first) to place crisp labeled diagrams cleanly!\n" +
-        "QUIZ PPTX GENERATOR RULE (CRITICAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions/slides they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs (A, B, C, D) and call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false_unless_requested, autoExportPptx=false) in ONE call (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! (3) Never add question numbers unless requested, never reveal correct answers on question slides, never add a timer or bottom progress bar, and confirm total question slides, subject/chapter, Quiz Time template, and exported PPTX!\n" +
+        "QUIZ PPTX GENERATOR RULE (CRITICAL — PAIRED QUESTION + ANSWER REVEAL): Whenever the user asks to create a quiz, make a quiz PPT, prepare quiz slides, or generate classroom quiz questions: (1) If the user did NOT specify how many questions they want, ask them how many questions they want BEFORE calling create_quiz_ppt. (2) Once count & topic (or user-provided questions, preserving exact wording) are known, generate the EXACT requested number of unique, verified 4-option MCQs where EVERY item in questionsJson MUST include \"question\", \"optA\", \"optB\", \"optC\", \"optD\", \"answer\" (exact letter \"A\", \"B\", \"C\", or \"D\"), and optional concise \"explanation\" (1 short sentence). Call create_quiz_ppt(topic=..., questionsJson=..., includeAnswerKey=false, autoExportPptx=false) in ONE call (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file). (3) create_quiz_ppt AUTOMATICALLY creates TWO paired slides per question: Slide 1 = clean Question Slide (no answer revealed), Slide 2 (next slide) = identical Answer-Reveal Slide with the Green Glass + Tick template highlighting the exact correct option (A/B/C/D) plus brief answer explanation. Never reveal the answer on the Question slide, never add a timer or bottom progress bar, and confirm total paired slides!\n" +
         "SEQUENTIAL PPT LOCK RULE (CRITICAL — COMPLETE -> VALIDATE -> LOCK -> NEXT SLIDE): Never dump all slide contents onto one page! First build a lightweight slide outline, then process ONE active slide at a time: select template, fill ONLY its named placeholder fields (respecting maxChars), validate & repair, LOCK the slide, and only then advance to the next slide. SMART PPT TEMPLATE SYSTEM RULE (CRITICAL): Whenever the user asks to create a PPT, PowerPoint, or presentation on any topic/subject/class (e.g. 'Create a Class 9 Science PPT about Atoms', 'Human Heart presentation with 3D model'), ALWAYS call create_smart_ppt(topic=..., subject=..., className=..., slidesJson=..., autoExportPptx=false) using MsBoard's structured templates instead of plain slides (set autoExportPptx=true ONLY if user explicitly asks to export/share/send a .pptx file)! Combine all 10 structured templates across slides: tpl_01_topic_intro, tpl_02_key_points, tpl_03_3d_showcase (with model3dQuery), tpl_04_diagram_kp (with diagramQuery), tpl_05_3d_learning (dual 3D models), tpl_06_math_workspace (question_text on left with Question + Given, math_diagram on right, leaving bottom open for teacher solution), plus clean blank backgrounds tpl_11_blue_glass_wave..tpl_15_minimal_academic (slide_title/main_content), tpl_07_process_flowchart (step_1..step_5 + process_summary), tpl_08_comparison (left_title/left_points/right_title/right_points/main_diff), tpl_09_timeline (date_1..5/event_1..5/timeline_summary), tpl_10_chapter_summary (important_concepts/formulas_defs/key_takeaways/remember_this). Map every semantic field accurately: for tpl_03_3d_showcase ALWAYS set model_label='3D' and model_name=<model name>; for tpl_04_diagram_kp ALWAYS set diagram_name and diagramQuery; never exceed maxChars per box; and generate the exact requested slide count (or ask if unspecified).\n" +
         "AI PPT MAKER RULE: ONLY use create_ppt_deck when the user explicitly asks to make a PPT, presentation, or slide deck. Pick the best matching templateId from 54 Science/Math/SST/General templates (e.g. sci_bio_neon, sci_anatomy_crimson, sci_physics_quantum, sci_chem_periodic, math_geom_blueprint, math_trig_navy, math_calc_serif, sst_history_parchment, sst_geo_atlas, sst_polity_navy, sst_econ_slate, dark_pro, light_clean, chalkboard, modern_purple) and call create_ppt_deck(topic, templateId, slidesJson, autoExportPptx=false) with 4-8 crisp slides in ONE call! NEVER set autoExportPptx=true unless user explicitly asks to share/export a .pptx file.\n" +
         "NO DUPLICATES RULE (CRITICAL): NEVER call the same drawing, text, or blueprint tool twice for the same item. Draw each heading, label, diagram, or bullet list ONCE cleanly, then finish.\n" +
@@ -1815,6 +1815,24 @@ object AiToolRouter {
                     val answers = mutableListOf<String>()
                     val totalQ = qArr.length()
 
+                    fun resolveCorrectLetter(rawAns: String, a: String, b: String, c: String, d: String): String {
+                        val up = rawAns.trim().uppercase()
+                        val m = Regex("""\b([ABCD])\b""").find(up)
+                        if (m != null) return m.groupValues[1]
+                        if (up.startsWith("A)") || up.startsWith("A.") || up.startsWith("OPTION A")) return "A"
+                        if (up.startsWith("B)") || up.startsWith("B.") || up.startsWith("OPTION B")) return "B"
+                        if (up.startsWith("C)") || up.startsWith("C.") || up.startsWith("OPTION C")) return "C"
+                        if (up.startsWith("D)") || up.startsWith("D.") || up.startsWith("OPTION D")) return "D"
+                        val low = rawAns.trim().lowercase()
+                        return when {
+                            low.isNotEmpty() && a.lowercase().contains(low) -> "A"
+                            low.isNotEmpty() && b.lowercase().contains(low) -> "B"
+                            low.isNotEmpty() && c.lowercase().contains(low) -> "C"
+                            low.isNotEmpty() && d.lowercase().contains(low) -> "D"
+                            else -> "A"
+                        }
+                    }
+
                     for (i in 0 until totalQ) {
                         val qObj = qArr.optJSONObject(i) ?: continue
                         val qText = cleanBoardText(qObj.optString("question", "Question ${i + 1}"))
@@ -1822,16 +1840,10 @@ object AiToolRouter {
                         val optB = cleanOptText(qObj.optString("optB", qObj.optString("b", "Option B")))
                         val optC = cleanOptText(qObj.optString("optC", qObj.optString("c", "Option C")))
                         val optD = cleanOptText(qObj.optString("optD", qObj.optString("d", "Option D")))
-                        val ans = qObj.optString("answer", "").trim()
-                        if (ans.isNotEmpty()) answers.add("${i + 1}. $ans")
-
-                        if (i == 0 && currentEmpty) {
-                            actions.renamePage("Quiz ${i + 1}")
-                        } else {
-                            actions.createPage("Quiz ${i + 1}")
-                        }
-                        val payload = com.rocksky.msboard.model.QuizSlidePayload(qText, optA, optB, optC, optD)
-                        actions.applyQuizTemplateBackground(payload)
+                        val ansRaw = qObj.optString("answer", "").trim()
+                        val explanation = cleanBoardText(qObj.optString("explanation", "")).trim()
+                        val correctLetter = resolveCorrectLetter(ansRaw, optA, optB, optC, optD)
+                        answers.add("${i + 1}. $correctLetter")
 
                         val qSizeSp = when {
                             qText.length > 160 -> 15.5f
@@ -1840,34 +1852,62 @@ object AiToolRouter {
                         }
                         val qWrapped = wrapLine(qText, if (qSizeSp <= 16f) 66 else 54)
                         val qLines = qWrapped.lines().size
-                        val qY = fitTop + fitH * (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
-                        val qX = fitLeft + fitW * 0.088f
                         val qNormY = (if (qLines >= 3) 0.255f else if (qLines == 2) 0.290f else 0.325f)
-                        actions.addTextDirect(
-                            qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "baloo",
-                            maxWidthPx = fitW * 0.82f,
-                            slideNormX = 0.088f, slideNormY = qNormY, slideNormW = 0.82f, slideBaseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f),
-                            placeholderId = "question"
-                        )
+                        val qY = fitTop + fitH * qNormY
+                        val qX = fitLeft + fitW * 0.088f
+                        val baseSc = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f)
 
-                        fun drawOpt(optTxt: String, normX: Float, normY: Float, phId: String) {
-                            val sp = when {
-                                optTxt.length > 42 -> 12.5f
-                                optTxt.length > 26 -> 14.5f
-                                else -> 16.5f
-                            }
-                            val wrapped = wrapLine(optTxt, if (sp <= 13f) 32 else 25)
+                        fun populateQuizTexts(revealLetter: String?) {
                             actions.addTextDirect(
-                                wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), Color(0xFF0F172A), sp, false, null, "hindi_sans",
-                                maxWidthPx = fitW * 0.31f,
-                                slideNormX = normX, slideNormY = normY, slideNormW = 0.31f, slideBaseScale = minOf(fitW / 1280f, fitH / 720f).coerceAtLeast(0.1f),
-                                placeholderId = phId
+                                qWrapped, Offset(qX, qY), Color(0xFF0F172A), qSizeSp, true, null, "baloo",
+                                maxWidthPx = fitW * 0.82f,
+                                slideNormX = 0.088f, slideNormY = qNormY, slideNormW = 0.82f, slideBaseScale = baseSc,
+                                placeholderId = "question"
                             )
+                            fun drawOpt(optTxt: String, normX: Float, normY: Float, phId: String, optLetter: String) {
+                                val sp = when {
+                                    optTxt.length > 40 -> 12.2f
+                                    optTxt.length > 24 -> 14.2f
+                                    else -> 16.0f
+                                }
+                                val wrapped = wrapLine(optTxt, if (sp <= 13f) 28 else 22)
+                                val isCorrectOpt = revealLetter == optLetter
+                                val txtCol = if (isCorrectOpt) Color(0xFF065F46) else Color(0xFF0F172A)
+                                actions.addTextDirect(
+                                    wrapped, Offset(fitLeft + fitW * normX, fitTop + fitH * normY), txtCol, sp, isCorrectOpt, null, "hindi_sans",
+                                    maxWidthPx = fitW * 0.275f,
+                                    slideNormX = normX, slideNormY = normY, slideNormW = 0.275f, slideBaseScale = baseSc,
+                                    placeholderId = phId
+                                )
+                            }
+                            drawOpt(optA, 0.152f, 0.590f, "opt_a", "A")
+                            drawOpt(optB, 0.608f, 0.590f, "opt_b", "B")
+                            drawOpt(optC, 0.152f, 0.732f, "opt_c", "C")
+                            drawOpt(optD, 0.608f, 0.732f, "opt_d", "D")
                         }
-                        drawOpt(optA, 0.152f, 0.590f, "opt_a")
-                        drawOpt(optB, 0.608f, 0.590f, "opt_b")
-                        drawOpt(optC, 0.152f, 0.732f, "opt_c")
-                        drawOpt(optD, 0.608f, 0.732f, "opt_d")
+
+                        // Slide 1: Question Slide (no answer revealed)
+                        if (i == 0 && currentEmpty) {
+                            actions.renamePage("Quiz ${i + 1}")
+                        } else {
+                            actions.createPage("Quiz ${i + 1}")
+                        }
+                        val qPayload = com.rocksky.msboard.model.QuizSlidePayload(qText, optA, optB, optC, optD, correctOption = null)
+                        actions.applyQuizTemplateBackground(qPayload)
+                        populateQuizTexts(revealLetter = null)
+
+                        // Slide 2: Exact Duplicate Answer-Reveal Slide (Green Glass + Tick on correctOption)
+                        actions.createPage("Quiz ${i + 1} • Answer")
+                        val ansPayload = com.rocksky.msboard.model.QuizSlidePayload(qText, optA, optB, optC, optD, correctOption = correctLetter)
+                        actions.applyQuizTemplateBackground(ansPayload)
+                        populateQuizTexts(revealLetter = correctLetter)
+                        val ansSummary = if (explanation.isNotEmpty()) "Answer: Option $correctLetter — $explanation" else "Correct Answer: Option $correctLetter"
+                        actions.addTextDirect(
+                            ansSummary, Offset(fitLeft + fitW * 0.12f, fitTop + fitH * 0.855f), Color(0xFF065F46), 13.5f, true, Color(0xFFD1FAE5), "hindi_sans",
+                            maxWidthPx = fitW * 0.76f,
+                            slideNormX = 0.12f, slideNormY = 0.855f, slideNormW = 0.76f, slideBaseScale = baseSc,
+                            placeholderId = "answer_banner"
+                        )
                     }
 
                     if (includeAnswerKey && answers.isNotEmpty()) {
@@ -2010,7 +2050,7 @@ object AiToolRouter {
                                 q,
                                 fieldMap["diagram_name"],
                                 session?.topic,
-                                fieldMap["kp_1"]?.split(Regex("\s+"))?.take(3)?.joinToString(" ")
+                                fieldMap["kp_1"]?.split(Regex("""\s+"""))?.take(3)?.joinToString(" ")
                             ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                             var placedDiag: String? = null
                             for (dq in diagFallback) {
@@ -2240,7 +2280,7 @@ object AiToolRouter {
                                         q,
                                         fieldMap["diagram_name"],
                                         topic,
-                                        fieldMap["kp_1"]?.split(Regex("\s+"))?.take(3)?.joinToString(" ")
+                                        fieldMap["kp_1"]?.split(Regex("""\s+"""))?.take(3)?.joinToString(" ")
                                     ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                                     var placedDiag: String? = null
                                     for (dq in diagFallback) {

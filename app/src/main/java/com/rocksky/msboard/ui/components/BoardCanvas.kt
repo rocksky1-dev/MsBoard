@@ -590,6 +590,11 @@ fun BoardCanvas(
                 )
         ) {
             val cachedBgBitmap = remember(page.backgroundBitmap) { page.backgroundBitmap?.asImageBitmap() }
+            val ambientBgBitmap = remember(page.backgroundBitmap) {
+                page.backgroundBitmap?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }?.let { bmp ->
+                    runCatching { android.graphics.Bitmap.createScaledBitmap(bmp, 24, 14, true).asImageBitmap() }.getOrNull()
+                }
+            }
             val density = LocalDensity.current
             val slideFitRect = remember(cachedBgBitmap, canvasSizePx) {
                 val imgBmp = cachedBgBitmap
@@ -606,7 +611,29 @@ fun BoardCanvas(
                 }
             }
 
-            // Inserted Images & Attached Maps (underneath ink so 1-finger writes on top!)
+            // Layer 0.5: Ambient Edge-Fill + Exact Aspect-Fitted PPT / PDF Slide Background (0% stretch, 0% crop)
+            if (cachedBgBitmap != null && slideFitRect != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (ambientBgBitmap != null && canvasSizePx.width > 0 && canvasSizePx.height > 0) {
+                        drawImage(
+                            image = ambientBgBitmap,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = canvasSizePx,
+                            alpha = 0.90f,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                        )
+                        drawRect(color = Color.White.copy(alpha = 0.14f))
+                    }
+                    drawImage(
+                        image = cachedBgBitmap,
+                        dstOffset = IntOffset(slideFitRect[0], slideFitRect[1]),
+                        dstSize = IntSize(slideFitRect[2], slideFitRect[3]),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                    )
+                }
+            }
+
+            // Inserted Images & Attached Maps (rendered ABOVE slide background and underneath ink)
             page.images.forEach { img ->
                 key(img.id) {
                 val cachedImageBitmap = remember(img.bitmap) { img.bitmap.asImageBitmap() }
@@ -648,17 +675,6 @@ fun BoardCanvas(
                     contentScale = ContentScale.Fit,
                     modifier = imgModifier
                 )
-                }
-            }
-
-            // Layer 0.5: Aspect-fitted PPT / PDF Slide Background (above bottom dock, never stretched)
-            if (cachedBgBitmap != null && slideFitRect != null) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawImage(
-                        image = cachedBgBitmap,
-                        dstOffset = IntOffset(slideFitRect[0], slideFitRect[1]),
-                        dstSize = IntSize(slideFitRect[2], slideFitRect[3])
-                    )
                 }
             }
 

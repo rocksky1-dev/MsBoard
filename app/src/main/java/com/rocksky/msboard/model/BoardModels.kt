@@ -242,7 +242,8 @@ data class QuizSlidePayload(
     val optA: String,
     val optB: String,
     val optC: String,
-    val optD: String
+    val optD: String,
+    val correctOption: String? = null
 )
 
 data class TemplateSlidePayload(
