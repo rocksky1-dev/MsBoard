@@ -912,6 +912,7 @@ fun BoardCanvas(
                     val wMod = mod.width(with(density) { liveMaxW.toDp() })
                     if (liveMaxH > 0f) wMod.heightIn(max = with(density) { liveMaxH.toDp() }) else wMod
                 } else mod.widthIn(max = 680.dp)
+                val isBadgeNum = item.placeholderId?.startsWith("q_num_") == true || item.placeholderId?.startsWith("ans_num_") == true
                 Text(
                     text = item.text,
                     color = item.color,
@@ -921,7 +922,8 @@ fun BoardCanvas(
                     fontStyle = fontSpec.style,
                     letterSpacing = fontSpec.letterSpacing,
                     textAlign = if (item.textAlign == "center") androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    softWrap = !isBadgeNum,
+                    overflow = if (isBadgeNum) androidx.compose.ui.text.style.TextOverflow.Visible else androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = androidx.compose.ui.text.TextStyle(
                         lineHeight = (liveFontSp * 1.15f).sp
                     ),

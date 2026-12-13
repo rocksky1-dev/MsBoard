@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -1109,7 +1110,8 @@ fun MsBoardScreen() {
             override fun drawText(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String) {
                 val cleanTxt = AiToolRouter.cleanMathAndMarkup(text)
                 val hasLightBg = bgColor != null && (0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue) > 0.5f
-                val safeColor = adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
+                val isBadgeNum = placeholderId?.startsWith("q_num_") == true || placeholderId?.startsWith("ans_num_") == true
+                val safeColor = if (isBadgeNum) color else adaptColorForBoard(color, pages[currentPageIdx], hasLightCardBg = hasLightBg)
                 aiAnimator.enqueueText(BoardTextItem(System.nanoTime(), cleanTxt, position, safeColor, fontSizeSp, bold, bgColor, fontStyleName = fontStyleName))
             }
             override fun addTextDirect(text: String, position: Offset, color: Color, fontSizeSp: Float, bold: Boolean, bgColor: Color?, fontStyleName: String, maxWidthPx: Float, maxHeightPx: Float, textAlign: String, slideNormX: Float?, slideNormY: Float?, slideNormW: Float?, slideNormH: Float?, slideBaseScale: Float, placeholderId: String?) {
@@ -4579,9 +4581,7 @@ private fun BoxScope.MsPagesDrawerPopup(
             userScrollEnabled = draggingPageId == null,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(pages, key = { p -> p.id }) { p ->
-                val idx = pages.indexOfFirst { it.id == p.id }
-                if (idx < 0) return@items
+            itemsIndexed(pages, key = { idx, p -> "${p.id}_$idx" }) { idx, p ->
                 val isDragging = draggingPageId == p.id
                 val isActive = idx == latestCurrentIdx
                 val scaleAnim by animateFloatAsState(
@@ -4589,14 +4589,14 @@ private fun BoxScope.MsPagesDrawerPopup(
                     animationSpec = spring(dampingRatio = 0.85f, stiffness = 1200f),
                     label = "page_drag_scale"
                 )
-                val thumbKey = "${p.id}_${p.strokes.size}_${p.backgroundBitmap?.hashCode() ?: 0}_${p.background.name}_${p.customBackgroundColor ?: 0}_${p.images.size}_${p.textItems.size}"
-                val pageSnap = remember(thumbKey) {
-                    p.copy(
-                        strokes = p.strokes.toList(),
-                        textItems = p.textItems.toList(),
-                        images = p.images.toList()
-                    )
+                val thumbKey = "${p.id}_${idx}_${p.strokes.size}_${p.backgroundBitmap?.hashCode() ?: 0}_${p.background.name}_${p.customBackgroundColor ?: 0}"
+                val bgBmpRef = p.backgroundBitmap
+                val bgColorInt = p.customBackgroundColor ?: when (p.background) {
+                    BoardBackground.DARK_SLATE -> 0xFF0F172A.toInt()
+                    BoardBackground.BLACKBOARD -> 0xFF0F2419.toInt()
+                    else -> 0xFFFFFFFF.toInt()
                 }
+                val strokesSnap = remember(thumbKey) { p.strokes.take(40) }
                 val previewBmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
                     initialValue = thumbCache.get(thumbKey),
                     key1 = thumbKey
@@ -4610,10 +4610,39 @@ private fun BoxScope.MsPagesDrawerPopup(
                         try {
                             val bmp = Bitmap.createBitmap(160, 90, Bitmap.Config.RGB_565)
                             val c = android.graphics.Canvas(bmp)
-                            c.save()
-                            c.scale(160f / 1280f, 90f / 720f)
-                            BoardExporter.drawPageToCanvas(c, pageSnap, 1280, 720)
-                            c.restore()
+                            c.drawColor(bgColorInt)
+                            if (bgBmpRef != null && !bgBmpRef.isRecycled) {
+                                runCatching {
+                                    val bw = bgBmpRef.width.toFloat().coerceAtLeast(1f)
+                                    val bh = bgBmpRef.height.toFloat().coerceAtLeast(1f)
+                                    val sc = minOf(160f / bw, 90f / bh)
+                                    val dw = (bw * sc).toInt().coerceAtLeast(1)
+                                    val dh = (bh * sc).toInt().coerceAtLeast(1)
+                                    val dx = (160 - dw) / 2
+                                    val dy = (90 - dh) / 2
+                                    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                                    c.drawBitmap(bgBmpRef, null, android.graphics.Rect(dx, dy, dx + dw, dy + dh), paint)
+                                }
+                            }
+                            if (strokesSnap.isNotEmpty()) {
+                                val sp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeCap = android.graphics.Paint.Cap.ROUND
+                                    strokeWidth = 2f
+                                }
+                                val sx = 160f / 1280f
+                                val sy = 90f / 720f
+                                for (st in strokesSnap) {
+                                    if (st.points.size < 2) continue
+                                    sp.color = st.color.toArgb()
+                                    val path = android.graphics.Path()
+                                    path.moveTo(st.points.first().x * sx, st.points.first().y * sy)
+                                    for (ptIdx in 1 until st.points.size step 2) {
+                                        path.lineTo(st.points[ptIdx].x * sx, st.points[ptIdx].y * sy)
+                                    }
+                                    c.drawPath(path, sp)
+                                }
+                            }
                             bmp.asImageBitmap()
                         } catch (_: Throwable) {
                             thumbCache.evictAll()
@@ -4631,7 +4660,6 @@ private fun BoxScope.MsPagesDrawerPopup(
 
                 Box(
                     modifier = Modifier
-                        .then(if (!isDragging) Modifier.animateItemPlacement(spring(dampingRatio = 0.85f, stiffness = 520f)) else Modifier)
                         .fillMaxWidth()
                         .height(94.dp)
                         .zIndex(if (isDragging) 10f else 0f)

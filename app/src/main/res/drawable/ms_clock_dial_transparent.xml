@@ -1,7 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="168dp"
-    android:height="168dp"
-    android:viewportWidth="168"
-    android:viewportHeight="168">
-    <!-- Transparent dial: ms_widget_clock_frame.png provides the glassmorphic dial and 12 ticks -->
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#00000000" />
+    <size
+        android:width="168dp"
+        android:height="168dp" />
+</shape>

@@ -331,18 +331,20 @@ object PptTemplateRegistry {
                     id = "q_num_$n",
                     type = PlaceholderType.MODEL_LABEL,
                     sectionName = "Q Number $n",
-                    xNorm = 0.104f,
-                    yNorm = ry + 0.015f,
-                    wNorm = 0.036f,
-                    hNorm = 0.064f,
+                    xNorm = 0.103f,
+                    yNorm = ry + 0.018f,
+                    wNorm = 0.075f,
+                    hNorm = 0.060f,
                     fontFamily = "Danbury Caps",
-                    fontSizePt = 20,
+                    fontSizePt = 16,
                     isBold = true,
                     align = PlaceholderAlign.LEFT,
                     colorHex = "#FFFFFF",
                     maxChars = 4,
                     maxLines = 1,
-                    minFontSizePt = 13
+                    minFontSizePt = 12,
+                    paddingXNorm = 0.0f,
+                    paddingYNorm = 0.0f
                 )
             )
             list.add(
@@ -378,18 +380,20 @@ object PptTemplateRegistry {
                     id = "ans_num_$n",
                     type = PlaceholderType.MODEL_LABEL,
                     sectionName = "Answer Number $n",
-                    xNorm = 0.133f,
-                    yNorm = ry + 0.020f,
-                    wNorm = 0.036f,
-                    hNorm = 0.058f,
+                    xNorm = 0.131f,
+                    yNorm = ry + 0.022f,
+                    wNorm = 0.075f,
+                    hNorm = 0.056f,
                     fontFamily = "Danbury Caps",
-                    fontSizePt = 18,
+                    fontSizePt = 15,
                     isBold = true,
                     align = PlaceholderAlign.LEFT,
                     colorHex = "#FFFFFF",
                     maxChars = 4,
                     maxLines = 1,
-                    minFontSizePt = 12
+                    minFontSizePt = 11,
+                    paddingXNorm = 0.0f,
+                    paddingYNorm = 0.0f
                 )
             )
             list.add(
