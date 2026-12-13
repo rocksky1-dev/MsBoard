@@ -879,7 +879,8 @@ fun BoardCanvas(
                         if (!item.isLocked) onMoveText(item.id, dragAmount)
                     }
                 }
-            val fontSpec = BoardFontCatalog.resolve(item.fontStyleName)
+            val safeFontKey = if (item.fontStyleName.contains("danbury", ignoreCase = true) && item.text.any { it.isDigit() || it in "²³¹⁰⁴⁵⁶⁷⁸⁹°×÷±√πθ₹" }) "geometric" else item.fontStyleName
+            val fontSpec = BoardFontCatalog.resolve(safeFontKey)
             if (item.bgColor != null) {
                 Box(
                     modifier = mod

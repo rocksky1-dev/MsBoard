@@ -1826,7 +1826,7 @@ object AiToolRouter {
                         val rawFitted = spec.placeholders.mapNotNull { ph ->
                             val v = fieldMap[ph.id]?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                             val isNumBadge = ph.id.startsWith("q_num_") || ph.id.startsWith("ans_num_")
-                            val f = if (isNumBadge) "danbury_caps" else prefFont
+                            val f = if (isNumBadge) "geometric" else prefFont
                             com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(v, ph, fitW, fitH, m.density, f)
                         }
                         val (validated, _) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(rawFitted, fitW, fitH, m.density)

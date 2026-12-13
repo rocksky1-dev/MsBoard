@@ -42,18 +42,20 @@ object SmartPlaceholderEngine {
     fun resolveFontStyle(text: String, ph: TemplatePlaceholder, preferredFont: String? = null): String {
         val hasHindi = Regex("[\u0900-\u097F]").containsMatchIn(text)
         if (!hasHindi && !preferredFont.isNullOrBlank()) {
-            return preferredFont.trim()
+            val pf = preferredFont.trim()
+            if (pf.contains("danbury", ignoreCase = true) && text.any { it.isDigit() || it in "²³¹⁰⁴⁵⁶⁷⁸⁹°×÷±√πθ₹" }) return "geometric"
+            return pf
         }
         return when {
             hasHindi && ph.isBold -> "hindi_bold"
             hasHindi -> "hindi_sans"
             ph.type == PlaceholderType.FORMULA || ph.type == PlaceholderType.EQUATION -> "math_serif"
-            ph.type == PlaceholderType.MODEL_LABEL || ph.type == PlaceholderType.TIMELINE_DATE -> "danbury_caps"
+            ph.type == PlaceholderType.MODEL_LABEL || ph.type == PlaceholderType.TIMELINE_DATE -> "geometric"
             ph.type == PlaceholderType.TITLE ||
                 ph.type == PlaceholderType.MODEL_NAME ||
                 ph.type == PlaceholderType.DIAGRAM_NAME -> "baloo"
             ph.type == PlaceholderType.QUICK_FACT -> "hindi_serif"
-            else -> "hindi_sans"
+            else -> "baloo"
         }
     }
 
@@ -84,7 +86,7 @@ object SmartPlaceholderEngine {
             .replace(Regex("\\s+"), " ")
             .trim()
 
-        val fontStyle = resolveFontStyle(cleaned, ph)
+        val fontStyle = resolveFontStyle(cleaned, ph, preferredFont)
         val scaleFactor = (safeH / 720f).coerceIn(0.82f, 1.35f)
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             typeface = BoardFontCatalog.resolveTypeface(fontStyle, ph.isBold)
