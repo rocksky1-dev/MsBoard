@@ -482,6 +482,7 @@ fun MsBoardScreen() {
     val pendingInkBatch = remember { mutableStateListOf<BoardStroke>() }
     val shapePenBatch = remember { mutableStateListOf<BoardStroke>() }
     var shapePenTrigger by remember { mutableIntStateOf(0) }
+    var isShapePenDrawing by remember { mutableStateOf(false) }
     var shapePenToast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(shapePenToast) {
         val current = shapePenToast
@@ -599,10 +600,12 @@ fun MsBoardScreen() {
             else nvidiaModelId
         )
     }
-    LaunchedEffect(shapePenTrigger) {
-        if (shapePenTrigger == 0 || shapePenBatch.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(shapePenTrigger, isShapePenDrawing) {
+        if (shapePenTrigger == 0 || shapePenBatch.isEmpty() || isShapePenDrawing) return@LaunchedEffect
         offlineShapePicker = null
-        delay(420L)
+        // 2-second continuation window + 1-second settle = 3 seconds of drawing inactivity
+        delay(2000L)
+        delay(1000L)
         val batch = shapePenBatch.toList()
         shapePenBatch.clear()
         if (batch.isEmpty()) return@LaunchedEffect
@@ -1912,6 +1915,13 @@ fun MsBoardScreen() {
                 )
             },
             onShapeDetectedCandidate = { orig, recognizedPts -> pendingShapeCandidate = orig to recognizedPts },
+            onPenDrawingStateChanged = { active ->
+                if (activeTool == DockTool.PEN && penInputMode == PenInputMode.SHAPE_PEN) {
+                    isShapePenDrawing = active
+                } else {
+                    isShapePenDrawing = false
+                }
+            },
             onAddStroke = { stroke ->
                 mutatePage(recordUndo = stroke.penStyle != PenStyle.LASER) { cur ->
                     cur.copy(strokes = cur.strokes + stroke)
@@ -2121,6 +2131,25 @@ fun MsBoardScreen() {
                 pages = pages,
                 currentPageIdx = currentPageIdx,
                 mutatePage = { transform -> mutatePage(transform = transform) },
+                onRetry = { failedPicker ->
+                    offlineShapePicker = null
+                    shapePenToast = "__ANALYZING__"
+                    scope.launch {
+                        val outcome = AiShapePenEngine.recognizeAndBuild(
+                            strokes = failedPicker.batchStrokes,
+                            baseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL },
+                            modelId = aiModelId,
+                            apiKey = aiApiKey,
+                            activeColor = activeColor,
+                            strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
+                            isRainbow = isRainbowColor
+                        )
+                        shapePenToast = null
+                        if (outcome is AiShapePenEngine.ShapePenOutcome.OfflineCandidates) {
+                            offlineShapePicker = outcome.state
+                        }
+                    }
+                },
                 onDismiss = { offlineShapePicker = null },
                 onToast = { shapePenToast = it }
             )
@@ -3749,6 +3778,7 @@ private fun OfflineShapePickerOverlay(
     pages: SnapshotStateList<BoardPage>,
     currentPageIdx: Int,
     mutatePage: ((BoardPage) -> BoardPage) -> Unit,
+    onRetry: (AiShapePenEngine.ShapePenOfflineState) -> Unit,
     onDismiss: () -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -3781,26 +3811,54 @@ private fun OfflineShapePickerOverlay(
         )
     }
 
-    // 2. Anchored Side Scrollable 10-Diagram Picker Card (matching user sketch)
+    // 2. Compact Shape AI Preview Card (Top 3 scored, Apply / Retry / Cancel)
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val cardWidthPx = with(density) { 216.dp.toPx() }
-    val cardHeightPx = with(density) { 248.dp.toPx() }
+    var selectedIdx by remember(picker) { mutableIntStateOf(0) }
+    val cardWidthPx = with(density) { 256.dp.toPx() }
+    val cardHeightPx = with(density) { 276.dp.toPx() }
     val rightX = boxL + boxW + 14f
     val placeRight = rightX + cardWidthPx <= boardViewportSize.width - 12f
     val cardX = (if (placeRight) rightX else (boxL - cardWidthPx - 14f)).coerceIn(10f, (boardViewportSize.width - cardWidthPx - 10f).coerceAtLeast(10f))
     val cardY = (boxT + boxH / 2f - cardHeightPx / 2f).coerceIn(10f, (boardViewportSize.height - cardHeightPx - 80f).coerceAtLeast(10f))
 
+    fun applyCandidate(cand: AiShapePenEngine.ShapePenCandidate) {
+        val built = AiShapePenEngine.buildCandidateReplacement(
+            candidateName = cand.name,
+            state = picker,
+            activeColor = activeColor,
+            strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
+            isRainbow = isRainbowColor
+        )
+        val removeIds = picker.batchStrokes.map { it.id }.toSet()
+        val curP = pages[currentPageIdx]
+        val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
+        val adapted = built.map { st ->
+            val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
+            val safeC = when {
+                st.isRainbow -> st.color
+                darkBoard && lum < 0.26f -> Color.White
+                !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
+                else -> st.color
+            }
+            st.copy(color = safeC, isLocked = false)
+        }
+        mutatePage {
+            it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
+        }
+        onDismiss()
+        onToast("${cand.name} (${cand.score}/10)")
+    }
+
     Column(
         modifier = Modifier
             .offset { IntOffset(cardX.toInt(), cardY.toInt()) }
-            .width(216.dp)
-            .height(248.dp)
+            .width(256.dp)
             .shadow(20.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x380EA5E9))
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0F0F7FF))))
             .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF7DD3FC))), RoundedCornerShape(18.dp))
             .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3808,7 +3866,7 @@ private fun OfflineShapePickerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Similar Diagrams (10)",
+                text = "Shape AI (${picker.candidates.size})",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MsColors.InkDark
@@ -3822,51 +3880,35 @@ private fun OfflineShapePickerOverlay(
                 contentAlignment = Alignment.Center
             ) { CloseXIcon(MsColors.InkDark, 10.dp) }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            gridItems(picker.candidates) { cand ->
-                val idx = picker.candidates.indexOf(cand)
-                Column(
+        picker.errorMessage?.let { err ->
+            Text(
+                text = err,
+                fontSize = 9.5.sp,
+                color = Color(0xFFB45309),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFFEF3C7))
+                    .padding(horizontal = 7.dp, vertical = 4.dp)
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            picker.candidates.forEachIndexed { idx, cand ->
+                val isSel = idx == selectedIdx
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .border(if (idx == 0) 1.6.dp else 1.dp, if (idx == 0) Color(0xFF0EA5E9) else Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                        .clickable {
-                            val built = AiShapePenEngine.buildCandidateReplacement(
-                                candidateName = cand.name,
-                                state = picker,
-                                activeColor = activeColor,
-                                strokeWidth = (strokeWidth / canvasZoom.coerceAtLeast(0.0005f)).coerceIn(2f, 24f),
-                                isRainbow = isRainbowColor
-                            )
-                            val removeIds = picker.batchStrokes.map { it.id }.toSet()
-                            val curP = pages[currentPageIdx]
-                            val darkBoard = (curP.background == BoardBackground.DARK_SLATE || curP.background == BoardBackground.BLACKBOARD)
-                            val adapted = built.map { st ->
-                                val lum = 0.299f * st.color.red + 0.587f * st.color.green + 0.114f * st.color.blue
-                                val safeC = when {
-                                    st.isRainbow -> st.color
-                                    darkBoard && lum < 0.26f -> Color.White
-                                    !darkBoard && lum > 0.88f -> Color(0xFF0F172A)
-                                    else -> st.color
-                                }
-                                st.copy(color = safeC)
-                            }
-                            mutatePage {
-                                it.copy(strokes = it.strokes.filterNot { s -> s.id in removeIds } + adapted)
-                            }
-                            onDismiss()
-                            onToast(cand.name)
-                        }
-                        .padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (isSel) Color(0xFFE0F2FE) else Color.White)
+                        .border(if (isSel) 1.5.dp else 1.dp, if (isSel) Color(0xFF0EA5E9) else Color(0xFFE2E8F0), RoundedCornerShape(11.dp))
+                        .clickable { selectedIdx = idx }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Canvas(modifier = Modifier.size(54.dp)) {
+                    Canvas(modifier = Modifier.size(38.dp)) {
                         val allPts = cand.previewStrokes.flatMap { it.points }
                         if (allPts.isNotEmpty()) {
                             var minX = Float.POSITIVE_INFINITY
@@ -3881,7 +3923,7 @@ private fun OfflineShapePickerOverlay(
                             }
                             val bw = (maxX - minX).coerceAtLeast(1f)
                             val bh = (maxY - minY).coerceAtLeast(1f)
-                            val pad = with(density) { 5.dp.toPx() }
+                            val pad = with(density) { 4.dp.toPx() }
                             val availW = (size.width - pad * 2f).coerceAtLeast(8f)
                             val availH = (size.height - pad * 2f).coerceAtLeast(8f)
                             val scale = kotlin.math.min(availW / bw, availH / bh)
@@ -3889,7 +3931,7 @@ private fun OfflineShapePickerOverlay(
                             val bCy = (minY + maxY) * 0.5f
                             val cCx = size.width * 0.5f
                             val cCy = size.height * 0.5f
-                            val strokePx = with(density) { 2.4.dp.toPx() }
+                            val strokePx = with(density) { 2.dp.toPx() }
                             for (st in cand.previewStrokes) {
                                 if (st.points.size < 2) continue
                                 val p = androidx.compose.ui.graphics.Path().apply {
@@ -3906,13 +3948,65 @@ private fun OfflineShapePickerOverlay(
                     }
                     Text(
                         text = cand.name,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
                         color = MsColors.InkDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${cand.score}/10",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (cand.score >= 7.5f) Color(0xFF0369A1) else Color(0xFF475569),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (cand.score >= 7.5f) Color(0xFFBAE6FD) else Color(0xFFF1F5F9))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF0284C7))
+                    .clickable {
+                        picker.candidates.getOrNull(selectedIdx)?.let { applyCandidate(it) }
+                    }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Apply", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(9.dp))
+                    .clickable { onRetry(picker) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Retry", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = MsColors.InkDark)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .clickable { onDismiss() }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Cancel", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF475569))
             }
         }
     }

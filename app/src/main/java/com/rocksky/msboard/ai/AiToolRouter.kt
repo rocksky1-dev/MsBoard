@@ -1968,7 +1968,7 @@ object AiToolRouter {
                         if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM ||
                             ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE ||
                             ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) return@mapNotNull null
-                        val v = fieldMap[ph.id]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val v = resolvePlaceholderField(ph, fieldMap, session?.topic ?: "Topic", diagQuery, model3dQuery)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(v, ph, fitW, fitH, m.density)
                     }
                     val (validated, report) = com.rocksky.msboard.ppt.SmartPlaceholderEngine.validateAndRepairSlide(rawFitted, fitW, fitH, m.density)
@@ -2006,8 +2006,18 @@ object AiToolRouter {
                         if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM || ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE) {
                             val q = diagQuery ?: fieldMap["diagram_name"] ?: session?.topic ?: "diagram"
                             val vbox = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitVisualBox(ph, fitW, fitH, m.density)
-                            actions.insertScienceImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
-                                ?: actions.insertBlueprintImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                            val diagFallback = listOfNotNull(
+                                q,
+                                fieldMap["diagram_name"],
+                                session?.topic,
+                                fieldMap["kp_1"]?.split(Regex("\s+"))?.take(3)?.joinToString(" ")
+                            ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                            var placedDiag: String? = null
+                            for (dq in diagFallback) {
+                                placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                    ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                                if (placedDiag != null) break
+                            }
                         } else if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) {
                             val mq = model3dQuery ?: fieldMap["model_name"] ?: session?.topic ?: "atom"
                             val d = m.density.coerceIn(1f, 4f)
@@ -2170,7 +2180,7 @@ object AiToolRouter {
                             if (ph.type == com.rocksky.msboard.ppt.PlaceholderType.DIAGRAM ||
                                 ph.type == com.rocksky.msboard.ppt.PlaceholderType.IMAGE ||
                                 ph.type == com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D) continue
-                            val rawVal = fieldMap[ph.id] ?: continue
+                            val rawVal = resolvePlaceholderField(ph, fieldMap, topic, diagQuery, model3dQuery) ?: continue
                             if (rawVal.isNotBlank()) {
                                 val fitted = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitTextToPlaceholder(rawVal, ph, fitW, fitH, m.density)
                                 rawFitted.add(fitted)
@@ -2226,8 +2236,18 @@ object AiToolRouter {
                                 com.rocksky.msboard.ppt.PlaceholderType.IMAGE -> {
                                     val q = diagQuery ?: fieldMap["diagram_name"] ?: topic
                                     val vbox = com.rocksky.msboard.ppt.SmartPlaceholderEngine.fitVisualBox(ph, fitW, fitH, m.density)
-                                    actions.insertScienceImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
-                                        ?: actions.insertBlueprintImage(q, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                                    val diagFallback = listOfNotNull(
+                                        q,
+                                        fieldMap["diagram_name"],
+                                        topic,
+                                        fieldMap["kp_1"]?.split(Regex("\s+"))?.take(3)?.joinToString(" ")
+                                    ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                                    var placedDiag: String? = null
+                                    for (dq in diagFallback) {
+                                        placedDiag = actions.insertScienceImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp)
+                                            ?: actions.insertBlueprintImage(dq, fitLeft + vbox.xPx, fitTop + vbox.yPx, vbox.squareSizeDp, true)
+                                        if (placedDiag != null) break
+                                    }
                                 }
                                 com.rocksky.msboard.ppt.PlaceholderType.MODEL_3D -> {
                                     val mq = if (ph.id == "model_2_viewport") (sObj.optString("model3dQuery2", "").ifBlank { fieldMap["model_2_name"] ?: model3dQuery ?: topic }) else if (ph.id == "model_1_viewport") (fieldMap["model_1_name"] ?: model3dQuery ?: topic) else (model3dQuery ?: fieldMap["model_name"] ?: topic)
@@ -2684,6 +2704,45 @@ object AiToolRouter {
             "peach" -> 0xFFFDBA74.toInt()
             "brown" -> 0xFF8B4513.toInt()
             "grey", "gray" -> 0xFF64748B.toInt()
+            else -> null
+        }
+    }
+
+    private fun resolvePlaceholderField(
+        ph: com.rocksky.msboard.ppt.TemplatePlaceholder,
+        fieldMap: Map<String, String>,
+        topic: String,
+        diagQuery: String? = null,
+        model3dQuery: String? = null
+    ): String? {
+        val direct = fieldMap[ph.id]?.trim()?.takeIf { it.isNotEmpty() }
+        if (direct != null) return direct
+        val aliases = when (ph.id) {
+            "diagram_name" -> listOf("diagramName", "diagram_title", "title", "slide_title", "topic_title")
+            "about_diagram" -> listOf("aboutDiagram", "about_topic", "about", "description", "explanation", "summary")
+            "about_topic" -> listOf("aboutTopic", "about", "description", "explanation", "summary", "intro")
+            "topic_title", "slide_title" -> listOf("topic_title", "slide_title", "title", "heading")
+            "quick_fact" -> listOf("quickFact", "fact", "fun_fact", "remember_this")
+            "model_name" -> listOf("modelName", "title", "diagram_name")
+            "main_content" -> listOf("content", "body", "text", "summary")
+            else -> emptyList()
+        }
+        for (a in aliases) {
+            val v = fieldMap[a]?.trim()?.takeIf { it.isNotEmpty() }
+            if (v != null) return v
+        }
+        return when (ph.id) {
+            "diagram_name" -> (diagQuery ?: topic).trim().takeIf { it.isNotEmpty() }
+            "about_diagram" -> {
+                val kpSummary = listOf("kp_1", "kp_2").mapNotNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }.joinToString(". ")
+                val subj = (diagQuery ?: fieldMap["diagram_name"] ?: topic).trim()
+                if (kpSummary.isNotEmpty()) "$subj: $kpSummary." else "Labeled visual overview of $subj."
+            }
+            "about_topic" -> {
+                val kpSummary = listOf("kp_1", "kp_2").mapNotNull { fieldMap[it]?.trim()?.takeIf { s -> s.isNotEmpty() } }.joinToString(". ")
+                if (kpSummary.isNotEmpty()) "$topic — $kpSummary." else "Key concepts and overview of $topic."
+            }
+            "model_name" -> (model3dQuery ?: topic).trim().takeIf { it.isNotEmpty() }
             else -> null
         }
     }

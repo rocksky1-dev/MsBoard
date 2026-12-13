@@ -64,6 +64,7 @@ object AiShapePenEngine {
 
     data class ShapePenCandidate(
         val name: String,
+        val score: Float,
         val previewStrokes: List<BoardStroke>
     )
 
@@ -76,7 +77,8 @@ object AiShapePenEngine {
         val cx: Float,
         val cy: Float,
         val sizePx: Float,
-        val candidates: List<ShapePenCandidate>
+        val candidates: List<ShapePenCandidate>,
+        val errorMessage: String? = null
     )
 
     sealed class ShapePenOutcome {
@@ -106,19 +108,24 @@ object AiShapePenEngine {
         val cy = (minY + maxY) / 2f
         val sizePx = max(w, h).coerceIn(110f, 540f)
 
-        val fastLocalShape = if (strokes.size == 1) detectSingleStrokeKind(strokes.first().points) else null
-        // Online AI path when API key is configured and sketch is multi-stroke or non-basic
-        val aiRankedNames = if (apiKey.isNotBlank() && fastLocalShape == null) {
+        var aiError: String? = null
+        val aiRankedNames = if (apiKey.isBlank()) {
+            aiError = "No API key configured — showing local matches"
+            emptyList()
+        } else {
             val sketchB64 = renderSketchBase64(strokes, minX, minY, w, h)
-            if (sketchB64.isNotBlank()) {
-                runCatching {
-                    recognizeTopMatchesWithAi(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h)
-                }.getOrDefault(emptyList())
-            } else emptyList()
-        } else emptyList()
+            if (sketchB64.isBlank()) {
+                aiError = "Could not capture drawing"
+                emptyList()
+            } else {
+                val res = recognizeTopMatchesWithAiResult(baseUrl, modelId, apiKey, sketchB64, strokes.size, w / h)
+                aiError = res.second
+                res.first
+            }
+        }
 
-        // Always present Top-10 ranked similar diagrams (most similar first, across geometric shapes + 1,170+ blueprints)
-        val candidates = rankTop10Candidates(strokes, w, h, activeColor, isRainbow, aiRankedNames)
+        // Rank up to 3 candidates scored 1.0–10.0 in descending order of geometric + visual similarity
+        val candidates = rankTop3Candidates(strokes, w, h, activeColor, isRainbow, aiRankedNames)
         ShapePenOutcome.OfflineCandidates(
             ShapePenOfflineState(
                 batchStrokes = strokes,
@@ -129,7 +136,8 @@ object AiShapePenEngine {
                 cx = cx,
                 cy = cy,
                 sizePx = sizePx,
-                candidates = candidates
+                candidates = candidates,
+                errorMessage = aiError
             )
         )
     }
@@ -157,7 +165,7 @@ object AiShapePenEngine {
         )
     }
 
-    private fun rankTop10Candidates(
+    private fun rankTop3Candidates(
         strokes: List<BoardStroke>,
         w: Float,
         h: Float,
@@ -245,7 +253,7 @@ object AiShapePenEngine {
         names.clear()
         names.addAll(ordered)
 
-        return names.take(10).map { nm ->
+        return names.take(3).map { nm ->
             val preview = buildStrokesForMatch(
                 name = nm,
                 cx = 50f,
@@ -260,8 +268,88 @@ object AiShapePenEngine {
                 isRainbow = isRainbow,
                 sourceStrokes = strokes
             )
-            ShapePenCandidate(nm, preview)
+            val realScore = computeRealSimilarityScore(strokes, preview, w, h)
+            ShapePenCandidate(nm, realScore, preview)
+        }.sortedByDescending { it.score }
+    }
+
+    private fun computeRealSimilarityScore(
+        origStrokes: List<BoardStroke>,
+        candStrokes: List<BoardStroke>,
+        origW: Float,
+        origH: Float
+    ): Float {
+        val origPts = origStrokes.flatMap { it.points }
+        val candPts = candStrokes.flatMap { it.points }
+        if (origPts.size < 2 || candPts.size < 2) return 1.0f
+
+        val gridN = 28
+        fun rasterize(strokes: List<BoardStroke>): BooleanArray {
+            val pts = strokes.flatMap { it.points }
+            val minX = pts.minOf { it.x }
+            val maxX = pts.maxOf { it.x }
+            val minY = pts.minOf { it.y }
+            val maxY = pts.maxOf { it.y }
+            val w = (maxX - minX).coerceAtLeast(1f)
+            val h = (maxY - minY).coerceAtLeast(1f)
+            val grid = BooleanArray(gridN * gridN)
+            fun mark(gx: Int, gy: Int) {
+                for (dx in -1..1) {
+                    for (dy in -1..1) {
+                        val nx = gx + dx
+                        val ny = gy + dy
+                        if (nx in 0 until gridN && ny in 0 until gridN) {
+                            grid[ny * gridN + nx] = true
+                        }
+                    }
+                }
+            }
+            for (s in strokes) {
+                if (s.points.size < 2) continue
+                for (i in 0 until s.points.lastIndex) {
+                    val a = s.points[i]
+                    val b = s.points[i + 1]
+                    val steps = max(1, (hypot(b.x - a.x, b.y - a.y) / max(w, h) * gridN * 1.5f).toInt())
+                    for (st in 0..steps) {
+                        val t = st.toFloat() / steps.toFloat()
+                        val px = a.x + (b.x - a.x) * t
+                        val py = a.y + (b.y - a.y) * t
+                        val gx = (((px - minX) / w) * (gridN - 1)).toInt().coerceIn(0, gridN - 1)
+                        val gy = (((py - minY) / h) * (gridN - 1)).toInt().coerceIn(0, gridN - 1)
+                        mark(gx, gy)
+                    }
+                }
+            }
+            return grid
         }
+
+        val gOrig = rasterize(origStrokes)
+        val gCand = rasterize(candStrokes)
+        var inter = 0
+        var cOrig = 0
+        var cCand = 0
+        for (i in gOrig.indices) {
+            if (gOrig[i]) cOrig++
+            if (gCand[i]) cCand++
+            if (gOrig[i] && gCand[i]) inter++
+        }
+        val dice = if (cOrig + cCand > 0) (2f * inter.toFloat()) / (cOrig + cCand).toFloat() else 0f
+
+        val cMinX = candPts.minOf { it.x }; val cMaxX = candPts.maxOf { it.x }
+        val cMinY = candPts.minOf { it.y }; val cMaxY = candPts.maxOf { it.y }
+        val candW = (cMaxX - cMinX).coerceAtLeast(1f)
+        val candH = (cMaxY - cMinY).coerceAtLeast(1f)
+        val origAspect = (origW / origH.coerceAtLeast(1f)).coerceIn(0.15f, 6f)
+        val candAspect = (candW / candH).coerceIn(0.15f, 6f)
+        val aspectSim = min(origAspect, candAspect) / max(origAspect, candAspect)
+
+        val origClosed = origStrokes.size == 1 && hypot(origPts.last().x - origPts.first().x, origPts.last().y - origPts.first().y) < max(48f, 0.34f * hypot(origW, origH))
+        val candClosed = candStrokes.size == 1 && hypot(candPts.last().x - candPts.first().x, candPts.last().y - candPts.first().y) < max(8f, 0.34f * hypot(candW, candH))
+        val closureSim = if (origStrokes.size > 1 && candStrokes.size > 1) 0.9f else if (origClosed == candClosed) 1.0f else 0.45f
+
+        val combined = (0.58f * dice + 0.24f * aspectSim + 0.18f * closureSim).coerceIn(0f, 1f)
+        val rawScore = 1.0f + 9.0f * combined
+        return (kotlin.math.round(rawScore * 10f) / 10f).coerceIn(1.0f, 10.0f)
     }
 
     private fun renderSketchBase64(
@@ -271,8 +359,8 @@ object AiShapePenEngine {
         w: Float,
         h: Float
     ): String {
-        val dim = 280
-        val pad = 26f
+        val dim = 320
+        val pad = 14f
         val scale = (dim - pad * 2f) / max(w, h).coerceAtLeast(1f)
         val ox = (dim - w * scale) / 2f - minX * scale
         val oy = (dim - h * scale) / 2f - minY * scale
@@ -301,14 +389,14 @@ object AiShapePenEngine {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun recognizeTopMatchesWithAi(
+    private fun recognizeTopMatchesWithAiResult(
         baseUrl: String,
         modelId: String,
         apiKey: String,
         sketchB64: String,
         strokeCount: Int,
         aspect: Float
-    ): List<String> {
+    ): Pair<List<String>, String?> {
         val cleanKey = apiKey.trim()
         val cleanModel = modelId.ifBlank { AiToolRouter.DEFAULT_MODEL_ID }.trim()
         val isGemini = if (cleanKey.startsWith("nvapi-") || cleanModel.contains("/")) {
@@ -319,11 +407,12 @@ object AiShapePenEngine {
                 baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
         }
 
-        val promptText = "Do NOT output <think> or explanations. Look closely at this hand-drawn sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
-            "Reply with ONLY 6 comma-separated best matching names ordered from MOST similar (#1) to least similar (#6), " +
-            "choosing from geometric shapes or real-world objects/diagrams in this catalog: $CATALOG_NAMES"
+        val promptText = "Do NOT output <think> or explanations. Look closely at this tightly cropped hand-drawn sketch ($strokeCount stroke(s), aspect=${"%.2f".format(aspect)}). " +
+            "Identify the intended shape or diagram and reply with ONLY up to 3 comma-separated best matching names ordered from MOST similar (#1) to least similar (#3), " +
+            "choosing from geometric shapes or diagrams in this catalog: $CATALOG_NAMES"
 
         var rawAnswer = ""
+        var lastErr: String? = null
         if (isGemini) {
             val normGm = cleanModel.removePrefix("models/").trim()
             val gmList = if (normGm.isNotBlank() && !normGm.contains("/")) {
@@ -355,25 +444,33 @@ object AiShapePenEngine {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 3500
+                    connectTimeout = 2500
                     readTimeout = 5500
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-                conn.disconnect()
-                if (code in 200..299) {
-                    val text = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)
-                        ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
-                        ?.optString("text", "") ?: ""
-                    if (text.isNotBlank()) {
-                        rawAnswer = text
-                        break
+                try {
+                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+                    conn.disconnect()
+                    if (code in 200..299) {
+                        val text = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)
+                            ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
+                            ?.optString("text", "") ?: ""
+                        if (text.isNotBlank()) {
+                            rawAnswer = text
+                            lastErr = null
+                            break
+                        }
+                    } else {
+                        lastErr = "Vision AI error (HTTP $code) — showing local matches"
                     }
+                    if (code != 404 && code != 429 && code != 503) break
+                } catch (e: Exception) {
+                    runCatching { conn.disconnect() }
+                    lastErr = "Network error (${e.javaClass.simpleName}) — showing local matches"
                 }
-                if (code != 404 && code != 429 && code != 503) break
             }
         } else {
             val rawBase = baseUrl.ifBlank { AiToolRouter.DEFAULT_BASE_URL }.trimEnd('/')
@@ -405,11 +502,11 @@ object AiShapePenEngine {
                     )
                 var code = 0
                 var resp = ""
-                run {
+                try {
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 4500
-                        readTimeout = 9000
+                        connectTimeout = 2500
+                        readTimeout = 5500
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer $cleanKey")
@@ -418,24 +515,29 @@ object AiShapePenEngine {
                     code = conn.responseCode
                     resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
                     conn.disconnect()
-                }
-                if (code in 200..299) {
-                    val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
-                    val contentStr = msgObj?.optString("content", "")?.takeIf { it != "null" }.orEmpty()
-                    val reasonStr = msgObj?.optString("reasoning_content", "")?.takeIf { it != "null" }.orEmpty()
-                    val stripped = (if (contentStr.isNotBlank()) contentStr else reasonStr)
-                        .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
-                        .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
-                        .trim()
-                    if (stripped.isNotBlank()) {
-                        rawAnswer = stripped
-                        break
+                    if (code in 200..299) {
+                        val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                        val contentStr = msgObj?.optString("content", "")?.takeIf { it != "null" }.orEmpty()
+                        val reasonStr = msgObj?.optString("reasoning_content", "")?.takeIf { it != "null" }.orEmpty()
+                        val stripped = (if (contentStr.isNotBlank()) contentStr else reasonStr)
+                            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                            .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
+                            .trim()
+                        if (stripped.isNotBlank()) {
+                            rawAnswer = stripped
+                            lastErr = null
+                            break
+                        }
+                    } else {
+                        lastErr = "Vision AI error (HTTP $code) — showing local matches"
                     }
+                } catch (e: Exception) {
+                    lastErr = "Network error (${e.javaClass.simpleName}) — showing local matches"
                 }
             }
         }
 
-        if (rawAnswer.isBlank()) return emptyList()
+        if (rawAnswer.isBlank()) return emptyList<String>() to (lastErr ?: "No match from Vision AI — showing local matches")
         val catalogList = CATALOG_NAMES.split(",").map { it.trim() }.filter { it.isNotBlank() }
         val catalogMap = catalogList.associateBy { it.lowercase() }
         val bannedWords = listOf("looking", "scan", "catalog", "think", "because", "seems", "appears", "the top", "define", "yes", "no")
@@ -454,7 +556,7 @@ object AiShapePenEngine {
             }
             if (!resolved.isNullOrBlank()) out.add(resolved)
         }
-        return out.distinctBy { it.lowercase() }.take(8)
+        return out.distinctBy { it.lowercase() }.take(3) to null
     }
 
     private fun detectSingleStrokeKind(raw: List<Offset>): ShapeKind? {

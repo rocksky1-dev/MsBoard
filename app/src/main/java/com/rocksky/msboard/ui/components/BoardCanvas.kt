@@ -132,6 +132,7 @@ fun BoardCanvas(
     onScaleStroke: (Long, Float) -> Unit,
     onTransformSelectedStrokes: (Set<Long>, Offset, Float, Float) -> Unit = { _, _, _, _ -> },
     onAddStroke: (BoardStroke) -> Unit,
+    onPenDrawingStateChanged: (Boolean) -> Unit = {},
     onShapeDetectedCandidate: (BoardStroke, List<Offset>) -> Unit,
     onEraseAt: (Offset, Float) -> Unit,
     onExpireLasers: (Long) -> Unit,
@@ -203,6 +204,7 @@ fun BoardCanvas(
     val onScaleStrokeState by rememberUpdatedState(onScaleStroke)
     val onTransformSelectedStrokesState by rememberUpdatedState(onTransformSelectedStrokes)
     val onAddStrokeState by rememberUpdatedState(onAddStroke)
+    val onPenDrawingStateChangedState by rememberUpdatedState(onPenDrawingStateChanged)
     val onShapeCandidateState by rememberUpdatedState(onShapeDetectedCandidate)
     val onEraseAtState by rememberUpdatedState(onEraseAt)
     val onMoveImageState by rememberUpdatedState(onMoveImage)
@@ -277,6 +279,7 @@ fun BoardCanvas(
                     } else {
                         when (currentToolState) {
                             DockTool.PEN -> {
+                                onPenDrawingStateChangedState(true)
                                 activeMultiStrokes.clear()
                                 activePoints.clear()
                                 activePointWidths.clear()
@@ -506,6 +509,9 @@ fun BoardCanvas(
                         }
                     } while (event.changes.any { it.pressed })
 
+                    if (currentToolState == DockTool.PEN) {
+                        onPenDrawingStateChangedState(false)
+                    }
                     palmEraserCenter = null
                     activeEraserCenter = null
 
