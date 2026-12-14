@@ -87,7 +87,6 @@ fun SettingsPopup(
     onToggleAutoSave: (Boolean) -> Unit,
     onSaveAiConfig: (String, String, String) -> Unit,
     onOpenCustomizeUi: () -> Unit = {},
-    onSetWallpaper: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -323,30 +322,6 @@ fun SettingsPopup(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text("Customize", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.6.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onSetWallpaper)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SettingsIcon(BlueAccent, sizeDp = 19.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Set Wallpaper", color = NavyText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Apply MsBoard glass wallpaper to device.", color = Color(0xFF64748B), fontSize = 10.5.sp)
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text("Set Wallpaper", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
             }
         }
 

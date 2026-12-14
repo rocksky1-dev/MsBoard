@@ -1080,22 +1080,29 @@ private fun DrawScope.drawGlowingSelectionBox(b: StrokeBounds, zoom: Float) {
     val z = zoom.coerceAtLeast(0.15f)
     val tl = Offset(b.left, b.top)
     val sz = Size(b.right - b.left, b.bottom - b.top)
-    drawRect(
-        color = Color(0x2838BDF8),
+    val cr = androidx.compose.ui.geometry.CornerRadius(6f / z, 6f / z)
+    // Smooth outer neon cyan glow
+    drawRoundRect(
+        color = Color(0x2E00E5FF),
         topLeft = tl,
         size = sz,
-        style = Stroke(width = 8f / z)
+        cornerRadius = cr,
+        style = Stroke(width = 12f / z, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
-    drawRect(
-        color = Color(0xFF0EA5E9),
+    // Crisp bright cyan dashed outline
+    drawRoundRect(
+        color = Color(0xFF00D2FF),
         topLeft = tl,
         size = sz,
+        cornerRadius = cr,
         style = Stroke(
-            width = 2.4f / z,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f / z, 8f / z), 0f)
+            width = 2.6f / z,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f / z, 7f / z), 0f)
         )
     )
-    val r = 9f / z
+    val r = 8.5f / z
     val corners = listOf(
         Offset(b.left, b.top),
         Offset(b.right, b.top),
@@ -1103,9 +1110,9 @@ private fun DrawScope.drawGlowingSelectionBox(b: StrokeBounds, zoom: Float) {
         Offset(b.right, b.bottom)
     )
     for (c in corners) {
-        drawCircle(Color(0x5538BDF8), radius = r * 1.6f, center = c)
-        drawCircle(Color.White, radius = r, center = c)
-        drawCircle(Color(0xFF0284C7), radius = r, center = c, style = Stroke(width = 2.5f / z))
+        drawCircle(Color(0x5500E5FF), radius = r * 2.1f, center = c)
+        drawCircle(Color(0xFF0EA5E9), radius = r * 1.15f, center = c)
+        drawCircle(Color.White, radius = r * 0.88f, center = c)
     }
 }
 

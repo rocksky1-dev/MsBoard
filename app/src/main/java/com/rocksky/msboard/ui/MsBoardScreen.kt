@@ -199,6 +199,7 @@ import com.rocksky.msboard.ui.tools.PerfectCircleBoardOverlay
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
 import com.rocksky.msboard.ui.tools.PeriodicTableHelper
 import com.rocksky.msboard.ui.tools.PeriodicTableOverlay
+import com.rocksky.msboard.ui.tools.ScienceLabOverlay
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
 import com.rocksky.msboard.ui.tools.StopwatchToolWindow
@@ -369,17 +370,57 @@ fun MsBoardScreen() {
     var currentPageIdx by remember { mutableIntStateOf(0) }
 
     var activeTool by remember { mutableStateOf(DockTool.PEN) }
-    var penStyle by remember { mutableStateOf(PenStyle.NORMAL) }
+    var penStyle by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "pref_pen_style").let { saved ->
+                PenStyle.values().firstOrNull { it.name == saved } ?: PenStyle.NORMAL
+            }
+        )
+    }
     var penInputMode by remember { mutableStateOf(PenInputMode.NORMAL) }
     var highlightBlinkEnabled by remember { mutableStateOf(true) }
     var pendingShapeCandidate by remember { mutableStateOf<Pair<BoardStroke, List<Offset>>?>(null) }
-    var activeColor by remember { mutableStateOf(Color.White) }
-    var isRainbowColor by remember { mutableStateOf(false) }
+    var activeColor by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "pref_pen_color").toIntOrNull()?.let { Color(it) } ?: Color.White
+        )
+    }
+    var isRainbowColor by remember {
+        mutableStateOf(BoardRepository.loadConfig(context, "pref_pen_rainbow") == "true")
+    }
     val recentColors = remember { mutableStateListOf<Color>() }
-    var strokeWidth by remember { mutableFloatStateOf(5f) }
-    var penOpacity by remember { mutableFloatStateOf(1f) }
-    var eraserMode by remember { mutableStateOf(EraserMode.MEDIUM) }
-    var eraserRadiusPx by remember { mutableFloatStateOf(38f) }
+    var strokeWidth by remember {
+        mutableFloatStateOf(
+            BoardRepository.loadConfig(context, "pref_pen_width").toFloatOrNull()?.coerceIn(1f, 80f) ?: 5f
+        )
+    }
+    var penOpacity by remember {
+        mutableFloatStateOf(
+            BoardRepository.loadConfig(context, "pref_pen_opacity").toFloatOrNull()?.coerceIn(0.1f, 1f) ?: 1f
+        )
+    }
+    var eraserMode by remember {
+        mutableStateOf(
+            BoardRepository.loadConfig(context, "pref_eraser_mode").let { saved ->
+                EraserMode.values().firstOrNull { it.name == saved } ?: EraserMode.MEDIUM
+            }
+        )
+    }
+    var eraserRadiusPx by remember {
+        mutableFloatStateOf(
+            BoardRepository.loadConfig(context, "pref_eraser_radius").toFloatOrNull()?.coerceIn(8f, 200f) ?: 38f
+        )
+    }
+
+    LaunchedEffect(activeColor, isRainbowColor, strokeWidth, penOpacity, penStyle, eraserRadiusPx, eraserMode) {
+        BoardRepository.saveConfig(context, "pref_pen_color", activeColor.toArgb().toString())
+        BoardRepository.saveConfig(context, "pref_pen_rainbow", isRainbowColor.toString())
+        BoardRepository.saveConfig(context, "pref_pen_width", strokeWidth.toString())
+        BoardRepository.saveConfig(context, "pref_pen_opacity", penOpacity.toString())
+        BoardRepository.saveConfig(context, "pref_pen_style", penStyle.name)
+        BoardRepository.saveConfig(context, "pref_eraser_radius", eraserRadiusPx.toString())
+        BoardRepository.saveConfig(context, "pref_eraser_mode", eraserMode.name)
+    }
     var eraserSizePreviewActive by remember { mutableStateOf(false) }
     var activeShapeKind by remember { mutableStateOf(ShapeKind.RECTANGLE) }
     var shapeDashed by remember { mutableStateOf(false) }
@@ -415,6 +456,7 @@ fun MsBoardScreen() {
     var showCaptureWin by remember { mutableStateOf(false) }
     var showPerfectCircle by remember { mutableStateOf(false) }
     var showPeriodicTable by remember { mutableStateOf(false) }
+    var showScienceLab by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
@@ -1586,6 +1628,8 @@ fun MsBoardScreen() {
                     "perfect_circle" -> showPerfectCircle = true
                     "periodic_table" -> showPeriodicTable = true
                     "close_periodic_table" -> showPeriodicTable = false
+                    "science_lab" -> showScienceLab = true
+                    "close_science_lab" -> showScienceLab = false
                     "capture" -> showCaptureWin = true
                     "ruler" -> showRuler = !showRuler
                     "protractor" -> showProtractor = !showProtractor
@@ -2431,6 +2475,11 @@ fun MsBoardScreen() {
                 onClose = { showPeriodicTable = false }
             )
         }
+        if (showScienceLab) {
+            ScienceLabOverlay(
+                onClose = { showScienceLab = false }
+            )
+        }
 
         if (showPerfectCircle) {
             val curBg = pages[currentPageIdx].background
@@ -2457,66 +2506,441 @@ fun MsBoardScreen() {
         }
 
 
-        // Contextual Select Floating Toolbar when a stroke is selected
-        if (activeTool == DockTool.SELECT && selectedStrokeId != null) {
-            val selStroke = currentPage.strokes.firstOrNull { it.id == selectedStrokeId }
-            if (selStroke != null) {
-                Row(
+        // Visual Search Side Panel state
+        var showVisualSearchPanel by remember { mutableStateOf(false) }
+        var visualSearchLoading by remember { mutableStateOf(false) }
+        var visualSearchQuery by remember { mutableStateOf("") }
+        var visualSearchTitle by remember { mutableStateOf("") }
+        var visualSearchSummary by remember { mutableStateOf("") }
+        var visualSearchImages by remember { mutableStateOf<List<com.rocksky.msboard.ai.VisualSearchImage>>(emptyList()) }
+        var visualSearchAnchorPos by remember { mutableStateOf(Offset(420f, 180f)) }
+
+        // Interactive AI 2D Grapher Popup state
+        var showGraphPopup by remember { mutableStateOf(false) }
+        var graphLoading by remember { mutableStateOf(false) }
+        var graphAnchorPos by remember { mutableStateOf(Offset(420f, 180f)) }
+        var graphSpec by remember {
+            mutableStateOf(
+                com.rocksky.msboard.ai.GraphSpec(
+                    title = "Sine Wave: y = sin(x)",
+                    expression = "sin(x)",
+                    style = com.rocksky.msboard.ai.GraphStyle.TRIG_WAVE,
+                    xMin = -6.28f, xMax = 6.28f, yMin = -1.8f, yMax = 1.8f
+                )
+            )
+        }
+
+        // Contextual Select Floating Pill Toolbar below selection box (Color, Search, Flip, Layer, Duplicate, Delete)
+        var showSelColorRow by remember(selectedStrokeId, selectedStrokeIds) { mutableStateOf(false) }
+        val allSelStrokeIds = selectedStrokeIds.ifEmpty { selectedStrokeId?.let { setOf(it) } ?: emptySet() }
+        if (activeTool == DockTool.SELECT && allSelStrokeIds.isNotEmpty()) {
+            val selStrokes = currentPage.strokes.filter { it.id in allSelStrokeIds }
+            val allSelPts = selStrokes.flatMap { it.points }
+            if (selStrokes.isNotEmpty() && allSelPts.isNotEmpty()) {
+                val z = canvasZoom.coerceAtLeast(0.0005f)
+                val vcx = boardViewportSize.width / 2f
+                val vcy = boardViewportSize.height / 2f
+                val bMinX = allSelPts.minOf { it.x } - 22f
+                val bMaxX = allSelPts.maxOf { it.x } + 22f
+                val bMaxY = allSelPts.maxOf { it.y } + 22f
+                val scrCenterX = ((bMinX + bMaxX) * 0.5f - vcx) * z + vcx + canvasPan.x
+                val scrBottomY = (bMaxY - vcy) * z + vcy + canvasPan.y
+
+                val barW = with(density) { 434.dp.toPx() }
+                val barH = with(density) { 64.dp.toPx() }
+                val maxW = with(density) { maxWidth.toPx() }
+                val maxH = with(density) { maxHeight.toPx() }
+                val dockReserve = with(density) { (dockH + 26.dp).toPx() }
+                val padPx = with(density) { 12.dp.toPx() }
+                val targetX = (scrCenterX - barW * 0.5f).coerceIn(padPx, (maxW - barW - padPx).coerceAtLeast(padPx))
+                val targetY = (scrBottomY + padPx).coerceIn(padPx, (maxH - dockReserve - barH).coerceAtLeast(padPx))
+
+                Column(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 14.dp)
-                        .shadow(14.dp, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE8F1F5F9))))
-                        .border(1.2.dp, Color(0xFFDCE6F7), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .offset { androidx.compose.ui.unit.IntOffset(targetX.toInt(), targetY.toInt()) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconBtnChip(onClick = {
-                        val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        mutatePage { cur ->
-                            cur.copy(strokes = cur.strokes.map { s ->
-                                if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 1.15f, c.y + (it.y - c.y) * 1.15f) }) else s
-                            })
+                    Row(
+                        modifier = Modifier
+                            .shadow(18.dp, RoundedCornerShape(28.dp), ambientColor = Color(0x6600D2FF), spotColor = Color(0x660284C7))
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xEDE0F2FE))))
+                            .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xAA38BDF8))), RoundedCornerShape(28.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SelectBarPillBtn("Color", selected = showSelColorRow, onClick = {
+                            showSelColorRow = !showSelColorRow
+                        }) { RecolorPaletteIcon(Color(0xFF0284C7), 19.dp) }
+
+                        SelectBarPillBtn("Search", onClick = {
+                            val bMinY = allSelPts.minOf { it.y }
+                            visualSearchAnchorPos = Offset((bMaxX + 40f).coerceAtLeast(120f), bMinY.coerceAtLeast(90f))
+                            showVisualSearchPanel = true
+                            visualSearchLoading = true
+                            visualSearchTitle = "Analyzing Selection..."
+                            visualSearchSummary = "Sending cropped selection to AI & searching Google Images..."
+                            visualSearchImages = emptyList()
+                            val capturedStrokes = selStrokes.toList()
+                            scope.launch {
+                                val b64 = withContext(Dispatchers.Default) {
+                                    com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
+                                }
+                                val analysis = if (b64 != null) {
+                                    com.rocksky.msboard.ai.VisualSearchEngine.analyzeSelectionWithAi(
+                                        aiBaseUrl, aiModelId, aiApiKey, b64
+                                    )
+                                } else {
+                                    com.rocksky.msboard.ai.VisualSearchResult("Search", "science diagram", "Type a query to search images.")
+                                }
+                                visualSearchTitle = analysis.title
+                                visualSearchQuery = analysis.query
+                                visualSearchSummary = analysis.summary
+                                visualSearchImages = com.rocksky.msboard.ai.VisualSearchEngine.searchImages(analysis.query, limit = 10)
+                                visualSearchLoading = false
+                            }
+                        }) {
+                            Canvas(Modifier.size(19.dp)) {
+                                val r = size.minDimension * 0.32f
+                                val c = Offset(size.width * 0.42f, size.height * 0.42f)
+                                drawCircle(Color(0xFF0F172A), radius = r, center = c, style = Stroke(width = 2.2.dp.toPx()))
+                                drawLine(Color(0xFF0F172A), Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.86f, size.height * 0.86f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                            }
                         }
-                    }) { SizePlusIcon(MsColors.InkDark, 17.dp) }
-                    IconBtnChip(onClick = {
-                        val c = selStroke.points.firstOrNull() ?: Offset.Zero
-                        mutatePage { cur ->
-                            cur.copy(strokes = cur.strokes.map { s ->
-                                if (s.id == selStroke.id) s.copy(points = s.points.map { Offset(c.x + (it.x - c.x) * 0.85f, c.y + (it.y - c.y) * 0.85f) }) else s
-                            })
+
+                        SelectBarPillBtn("Graph", onClick = {
+                            val bMinY = allSelPts.minOf { it.y }
+                            graphAnchorPos = Offset((bMaxX + 40f).coerceAtLeast(120f), bMinY.coerceAtLeast(90f))
+                            showGraphPopup = true
+                            graphLoading = true
+                            val capturedStrokes = selStrokes.toList()
+                            scope.launch {
+                                val b64 = withContext(Dispatchers.Default) {
+                                    com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
+                                }
+                                if (b64 != null) {
+                                    graphSpec = com.rocksky.msboard.ai.GraphEngine.analyzeHandwritingToGraph(
+                                        aiBaseUrl, aiModelId, aiApiKey, b64
+                                    )
+                                }
+                                graphLoading = false
+                            }
+                        }) {
+                            Canvas(Modifier.size(19.dp)) {
+                                drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.14f), Offset(size.width * 0.14f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.86f), Offset(size.width * 0.88f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                                val wave = Path().apply {
+                                    moveTo(size.width * 0.20f, size.height * 0.68f)
+                                    cubicTo(size.width * 0.36f, size.height * 0.18f, size.width * 0.56f, size.height * 0.82f, size.width * 0.84f, size.height * 0.24f)
+                                }
+                                drawPath(wave, Color(0xFF0284C7), style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round))
+                            }
                         }
-                    }) { SizeMinusIcon(MsColors.InkDark, 17.dp) }
-                    IconBtnChip(onClick = {
-                        val copy = selStroke.copy(id = System.nanoTime(), points = selStroke.points.map { it + Offset(32f, 32f) })
-                        mutatePage { cur -> cur.copy(strokes = cur.strokes + copy) }
-                        selectedStrokeId = copy.id
-                    }) { DuplicateIcon(MsColors.InkDark, 17.dp) }
-                    IconBtnChip(selected = selStroke.isLocked, onClick = {
-                        mutatePage { cur ->
-                            cur.copy(strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(isLocked = !it.isLocked) else it })
+
+                        SelectBarPillBtn("Flip", onClick = {
+                            val cxMirror = (bMinX + bMaxX) * 0.5f
+                            mutatePage { cur ->
+                                cur.copy(strokes = cur.strokes.map { s ->
+                                    if (s.id in allSelStrokeIds) s.copy(points = s.points.map { Offset(2f * cxMirror - it.x, it.y) }) else s
+                                })
+                            }
+                        }) {
+                            Canvas(Modifier.size(19.dp)) {
+                                val mid = size.width * 0.5f
+                                drawLine(Color(0xFF0284C7), Offset(mid, size.height * 0.14f), Offset(mid, size.height * 0.86f), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                                val leftTri = Path().apply {
+                                    moveTo(mid - 2.5.dp.toPx(), size.height * 0.22f)
+                                    lineTo(size.width * 0.14f, size.height * 0.78f)
+                                    lineTo(mid - 2.5.dp.toPx(), size.height * 0.78f)
+                                    close()
+                                }
+                                val rightTri = Path().apply {
+                                    moveTo(mid + 2.5.dp.toPx(), size.height * 0.22f)
+                                    lineTo(size.width * 0.86f, size.height * 0.78f)
+                                    lineTo(mid + 2.5.dp.toPx(), size.height * 0.78f)
+                                    close()
+                                }
+                                drawPath(leftTri, Color(0xFF0284C7))
+                                drawPath(rightTri, Color(0xFF38BDF8))
+                            }
                         }
-                    }) { LockStateIcon(selStroke.isLocked, if (selStroke.isLocked) MsColors.SelectBlue else MsColors.InkDark, 17.dp) }
-                    IconBtnChip(onClick = {
-                        mutatePage { cur ->
-                            cur.copy(strokes = cur.strokes.map { if (it.id == selStroke.id) it.copy(color = activeColor) else it })
+
+                        SelectBarPillBtn("Layer", onClick = {
+                            mutatePage { cur ->
+                                val selected = cur.strokes.filter { it.id in allSelStrokeIds }
+                                val others = cur.strokes.filterNot { it.id in allSelStrokeIds }
+                                val alreadyTop = cur.strokes.takeLast(selected.size).map { it.id }.toSet() == allSelStrokeIds
+                                cur.copy(strokes = if (alreadyTop) selected + others else others + selected)
+                            }
+                        }) {
+                            Canvas(Modifier.size(19.dp)) {
+                                fun drawLayerDiamond(cy: Float, col: Color) {
+                                    val p = Path().apply {
+                                        moveTo(size.width * 0.5f, cy - 3.2.dp.toPx())
+                                        lineTo(size.width * 0.86f, cy)
+                                        lineTo(size.width * 0.5f, cy + 3.2.dp.toPx())
+                                        lineTo(size.width * 0.14f, cy)
+                                        close()
+                                    }
+                                    drawPath(p, col)
+                                }
+                                drawLayerDiamond(size.height * 0.72f, Color(0xFF0369A1))
+                                drawLayerDiamond(size.height * 0.52f, Color(0xFF0284C7))
+                                drawLayerDiamond(size.height * 0.32f, Color(0xFF38BDF8))
+                            }
                         }
-                    }) { RecolorPaletteIcon(activeColor, 17.dp) }
-                    IconBtnChip(onClick = { clipboardStroke = selStroke }) { CopyIcon(MsColors.InkDark, 17.dp) }
-                    clipboardStroke?.let { clip ->
-                        IconBtnChip(onClick = {
-                            val pasted = clip.copy(id = System.nanoTime(), points = clip.points.map { it + Offset(40f, 40f) })
-                            mutatePage { cur -> cur.copy(strokes = cur.strokes + pasted) }
-                        }) { PasteIcon(MsColors.SelectBlue, 17.dp) }
+
+                        SelectBarPillBtn("Duplicate", onClick = {
+                            val copies = selStrokes.map { s ->
+                                s.copy(id = System.nanoTime() + (s.id % 1000L), points = s.points.map { it + Offset(36f, 36f) })
+                            }
+                            mutatePage { cur -> cur.copy(strokes = cur.strokes + copies) }
+                            val newIds = copies.map { it.id }.toSet()
+                            selectedStrokeIds = newIds
+                            selectedStrokeId = copies.firstOrNull()?.id
+                        }) { DuplicateIcon(Color(0xFF0F172A), 19.dp) }
+
+                        SelectBarPillBtn("Delete", isDanger = true, onClick = {
+                            mutatePage { cur -> cur.copy(strokes = cur.strokes.filterNot { it.id in allSelStrokeIds }) }
+                            selectedStrokeId = null
+                            selectedStrokeIds = emptySet()
+                        }) { TrashVectorIcon(MsColors.DangerRed, 19.dp) }
                     }
-                    IconBtnChip(isDanger = true, onClick = {
-                        mutatePage { cur -> cur.copy(strokes = cur.strokes.filterNot { it.id == selStroke.id }) }
-                        selectedStrokeId = null
-                    }) { TrashVectorIcon(MsColors.DangerRed, 17.dp) }
+
+                    if (showSelColorRow) {
+                        val quickColors = listOf(
+                            Color.White, Color(0xFF00D2FF), Color(0xFF38BDF8), Color(0xFF22C55E),
+                            Color(0xFFFACC15), Color(0xFFF97316), Color(0xFFEF4444), Color(0xFFA855F7), Color.Black
+                        )
+                        Row(
+                            modifier = Modifier
+                                .shadow(12.dp, RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xF5FFFFFF))
+                                .border(1.dp, Color(0xAA38BDF8), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            quickColors.forEach { qc ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(qc)
+                                        .border(1.5.dp, Color(0xFF94A3B8), CircleShape)
+                                        .clickable {
+                                            mutatePage { cur ->
+                                                cur.copy(strokes = cur.strokes.map { if (it.id in allSelStrokeIds) it.copy(color = qc) else it })
+                                            }
+                                            showSelColorRow = false
+                                        }
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
+
+        // Side Visual Search Results Panel (Google Images + AI Analysis -> Tap to Import onto Board)
+        if (showVisualSearchPanel) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp, top = 16.dp, bottom = dockH + 22.dp)
+                    .width(336.dp)
+                    .fillMaxHeight()
+                    .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x5500D2FF), spotColor = Color(0x550284C7))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EAF4FF))))
+                    .border(1.5.dp, Brush.verticalGradient(listOf(Color.White, Color(0xAA38BDF8))), RoundedCornerShape(22.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0EA5E9)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("G", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        }
+                        Text("Visual Image Search", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE2E8F0))
+                            .clickable { showVisualSearchPanel = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✕", color = Color(0xFF334155), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+
+                // Editable Search Query Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = visualSearchQuery,
+                        onValueChange = { visualSearchQuery = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFF0F172A), fontSize = 13.sp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0284C7))
+                            .clickable {
+                                val q = visualSearchQuery.trim()
+                                if (q.isNotEmpty()) {
+                                    visualSearchLoading = true
+                                    scope.launch {
+                                        visualSearchImages = com.rocksky.msboard.ai.VisualSearchEngine.searchImages(q, limit = 10)
+                                        visualSearchLoading = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text("Go", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // AI Recognition Summary Card
+                if (visualSearchTitle.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFE0F2FE))
+                            .border(1.dp, Color(0x8838BDF8), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(visualSearchTitle, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        if (visualSearchSummary.isNotBlank()) {
+                            Text(visualSearchSummary, color = Color(0xFF1E293B), fontSize = 11.5.sp, lineHeight = 15.sp)
+                        }
+                    }
+                }
+
+                if (visualSearchLoading) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF0284C7), modifier = Modifier.size(34.dp))
+                            Text("Searching Google Images...", color = Color(0xFF475569), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                } else if (visualSearchImages.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("No images found. Try editing the query above.", color = Color(0xFF64748B), fontSize = 12.5.sp)
+                    }
+                } else {
+                    Text("Tap any image to import onto board:", color = Color(0xFF475569), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        visualSearchImages.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { imgItem ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(116.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White)
+                                            .border(1.2.dp, Color(0xFFBAE6FD), RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                SoundEffects.playClick()
+                                                mutatePage { cur ->
+                                                    cur.copy(
+                                                        images = cur.images + BoardImageItem(
+                                                            id = System.nanoTime(),
+                                                            bitmap = imgItem.bitmap,
+                                                            position = visualSearchAnchorPos,
+                                                            widthDp = 240f
+                                                        )
+                                                    )
+                                                }
+                                                bgSavedToast = "Image imported to board!"
+                                            }
+                                    ) {
+                                        Image(
+                                            bitmap = imgItem.bitmap.asImageBitmap(),
+                                            contentDescription = imgItem.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(4.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0xBB0F172A))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("+ Add", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showGraphPopup) {
+            com.rocksky.msboard.ui.tools.InteractiveGraphPopup(
+                spec = graphSpec,
+                isLoading = graphLoading,
+                onSpecChange = { graphSpec = it },
+                onInsertToBoard = { bmp ->
+                    mutatePage { cur ->
+                        cur.copy(
+                            images = cur.images + BoardImageItem(
+                                id = System.nanoTime(),
+                                bitmap = bmp,
+                                position = graphAnchorPos,
+                                widthDp = 340f
+                            )
+                        )
+                    }
+                    bgSavedToast = "2D Graph added to board!"
+                },
+                onClose = { showGraphPopup = false }
+            )
         }
 
         // Click-outside scrim when any popup is open
@@ -2723,40 +3147,6 @@ fun MsBoardScreen() {
                     }
                 },
                 onOpenCustomizeUi = { activePopup = ActivePopup.CUSTOMIZE_UI },
-                onSetWallpaper = {
-                    settingsStatusNote = "Applying Smartboard wallpaper..."
-                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        val res = runCatching {
-                            val wm = android.app.WallpaperManager.getInstance(context)
-                            val dm = context.resources.displayMetrics
-                            val targetW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
-                            val targetH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
-                            runCatching { wm.suggestDesiredDimensions(targetW, targetH) }
-                            val raw = android.graphics.BitmapFactory.decodeResource(
-                                context.resources,
-                                com.rocksky.msboard.R.drawable.ms_smartboard_wallpaper
-                            ) ?: error("Wallpaper resource missing")
-                            val scale = maxOf(targetW.toFloat() / raw.width, targetH.toFloat() / raw.height)
-                            val sw = (raw.width * scale).toInt().coerceAtLeast(targetW)
-                            val sh = (raw.height * scale).toInt().coerceAtLeast(targetH)
-                            val scaled = Bitmap.createScaledBitmap(raw, sw, sh, true)
-                            val cx = ((sw - targetW) / 2).coerceAtLeast(0)
-                            val cy = ((sh - targetH) / 2).coerceAtLeast(0)
-                            val cropped = Bitmap.createBitmap(scaled, cx, cy, targetW, targetH)
-                            wm.setBitmap(cropped)
-                            if (cropped !== scaled) cropped.recycle()
-                            if (scaled !== raw) scaled.recycle()
-                            raw.recycle()
-                        }
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            settingsStatusNote = if (res.isSuccess) {
-                                "Smartboard wallpaper set ✓"
-                            } else {
-                                "Wallpaper failed: ${res.exceptionOrNull()?.localizedMessage ?: "error"}"
-                            }
-                        }
-                    }
-                },
                 onClose = { activePopup = ActivePopup.NONE },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -2963,6 +3353,7 @@ fun MsBoardScreen() {
                             MoreToolId.CAPTURE_SCREEN -> showCaptureWin = true
                             MoreToolId.PERFECT_CIRCLE -> showPerfectCircle = true
                             MoreToolId.PERIODIC_TABLE -> showPeriodicTable = true
+                            MoreToolId.SCIENCE_LAB -> showScienceLab = true
                         }
                     },
                     onClose = { activePopup = ActivePopup.NONE }
@@ -3203,12 +3594,13 @@ fun MsBoardScreen() {
                     }
                 }
 
-                // Glowing 3D Robot AI Icon
+                // Glowing 3D Glassy A-Spark AI Icon
                 Box(
                     modifier = Modifier
                         .size(dockH)
                         .shadow(18.dp, CircleShape, ambientColor = Color(0xFF00D2FF), spotColor = Color(0xFF0284C7))
                         .clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE0F2FE))))
                         .border(1.4.dp, Color(0xCC38BDF8), CircleShape)
                         .clickable { activePopup = if (activePopup == ActivePopup.AI) ActivePopup.NONE else ActivePopup.AI },
                     contentAlignment = Alignment.Center
@@ -3216,8 +3608,10 @@ fun MsBoardScreen() {
                     Image(
                         painter = painterResource(id = R.drawable.ms_ai_icon),
                         contentDescription = "MsBoard AI",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp)
                     )
                 }
             }
@@ -5629,5 +6023,46 @@ private fun CustomizeUiPopup(
                 Text("Done", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
+
+@Composable
+private fun SelectBarPillBtn(
+    label: String,
+    selected: Boolean = false,
+    isDanger: Boolean = false,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                when {
+                    selected -> Color(0x330EA5E9)
+                    isDanger -> Color(0x14EF4444)
+                    else -> Color.Transparent
+                }
+            )
+            .then(
+                if (selected) Modifier.border(1.2.dp, Color(0xFF0284C7), RoundedCornerShape(18.dp))
+                else Modifier
+            )
+            .clickable {
+                SoundEffects.playClick()
+                onClick()
+            }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        icon()
+        Text(
+            text = label,
+            color = if (isDanger) Color(0xFFDC2626) else Color(0xFF0F172A),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }

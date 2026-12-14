@@ -69,7 +69,8 @@ enum class MoreToolId {
     BROWSER,
     CAPTURE_SCREEN,
     PERFECT_CIRCLE,
-    PERIODIC_TABLE
+    PERIODIC_TABLE,
+    SCIENCE_LAB
 }
 
 /**
@@ -313,33 +314,68 @@ fun MoreToolsMenuPopover(
             }) { RandomCubeBlueIcon(30.dp) }
         }
 
-        // Periodic Table Pill + Bottom Row: Browser + Perfect Circle + Capture Screen
+        // Periodic Table + Science Lab 3D Row
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x282563EB))
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFDBEAFE), Color(0xFFF0F9FF)))
-                )
-                .border(1.2.dp, Color.White, RoundedCornerShape(16.dp))
-                .clickable {
-                    SoundEffects.playClick()
-                    onSelectTool(MoreToolId.PERIODIC_TABLE)
-                }
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PeriodicTableBlueIcon(22.dp)
-            Spacer(Modifier.width(9.dp))
-            Text(
-                text = "Periodic Table of Elements",
-                color = Color(0xFF0F172A),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x282563EB))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFDBEAFE)))
+                    )
+                    .border(1.2.dp, Color.White, RoundedCornerShape(16.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        onSelectTool(MoreToolId.PERIODIC_TABLE)
+                    }
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PeriodicTableBlueIcon(20.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Periodic Table",
+                    color = Color(0xFF0F172A),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x300EA5E9))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(listOf(Color(0xFFDBEAFE), Color(0xFFE0E7FF)))
+                    )
+                    .border(1.2.dp, Color.White, RoundedCornerShape(16.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        onSelectTool(MoreToolId.SCIENCE_LAB)
+                    }
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ScienceLabBlueIcon(21.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Science Lab 3D",
+                    color = Color(0xFF0F172A),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
         }
 
         // Bottom Row: Browser + Perfect Circle + Capture Screen

@@ -8,8 +8,8 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.rocksky.msboard"
-        minSdk = 26
+        applicationId = "com.msboard.shivam"
+        minSdk = 24
         targetSdk = 34
         versionCode = ((System.currentTimeMillis() / 1000L) - 1700000000L).toInt().coerceAtLeast(100)
         versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "1"}"
@@ -19,7 +19,7 @@ android {
         }
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
         }
     }
 
@@ -29,6 +29,9 @@ android {
             storePassword = "msboard123"
             keyAlias = "msboard"
             keyPassword = "msboard123"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = false
         }
     }
 
@@ -64,6 +67,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

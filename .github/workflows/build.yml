@@ -38,12 +38,19 @@ jobs:
           rm -f app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart1.kt \
                 app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart2.kt
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build Debug & Release APKs
+        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
 
-      - name: Upload MsBoard APK
+      - name: Upload MsBoard Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: MsBoard-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload MsBoard Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MsBoard-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
