@@ -449,60 +449,6 @@ fun ScienceLabOverlay(
                         }
                     }
 
-                    LabExperimentId.SATURATED_SOLUTION -> {
-                        LabActionButton("+5g Spoon", Color(0xFF0EA5E9)) { satAddedGrams = (satAddedGrams + 5f).coerceAtMost(95f) }
-                        LabActionButton(
-                            if (satBurnerOn) "Burner: ON" else "Burner: OFF",
-                            if (satBurnerOn) Color(0xFFF97316) else Color(0xFF334155)
-                        ) { satBurnerOn = !satBurnerOn }
-                        LabActionButton("NaCl", if (satSoluteIdx == 0) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 0 }
-                        LabActionButton("Sugar", if (satSoluteIdx == 1) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 1 }
-                        LabActionButton("CuSO₄", if (satSoluteIdx == 2) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 2 }
-                        LabActionButton("Reset", Color(0xFF475569)) { satAddedGrams = 15f; satTempC = 25f; satBurnerOn = false }
-                    }
-
-                    LabExperimentId.CHEMICAL_BONDING -> {
-                        fun spawnAtom(sym: String, valE: Int, col: Color, r: Float) {
-                            if (bondAtoms.size < 10) {
-                                val off = (bondAtoms.size % 4) * 0.08f
-                                bondAtoms.add(BondAtom(System.nanoTime(), sym, 0.22f + off, 0.32f, valE, col, r))
-                            }
-                        }
-                        LabActionButton("+H", Color(0xFF64748B)) { spawnAtom("H", 1, Color(0xFFE2E8F0), 26f) }
-                        LabActionButton("+O", Color(0xFFEF4444)) { spawnAtom("O", 6, Color(0xFFEF4444), 38f) }
-                        LabActionButton("+C", Color(0xFF334155)) { spawnAtom("C", 4, Color(0xFF94A3B8), 40f) }
-                        LabActionButton("+N", Color(0xFF3B82F6)) { spawnAtom("N", 5, Color(0xFF60A5FA), 38f) }
-                        LabActionButton("+Na", Color(0xFF8B5CF6)) { spawnAtom("Na", 1, Color(0xFFA855F7), 42f) }
-                        LabActionButton("+Cl", Color(0xFF10B981)) { spawnAtom("Cl", 7, Color(0xFF22C55E), 40f) }
-                        LabActionButton("+Mg", Color(0xFFF59E0B)) { spawnAtom("Mg", 2, Color(0xFFFBBF24), 42f) }
-                        LabActionButton("Clear", Color(0xFFDC2626)) { bondAtoms.clear() }
-                    }
-
-                    LabExperimentId.TITRATION_LAB -> {
-                        LabActionButton(
-                            if (titDripping) "Stop Burette" else "Drip NaOH",
-                            if (titDripping) Color(0xFFEF4444) else Color(0xFF10B981)
-                        ) { titDripping = !titDripping }
-                        LabActionButton("+1 mL Drop", Color(0xFF0EA5E9)) { titBaseMl = (titBaseMl + 1f).coerceAtMost(50f) }
-                        LabSlider("NaOH (${"%.1f".format(titBaseMl)} mL)", titBaseMl, 0f..50f, Modifier.weight(1f)) { titBaseMl = it }
-                        LabActionButton("Reset", Color(0xFF475569)) { titBaseMl = 0f; titDripping = false }
-                    }
-
-                    LabExperimentId.PROJECTILE_MOTION -> {
-                        LabActionButton("Fire!", Color(0xFFF97316)) {
-                            projShot = ProjectileShot(0f, projVelocity, projAngleDeg, projGravity, true)
-                        }
-                        LabSlider("Angle (${projAngleDeg.roundToInt()}°)", projAngleDeg, 15f..80f, Modifier.weight(1f)) { projAngleDeg = it }
-                        LabSlider("Speed (${projVelocity.roundToInt()}m/s)", projVelocity, 10f..26f, Modifier.weight(1f)) { projVelocity = it }
-                    }
-
-                    LabExperimentId.CONCAVE_MIRROR -> {
-                        LabActionButton("Beyond C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.24f }
-                        LabActionButton("At C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.48f }
-                        LabActionButton("Between F & C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.56f }
-                        Spacer(Modifier.weight(1f))
-                    }
-
                     LabExperimentId.OSMOSIS_CELL -> {
                         val targetScale = when (osmosisMode) {
                             0 -> 1.28f // Hypotonic -> swells
@@ -1273,6 +1219,60 @@ fun ScienceLabOverlay(
                                 selectedOrganelle = "Nucleus"
                             }
                         }
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    LabExperimentId.SATURATED_SOLUTION -> {
+                        LabActionButton("+5g Spoon", Color(0xFF0EA5E9)) { satAddedGrams = (satAddedGrams + 5f).coerceAtMost(95f) }
+                        LabActionButton(
+                            if (satBurnerOn) "Burner: ON" else "Burner: OFF",
+                            if (satBurnerOn) Color(0xFFF97316) else Color(0xFF334155)
+                        ) { satBurnerOn = !satBurnerOn }
+                        LabActionButton("NaCl", if (satSoluteIdx == 0) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 0 }
+                        LabActionButton("Sugar", if (satSoluteIdx == 1) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 1 }
+                        LabActionButton("CuSO₄", if (satSoluteIdx == 2) Color(0xFF10B981) else Color(0xFF334155)) { satSoluteIdx = 2 }
+                        LabActionButton("Reset", Color(0xFF475569)) { satAddedGrams = 15f; satTempC = 25f; satBurnerOn = false }
+                    }
+
+                    LabExperimentId.CHEMICAL_BONDING -> {
+                        fun spawnAtom(sym: String, valE: Int, col: Color, r: Float) {
+                            if (bondAtoms.size < 10) {
+                                val off = (bondAtoms.size % 4) * 0.08f
+                                bondAtoms.add(BondAtom(System.nanoTime(), sym, 0.22f + off, 0.32f, valE, col, r))
+                            }
+                        }
+                        LabActionButton("+H", Color(0xFF64748B)) { spawnAtom("H", 1, Color(0xFFE2E8F0), 26f) }
+                        LabActionButton("+O", Color(0xFFEF4444)) { spawnAtom("O", 6, Color(0xFFEF4444), 38f) }
+                        LabActionButton("+C", Color(0xFF334155)) { spawnAtom("C", 4, Color(0xFF94A3B8), 40f) }
+                        LabActionButton("+N", Color(0xFF3B82F6)) { spawnAtom("N", 5, Color(0xFF60A5FA), 38f) }
+                        LabActionButton("+Na", Color(0xFF8B5CF6)) { spawnAtom("Na", 1, Color(0xFFA855F7), 42f) }
+                        LabActionButton("+Cl", Color(0xFF10B981)) { spawnAtom("Cl", 7, Color(0xFF22C55E), 40f) }
+                        LabActionButton("+Mg", Color(0xFFF59E0B)) { spawnAtom("Mg", 2, Color(0xFFFBBF24), 42f) }
+                        LabActionButton("Clear", Color(0xFFDC2626)) { bondAtoms.clear() }
+                    }
+
+                    LabExperimentId.TITRATION_LAB -> {
+                        LabActionButton(
+                            if (titDripping) "Stop Burette" else "Drip NaOH",
+                            if (titDripping) Color(0xFFEF4444) else Color(0xFF10B981)
+                        ) { titDripping = !titDripping }
+                        LabActionButton("+1 mL Drop", Color(0xFF0EA5E9)) { titBaseMl = (titBaseMl + 1f).coerceAtMost(50f) }
+                        LabSlider("NaOH (${"%.1f".format(titBaseMl)} mL)", titBaseMl, 0f..50f, Modifier.weight(1f)) { titBaseMl = it }
+                        LabActionButton("Reset", Color(0xFF475569)) { titBaseMl = 0f; titDripping = false }
+                    }
+
+                    LabExperimentId.PROJECTILE_MOTION -> {
+                        LabActionButton("Fire!", Color(0xFFF97316)) {
+                            projShot = ProjectileShot(0f, projVelocity, projAngleDeg, projGravity, true)
+                        }
+                        LabSlider("Angle (${projAngleDeg.roundToInt()}°)", projAngleDeg, 15f..80f, Modifier.weight(1f)) { projAngleDeg = it }
+                        LabSlider("Speed (${projVelocity.roundToInt()}m/s)", projVelocity, 10f..26f, Modifier.weight(1f)) { projVelocity = it }
+                    }
+
+                    LabExperimentId.CONCAVE_MIRROR -> {
+                        LabActionButton("Beyond C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.24f }
+                        LabActionButton("At C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.48f }
+                        LabActionButton("Between F & C", Color(0xFF0EA5E9)) { mirrorObjXNorm = 0.56f }
                         Spacer(Modifier.weight(1f))
                     }
 

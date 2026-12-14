@@ -2546,12 +2546,13 @@ fun MsBoardScreen() {
                 val scrCenterX = ((bMinX + bMaxX) * 0.5f - vcx) * z + vcx + canvasPan.x
                 val scrBottomY = (bMaxY - vcy) * z + vcy + canvasPan.y
 
-                val barW = with(density) { 434.dp.toPx() }
-                val barH = with(density) { 64.dp.toPx() }
-                val maxW = with(density) { maxWidth.toPx() }
-                val maxH = with(density) { maxHeight.toPx() }
-                val dockReserve = with(density) { (dockH + 26.dp).toPx() }
-                val padPx = with(density) { 12.dp.toPx() }
+                val curDensity = LocalDensity.current
+                val barW = with(curDensity) { 434.dp.toPx() }
+                val barH = with(curDensity) { 64.dp.toPx() }
+                val maxW = with(curDensity) { maxWidth.toPx() }
+                val maxH = with(curDensity) { maxHeight.toPx() }
+                val dockReserve = with(curDensity) { (dockH + 26.dp).toPx() }
+                val padPx = with(curDensity) { 12.dp.toPx() }
                 val targetX = (scrCenterX - barW * 0.5f).coerceIn(padPx, (maxW - barW - padPx).coerceAtLeast(padPx))
                 val targetY = (scrBottomY + padPx).coerceIn(padPx, (maxH - dockReserve - barH).coerceAtLeast(padPx))
 
@@ -2588,12 +2589,13 @@ fun MsBoardScreen() {
                                 val b64 = withContext(Dispatchers.Default) {
                                     com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
                                 }
+                                val curBaseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL }
                                 val analysis = if (b64 != null) {
                                     com.rocksky.msboard.ai.VisualSearchEngine.analyzeSelectionWithAi(
-                                        aiBaseUrl, aiModelId, aiApiKey, b64
+                                        curBaseUrl, aiModelId, aiApiKey, b64
                                     )
                                 } else {
-                                    com.rocksky.msboard.ai.VisualSearchResult("Search", "science diagram", "Type a query to search images.")
+                                    com.rocksky.msboard.ai.VisualAnalysisResult("Search", "science diagram", "Type a query to search images.")
                                 }
                                 visualSearchTitle = analysis.title
                                 visualSearchQuery = analysis.query
@@ -2620,9 +2622,10 @@ fun MsBoardScreen() {
                                 val b64 = withContext(Dispatchers.Default) {
                                     com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
                                 }
+                                val curBaseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL }
                                 if (b64 != null) {
                                     graphSpec = com.rocksky.msboard.ai.GraphEngine.analyzeHandwritingToGraph(
-                                        aiBaseUrl, aiModelId, aiApiKey, b64
+                                        curBaseUrl, aiModelId, aiApiKey, b64
                                     )
                                 }
                                 graphLoading = false
@@ -2631,7 +2634,7 @@ fun MsBoardScreen() {
                             Canvas(Modifier.size(19.dp)) {
                                 drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.14f), Offset(size.width * 0.14f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
                                 drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.86f), Offset(size.width * 0.88f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                                val wave = Path().apply {
+                                val wave = androidx.compose.ui.graphics.Path().apply {
                                     moveTo(size.width * 0.20f, size.height * 0.68f)
                                     cubicTo(size.width * 0.36f, size.height * 0.18f, size.width * 0.56f, size.height * 0.82f, size.width * 0.84f, size.height * 0.24f)
                                 }
@@ -2650,13 +2653,13 @@ fun MsBoardScreen() {
                             Canvas(Modifier.size(19.dp)) {
                                 val mid = size.width * 0.5f
                                 drawLine(Color(0xFF0284C7), Offset(mid, size.height * 0.14f), Offset(mid, size.height * 0.86f), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                                val leftTri = Path().apply {
+                                val leftTri = androidx.compose.ui.graphics.Path().apply {
                                     moveTo(mid - 2.5.dp.toPx(), size.height * 0.22f)
                                     lineTo(size.width * 0.14f, size.height * 0.78f)
                                     lineTo(mid - 2.5.dp.toPx(), size.height * 0.78f)
                                     close()
                                 }
-                                val rightTri = Path().apply {
+                                val rightTri = androidx.compose.ui.graphics.Path().apply {
                                     moveTo(mid + 2.5.dp.toPx(), size.height * 0.22f)
                                     lineTo(size.width * 0.86f, size.height * 0.78f)
                                     lineTo(mid + 2.5.dp.toPx(), size.height * 0.78f)
@@ -2677,7 +2680,7 @@ fun MsBoardScreen() {
                         }) {
                             Canvas(Modifier.size(19.dp)) {
                                 fun drawLayerDiamond(cy: Float, col: Color) {
-                                    val p = Path().apply {
+                                    val p = androidx.compose.ui.graphics.Path().apply {
                                         moveTo(size.width * 0.5f, cy - 3.2.dp.toPx())
                                         lineTo(size.width * 0.86f, cy)
                                         lineTo(size.width * 0.5f, cy + 3.2.dp.toPx())
@@ -2886,7 +2889,7 @@ fun MsBoardScreen() {
                                                             id = System.nanoTime(),
                                                             bitmap = imgItem.bitmap,
                                                             position = visualSearchAnchorPos,
-                                                            widthDp = 240f
+                                                            sizeDp = 240f
                                                         )
                                                     )
                                                 }
@@ -2933,7 +2936,7 @@ fun MsBoardScreen() {
                                 id = System.nanoTime(),
                                 bitmap = bmp,
                                 position = graphAnchorPos,
-                                widthDp = 340f
+                                sizeDp = 340f
                             )
                         )
                     }
