@@ -56,11 +56,11 @@ fun ChemistryLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     var atomIdx by remember { mutableIntStateOf(2) }
     val bondAtoms = remember {
         mutableStateListOf(
-            BondAtom(1L, "O", 0.50f, 0.52f, 6, Color(0xFFEF4444), 38f),
-            BondAtom(2L, "H", 0.34f, 0.62f, 1, Color(0xFF38BDF8), 26f),
-            BondAtom(3L, "H", 0.66f, 0.62f, 1, Color(0xFF38BDF8), 26f),
-            BondAtom(4L, "C", 0.20f, 0.68f, 4, Color(0xFF475569), 34f),
-            BondAtom(5L, "Na", 0.80f, 0.68f, 1, Color(0xFFA855F7), 36f)
+            LabBondAtom(1L, "O", 0.50f, 0.52f, 6, Color(0xFFEF4444), 38f),
+            LabBondAtom(2L, "H", 0.34f, 0.62f, 1, Color(0xFF38BDF8), 26f),
+            LabBondAtom(3L, "H", 0.66f, 0.62f, 1, Color(0xFF38BDF8), 26f),
+            LabBondAtom(4L, "C", 0.20f, 0.68f, 4, Color(0xFF475569), 34f),
+            LabBondAtom(5L, "Na", 0.80f, 0.68f, 1, Color(0xFFA855F7), 36f)
         )
     }
     var draggingAtom by remember { mutableIntStateOf(-1) }
@@ -69,9 +69,9 @@ fun ChemistryLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     var pistonNormY by remember { mutableFloatStateOf(0.42f) }
     var burnerOn by remember { mutableStateOf(false) }
     val particles = remember {
-        mutableStateListOf<MoleculeParticle>().apply {
+        mutableStateListOf<LabMoleculeParticle>().apply {
             for (i in 0 until 24) {
-                add(MoleculeParticle(0.42f + (i % 6) * 0.032f, 0.56f + (i / 6) * 0.042f, ((i * 37) % 100 - 50) * 0.002f, ((i * 53) % 100 - 50) * 0.002f))
+                add(LabMoleculeParticle(0.42f + (i % 6) * 0.032f, 0.56f + (i / 6) * 0.042f, ((i * 37) % 100 - 50) * 0.002f, ((i * 53) % 100 - 50) * 0.002f))
             }
         }
     }
@@ -99,11 +99,11 @@ fun ChemistryLabStage(experiment: LabExperimentId, resetTrigger: Int) {
         bondAtoms.clear()
         bondAtoms.addAll(
             listOf(
-                BondAtom(1L, "O", 0.50f, 0.52f, 6, Color(0xFFEF4444), 38f),
-                BondAtom(2L, "H", 0.34f, 0.62f, 1, Color(0xFF38BDF8), 26f),
-                BondAtom(3L, "H", 0.66f, 0.62f, 1, Color(0xFF38BDF8), 26f),
-                BondAtom(4L, "C", 0.20f, 0.68f, 4, Color(0xFF475569), 34f),
-                BondAtom(5L, "Na", 0.80f, 0.68f, 1, Color(0xFFA855F7), 36f)
+                LabBondAtom(1L, "O", 0.50f, 0.52f, 6, Color(0xFFEF4444), 38f),
+                LabBondAtom(2L, "H", 0.34f, 0.62f, 1, Color(0xFF38BDF8), 26f),
+                LabBondAtom(3L, "H", 0.66f, 0.62f, 1, Color(0xFF38BDF8), 26f),
+                LabBondAtom(4L, "C", 0.20f, 0.68f, 4, Color(0xFF475569), 34f),
+                LabBondAtom(5L, "Na", 0.80f, 0.68f, 1, Color(0xFFA855F7), 36f)
             )
         )
     }
@@ -255,7 +255,7 @@ private fun DrawScope.drawAtomScene(w: Float, h: Float, tableY: Float, atomIdx: 
     drawText(tm, "${names[atomIdx]}  •  Tap atom to switch element", Offset(w * 0.34f, cy - 190f), TextStyle(color = Color(0xFF0F172A), fontSize = 14.5.sp, fontWeight = FontWeight.Bold))
 }
 
-private fun DrawScope.drawMoleculeScene(w: Float, h: Float, tableY: Float, atoms: List<BondAtom>, tm: TextMeasurer) {
+private fun DrawScope.drawMoleculeScene(w: Float, h: Float, tableY: Float, atoms: List<LabBondAtom>, tm: TextMeasurer) {
     for (i in atoms.indices) for (j in i + 1 until atoms.size) {
         val p1 = Offset(w * atoms[i].xNorm, h * atoms[i].yNorm); val p2 = Offset(w * atoms[j].xNorm, h * atoms[j].yNorm)
         if (hypot(p2.x - p1.x, p2.y - p1.y) < w * 0.22f) {
@@ -291,7 +291,7 @@ private fun DrawScope.drawPeriodicScene(w: Float, h: Float, tableY: Float, selec
 
 private fun DrawScope.drawStatesScene(
     w: Float, h: Float, tableY: Float, bunsenBmp: ImageBitmap, pistonNormY: Float,
-    burnerOn: Boolean, tempC: Float, particles: List<MoleculeParticle>, timeSec: Float, tm: TextMeasurer
+    burnerOn: Boolean, tempC: Float, particles: List<LabMoleculeParticle>, timeSec: Float, tm: TextMeasurer
 ) {
     val cx = w * 0.50f; val cylW = w * 0.22f; val cylBot = tableY - if (burnerOn) 90f else 10f; val cylTop = h * 0.26f
     drawGlassTableShadow(cx, tableY + 2f, cylW * 0.65f, 16f, 0.25f)

@@ -37,7 +37,7 @@ data class VisualAnalysisResult(
 
 object VisualSearchEngine {
 
-    fun renderStrokesToBitmapBase64(strokes: List<BoardStroke>, sizePx: Int = 384): String? {
+    fun renderStrokesToBitmapBase64(strokes: List<BoardStroke>, sizePx: Int = 512): String? {
         val allPts = strokes.flatMap { it.points }
         if (allPts.isEmpty()) return null
         var minX = Float.MAX_VALUE
@@ -108,9 +108,9 @@ object VisualSearchEngine {
             )
         }
         val prompt = """
-            Analyze what is drawn, written, or shown in this smartboard selection image.
+            Carefully read or identify the handwritten text, formula, object, or drawing in this smartboard selection image.
             Return ONLY valid JSON (no markdown fences) with keys:
-            {"title": "short 2-4 word name", "query": "best Google Images search query for clean educational photo/diagram", "summary": "1 concise sentence explaining it"}
+            {"title": "short 2-3 word name", "query": "exact accurate Google Images search query for high-quality clear photo or labeled diagram", "summary": ""}
         """.trimIndent()
 
         val rawText = runCatching {
@@ -192,100 +192,101 @@ object VisualSearchEngine {
         VisualAnalysisResult(title, query, summary)
     }
 
-    suspend fun searchImages(query: String, limit: Int = 10): List<VisualSearchImage> = withContext(Dispatchers.IO) {
-        val cleanQ = query.trim().ifBlank { return@withContext emptyList() }
-        val enc = URLEncoder.encode(cleanQ, "UTF-8")
-        val candidateUrls = linkedSetOf<Pair<String, String>>() // url to title
+    suspend fun downloadOrDecodeBitmap(rawSrc: String): Bitmap? = withContext(Dispatchers.IO) {
+        val trimmed = rawSrc.trim()
+        if (trimmed.isBlank()) return@withContext null
 
-        // 1. Google Images search scrape
-        runCatching {
-            val gUrl = URL("https://www.google.com/search?tbm=isch&q=$enc&safe=active")
-            val conn = (gUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+        // Handle data:image/...;base64,... URIs directly
+        if (trimmed.startsWith("data:image", ignoreCase = true)) {
+            val commaIdx = trimmed.indexOf(',')
+            if (commaIdx > 0 && commaIdx < trimmed.length - 1) {
+                return@withContext runCatching {
+                    val b64 = trimmed.substring(commaIdx + 1)
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                }.getOrNull()
             }
-            val html = conn.inputStream.bufferedReader().readText()
-            conn.disconnect()
-            val regex = Regex("""https://[^"'\s<>\\]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
-            for (m in regex.findAll(html)) {
-                val u = m.value
-                if (!u.contains("gstatic.com") && !u.contains("google.com") && !u.contains("favicon")) {
-                    candidateUrls.add(u to cleanQ)
-                    if (candidateUrls.size >= limit + 4) break
+            return@withContext null
+        }
+
+        // Extract direct imgurl if Google imgres link was captured
+        var targetUrl = trimmed
+        if (targetUrl.contains("google.com/imgres", ignoreCase = true) && targetUrl.contains("imgurl=")) {
+            runCatching {
+                val queryPart = targetUrl.substringAfter("?", "")
+                val imgUrlParam = queryPart.split("&").firstOrNull { it.startsWith("imgurl=") }?.substringAfter("imgurl=")
+                if (!imgUrlParam.isNullOrBlank()) {
+                    targetUrl = java.net.URLDecoder.decode(imgUrlParam, "UTF-8")
                 }
             }
         }
+        if (targetUrl.startsWith("//")) targetUrl = "https:$targetUrl"
+        if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) return@withContext null
 
-        // 2. Bing Images fallback/supplement (reliable murl JSON extraction)
-        if (candidateUrls.size < limit) {
-            runCatching {
-                val bUrl = URL("https://www.bing.com/images/search?q=$enc&adlt=strict")
-                val conn = (bUrl.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
-                }
-                val html = conn.inputStream.bufferedReader().readText()
+        runCatching {
+            val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 9000
+                readTimeout = 9000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                setRequestProperty("Referer", "https://www.google.com/")
+            }
+            if (conn.responseCode in 200..299) {
+                val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
-                val murlRegex = Regex("""murl&quot;:&quot;(https?://[^&]+?)&quot;""")
-                for (m in murlRegex.findAll(html)) {
-                    val u = m.groupValues[1]
+                if (bytes.size in 400..10_000_000) {
+                    val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                } else null
+            } else {
+                conn.disconnect()
+                null
+            }
+        }.getOrNull()
+    }
+
+    suspend fun searchImages(query: String, limit: Int = 10): List<VisualSearchImage> = withContext(Dispatchers.IO) {
+        val cleanQ = query.trim().ifBlank { return@withContext emptyList() }
+        val enc = URLEncoder.encode(cleanQ, "UTF-8")
+        val candidateUrls = linkedSetOf<Pair<String, String>>()
+
+        // Genuine Google Images search
+        runCatching {
+            val gUrl = URL("https://www.google.com/search?udm=2&tbm=isch&q=$enc&safe=active")
+            val conn = (gUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 9000
+                readTimeout = 9000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            val html = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val regex = Regex("""https://[^"'\s<>\]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s<>\]*)?""", RegexOption.IGNORE_CASE)
+            for (m in regex.findAll(html)) {
+                val u = m.value
+                if (!u.contains("gstatic.com") && !u.contains("google.com") && !u.contains("favicon") && !u.contains("logo")) {
+                    candidateUrls.add(u to cleanQ)
+                    if (candidateUrls.size >= limit + 8) break
+                }
+            }
+            if (candidateUrls.size < limit) {
+                val thumbRegex = Regex("""https://encrypted-tbn0\.gstatic\.com/images\?q=tbn:[^"'\s<>\]+""")
+                for (m in thumbRegex.findAll(html)) {
+                    val u = m.value.replace("\u003d", "=").replace("\u0026", "&")
                     candidateUrls.add(u to cleanQ)
                     if (candidateUrls.size >= limit + 6) break
                 }
             }
         }
 
-        // 3. Wikimedia Commons API supplement for clean educational diagrams
-        if (candidateUrls.size < limit) {
-            runCatching {
-                val wUrl = URL("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=$enc&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=512&format=json")
-                val conn = (wUrl.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "MsBoard/1.0")
-                }
-                val json = JSONObject(conn.inputStream.bufferedReader().readText())
-                conn.disconnect()
-                val pages = json.optJSONObject("query")?.optJSONObject("pages")
-                pages?.keys()?.forEach { k ->
-                    val pageObj = pages.optJSONObject(k)
-                    val title = pageObj?.optString("title", cleanQ)?.removePrefix("File:") ?: cleanQ
-                    val thumb = pageObj?.optJSONArray("imageinfo")?.optJSONObject(0)?.optString("thumburl").orEmpty()
-                    if (thumb.startsWith("http") && !thumb.endsWith(".svg", ignoreCase = true)) {
-                        candidateUrls.add(thumb to title)
-                    }
-                }
-            }
-        }
-
-        // Download up to `limit` bitmaps concurrently
         coroutineScope {
             candidateUrls.take(limit + 4).map { (u, title) ->
                 async {
-                    runCatching {
-                        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 7000
-                            readTimeout = 7000
-                            instanceFollowRedirects = true
-                            setRequestProperty("User-Agent", "Mozilla/5.0")
-                        }
-                        if (conn.responseCode in 200..299) {
-                            val bytes = conn.inputStream.use { it.readBytes() }
-                            conn.disconnect()
-                            if (bytes.size in 1500..6_000_000) {
-                                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
-                                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-                                if (bmp != null && bmp.width >= 60 && bmp.height >= 60) {
-                                    VisualSearchImage(u, title, bmp)
-                                } else null
-                            } else null
-                        } else {
-                            conn.disconnect()
-                            null
-                        }
-                    }.getOrNull()
+                    val bmp = downloadOrDecodeBitmap(u)
+                    if (bmp != null && bmp.width >= 60 && bmp.height >= 60) {
+                        VisualSearchImage(u, title, bmp)
+                    } else null
                 }
             }.awaitAll().filterNotNull().take(limit)
         }

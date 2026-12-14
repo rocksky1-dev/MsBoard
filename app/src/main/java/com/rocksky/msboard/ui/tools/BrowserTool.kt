@@ -1,17 +1,28 @@
 package com.rocksky.msboard.ui.tools
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
-import android.view.View
-import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,40 +48,59 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.rocksky.msboard.ai.VisualSearchEngine
 import com.rocksky.msboard.audio.SoundEffects
 import com.rocksky.msboard.ui.theme.MsColors
 import com.rocksky.msboard.ui.theme.liquidGlass3D
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import kotlin.math.roundToInt
+
+private class BrowserImageBridge(
+    private val onImagePicked: (String) -> Unit
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun onImageTapped(src: String?) {
+        val clean = src?.trim().orEmpty()
+        if (clean.isNotEmpty()) {
+            mainHandler.post { onImagePicked(clean) }
+        }
+    }
+}
 
 @Composable
 fun BrowserGlobeBlueIcon(sizeDp: Dp = 28.dp) {
     Canvas(modifier = Modifier.size(sizeDp)) {
         val w = size.width
-        val h = size.height
         val r = w * 0.36f
         val cx = w / 2f
-        val cy = h / 2f
+        val cy = size.height / 2f
         drawCircle(
             brush = Brush.radialGradient(listOf(Color(0xFFE0F2FE), Color(0xFFBAE6FD))),
             radius = r,
@@ -84,7 +115,7 @@ fun BrowserGlobeBlueIcon(sizeDp: Dp = 28.dp) {
         drawOval(
             color = MsColors.SelectBlue,
             topLeft = Offset(cx - r * 0.45f, cy - r),
-            size = androidx.compose.ui.geometry.Size(r * 0.9f, r * 2f),
+            size = Size(r * 0.9f, r * 2f),
             style = Stroke(width = w * 0.065f)
         )
         drawLine(
@@ -97,16 +128,50 @@ fun BrowserGlobeBlueIcon(sizeDp: Dp = 28.dp) {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun ImportPhoto3DIcon(sizeDp: Dp = 26.dp) {
+    Canvas(modifier = Modifier.size(sizeDp)) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))),
+            cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.55f),
+            topLeft = Offset(w * 0.06f, h * 0.06f),
+            size = Size(w * 0.88f, h * 0.40f),
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f)
+        )
+        drawCircle(
+            color = Color(0xFFFDE047),
+            radius = w * 0.11f,
+            center = Offset(w * 0.30f, h * 0.34f)
+        )
+        val mtn = Path().apply {
+            moveTo(w * 0.14f, h * 0.80f)
+            lineTo(w * 0.42f, h * 0.48f)
+            lineTo(w * 0.60f, h * 0.66f)
+            lineTo(w * 0.74f, h * 0.52f)
+            lineTo(w * 0.88f, h * 0.80f)
+            close()
+        }
+        drawPath(mtn, Color.White)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun BrowserPopupWindow(
     onClose: () -> Unit,
+    onImportImage: (Bitmap) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = LocalConfiguration.current
     val screenWDp = config.screenWidthDp.toFloat().coerceAtLeast(600f)
     val screenHDp = config.screenHeightDp.toFloat().coerceAtLeast(340f)
     val maxSafeHDp = (screenHDp - 78f).coerceAtLeast(240f)
+    val scope = rememberCoroutineScope()
 
     var viewMode by remember { mutableStateOf("Full") } // "Full", "Horiz", "Vert"
     var gameFitEnabled by remember { mutableStateOf(true) }
@@ -114,6 +179,10 @@ fun BrowserPopupWindow(
     var searchInput by remember { mutableStateOf("https://www.google.com") }
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    var selectedImageSrc by remember { mutableStateOf<String?>(null) }
+    var importingImage by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf(false) }
 
     val activeWDp = when (viewMode) {
         "Vert" -> (maxSafeHDp * 0.58f).coerceIn(250f, 360f)
@@ -131,6 +200,8 @@ fun BrowserPopupWindow(
             else -> "https://www.google.com/search?q=" + URLEncoder.encode(trimmed, "UTF-8")
         }
         searchInput = targetUrl
+        selectedImageSrc = null
+        importError = false
         webViewRef?.loadUrl(targetUrl)
     }
 
@@ -159,6 +230,47 @@ fun BrowserPopupWindow(
         })();
     """.trimIndent()
 
+    val imageTapHookJs = """
+        (function(){
+          try {
+            if (window.__msBoardImgHooked) return;
+            window.__msBoardImgHooked = true;
+            document.addEventListener('click', function(e) {
+              try {
+                var el = e.target;
+                var img = null;
+                if (el && el.tagName === 'IMG') {
+                  img = el;
+                } else if (el && el.closest) {
+                  var container = el.closest('a, figure, g-img, div[data-ri], div[data-ved]');
+                  if (container) {
+                    var found = container.querySelector('img');
+                    if (found) img = found;
+                  }
+                }
+                if (img) {
+                  var rect = img.getBoundingClientRect();
+                  var alt = (img.getAttribute('alt') || '').toLowerCase();
+                  if (alt === 'google' || img.id === 'hplogo') return;
+                  if (rect.width >= 44 && rect.height >= 44) {
+                    var src = img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('data-iurl');
+                    var link = img.closest ? img.closest('a[href*="imgres"]') : null;
+                    if (link && link.href && link.href.indexOf('imgurl=') !== -1) {
+                      if (!src || src.indexOf('data:image') === 0) {
+                        src = link.href;
+                      }
+                    }
+                    if (src && window.MsBoardBridge) {
+                      window.MsBoardBridge.onImageTapped(src);
+                    }
+                  }
+                }
+              } catch(err){}
+            }, true);
+          } catch(e){}
+        })();
+    """.trimIndent()
+
     Column(
         modifier = modifier
             .imePadding()
@@ -167,7 +279,7 @@ fun BrowserPopupWindow(
             .height(activeHDp.dp)
             .liquidGlass3D(cornerRadius = 20.dp, elevation = 24.dp)
     ) {
-        // Draggable Top Browser Bar with Back / Forward / Address / View Mode (Full|Horiz|Vert) / Close
+        // Draggable Top Browser Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -259,7 +371,7 @@ fun BrowserPopupWindow(
                 )
             }
 
-            // View Mode Selector: Full | Horiz | Vert (so vertical games & Poki full preview work cleanly!)
+            // View Mode Selector: Full | Horiz | Vert
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -361,6 +473,28 @@ fun BrowserPopupWindow(
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        addJavascriptInterface(
+                            BrowserImageBridge { src ->
+                                selectedImageSrc = src
+                                importError = false
+                            },
+                            "MsBoardBridge"
+                        )
+                        setOnTouchListener { v, event ->
+                            if (event.action == MotionEvent.ACTION_UP) {
+                                val hit = (v as? WebView)?.hitTestResult
+                                val type = hit?.type
+                                val extra = hit?.extra
+                                if ((type == WebView.HitTestResult.IMAGE_TYPE ||
+                                        type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                                    !extra.isNullOrBlank()
+                                ) {
+                                    selectedImageSrc = extra
+                                    importError = false
+                                }
+                            }
+                            false
+                        }
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
@@ -371,7 +505,11 @@ fun BrowserPopupWindow(
                                 if (!url.isNullOrBlank()) searchInput = url
                                 progress = 100
                                 view?.evaluateJavascript(pokiFitJs, null)
-                                view?.postDelayed({ view.evaluateJavascript(pokiFitJs, null) }, 900L)
+                                view?.evaluateJavascript(imageTapHookJs, null)
+                                view?.postDelayed({
+                                    view.evaluateJavascript(pokiFitJs, null)
+                                    view.evaluateJavascript(imageTapHookJs, null)
+                                }, 900L)
                             }
                         }
                         tag = viewMode
@@ -392,6 +530,93 @@ fun BrowserPopupWindow(
                     }
                 }
             )
+
+            // Floating Glassmorphic "Import to Board" Pill when an image is tapped
+            AnimatedVisibility(
+                visible = selectedImageSrc != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .shadow(20.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x660284C7), spotColor = Color(0x660EA5E9))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5E0F2FE))))
+                        .border(1.5.dp, Brush.horizontalGradient(listOf(Color.White, Color(0xAA38BDF8))), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ImportPhoto3DIcon(28.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = if (importError) "Could not load image" else "Image Selected",
+                            color = if (importError) MsColors.DangerRed else Color(0xFF0F172A),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Tap Import to place on board",
+                            color = Color(0xFF475569),
+                            fontSize = 10.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                            .clickable(enabled = !importingImage) {
+                                val target = selectedImageSrc ?: return@clickable
+                                SoundEffects.playClick()
+                                importingImage = true
+                                importError = false
+                                scope.launch {
+                                    val bmp = VisualSearchEngine.downloadOrDecodeBitmap(target)
+                                    importingImage = false
+                                    if (bmp != null) {
+                                        onImportImage(bmp)
+                                        selectedImageSrc = null
+                                    } else {
+                                        importError = true
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (importingImage) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        } else {
+                            Text(
+                                text = "Import to Board",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE2E8F0))
+                            .clickable {
+                                selectedImageSrc = null
+                                importError = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✕", color = Color(0xFF334155), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }

@@ -283,7 +283,7 @@ enum class LabExperimentId(
         "9th")
 }
 
-data class SoundWavePulse(
+data class LabSoundWavePulse(
     val id: Long,
     val originX: Float,
     val originY: Float,
@@ -291,14 +291,14 @@ data class SoundWavePulse(
     val strength: Float
 )
 
-data class MoleculeParticle(
+data class LabMoleculeParticle(
     var x: Float,
     var y: Float,
     var vx: Float,
     var vy: Float
 )
 
-data class BondAtom(
+data class LabBondAtom(
     val id: Long,
     val symbol: String,
     var xNorm: Float,
@@ -308,7 +308,7 @@ data class BondAtom(
     val radius: Float
 )
 
-data class DensityBlock(
+data class LabDensityBlock(
     val id: Int,
     val name: String,
     val density: Float,

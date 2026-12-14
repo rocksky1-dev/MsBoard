@@ -737,7 +737,7 @@ fun BoardCanvas(
                         style = stroke.penStyle,
                         dashed = stroke.dashed,
                         alphaMul = alphaOverride,
-                        isSelected = stroke.id == selectedStrokeId || stroke.id in selectedStrokeIds,
+                        isSelected = false,
                         isGeometric = stroke.isGeometric,
                         starStampBitmap = starStampBitmap,
                         isRainbow = stroke.isRainbow

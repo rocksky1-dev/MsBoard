@@ -75,7 +75,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     var candle1XNorm by remember { mutableFloatStateOf(0.13f) }
     var candle2XNorm by remember { mutableFloatStateOf(0.26f) }
     var draggingCandle by remember { mutableIntStateOf(-1) }
-    val wavePulses = remember { mutableStateListOf<SoundWavePulse>() }
+    val wavePulses = remember { mutableStateListOf<LabSoundWavePulse>() }
 
     // 2. Magnetism
     var magnetPos by remember { mutableStateOf(Offset(0.36f, 0.64f)) }
@@ -121,10 +121,10 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     // 13. Density
     val densityBlocks = remember {
         mutableStateListOf(
-            DensityBlock(0, "Wood", 0.60f, Color(0xFFD97706), Color(0xFFFDE68A), 0.16f, 0.72f),
-            DensityBlock(1, "Ice", 0.92f, Color(0xFF7DD3FC), Color(0xFFFFFFFF), 0.27f, 0.72f),
-            DensityBlock(2, "Iron", 7.87f, Color(0xFF64748B), Color(0xFFE2E8F0), 0.74f, 0.72f),
-            DensityBlock(3, "Gold", 19.3f, Color(0xFFF59E0B), Color(0xFFFEF08A), 0.85f, 0.72f)
+            LabDensityBlock(0, "Wood", 0.60f, Color(0xFFD97706), Color(0xFFFDE68A), 0.16f, 0.72f),
+            LabDensityBlock(1, "Ice", 0.92f, Color(0xFF7DD3FC), Color(0xFFFFFFFF), 0.27f, 0.72f),
+            LabDensityBlock(2, "Iron", 7.87f, Color(0xFF64748B), Color(0xFFE2E8F0), 0.74f, 0.72f),
+            LabDensityBlock(3, "Gold", 19.3f, Color(0xFFF59E0B), Color(0xFFFEF08A), 0.85f, 0.72f)
         )
     }
     var dragBlockIdx by remember { mutableIntStateOf(-1) }
@@ -158,10 +158,10 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
         densityBlocks.clear()
         densityBlocks.addAll(
             listOf(
-                DensityBlock(0, "Wood", 0.60f, Color(0xFFD97706), Color(0xFFFDE68A), 0.16f, 0.72f),
-                DensityBlock(1, "Ice", 0.92f, Color(0xFF7DD3FC), Color(0xFFFFFFFF), 0.27f, 0.72f),
-                DensityBlock(2, "Iron", 7.87f, Color(0xFF64748B), Color(0xFFE2E8F0), 0.74f, 0.72f),
-                DensityBlock(3, "Gold", 19.3f, Color(0xFFF59E0B), Color(0xFFFEF08A), 0.85f, 0.72f)
+                LabDensityBlock(0, "Wood", 0.60f, Color(0xFFD97706), Color(0xFFFDE68A), 0.16f, 0.72f),
+                LabDensityBlock(1, "Ice", 0.92f, Color(0xFF7DD3FC), Color(0xFFFFFFFF), 0.27f, 0.72f),
+                LabDensityBlock(2, "Iron", 7.87f, Color(0xFF64748B), Color(0xFFE2E8F0), 0.74f, 0.72f),
+                LabDensityBlock(3, "Gold", 19.3f, Color(0xFFF59E0B), Color(0xFFFEF08A), 0.85f, 0.72f)
             )
         )
         circuitClosed = true; circuitVoltage = 9f
@@ -173,7 +173,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
         SoundEffects.playDrumBeat(strength)
         drumSquash = 1f
         stickSwing = 1f
-        wavePulses.add(SoundWavePulse(System.nanoTime(), 0.66f, 0.57f, 0f, strength))
+        wavePulses.add(LabSoundWavePulse(System.nanoTime(), 0.66f, 0.57f, 0f, strength))
     }
 
     LaunchedEffect(experiment) {
@@ -380,7 +380,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
 private fun DrawScope.drawSoundWavesDrumScene(
     w: Float, h: Float, tableY: Float, drumBmp: ImageBitmap, stickBmp: ImageBitmap,
     c1X: Float, c2X: Float, c1Lit: Boolean, c2Lit: Boolean, c1Tilt: Float, c2Tilt: Float,
-    drumSquash: Float, stickSwing: Float, pulses: List<SoundWavePulse>, timeSec: Float
+    drumSquash: Float, stickSwing: Float, pulses: List<LabSoundWavePulse>, timeSec: Float
 ) {
     val candleW = (w * 0.052f).coerceIn(48f, 84f)
     val candleH = (h * 0.21f).coerceIn(135f, 220f)
@@ -493,9 +493,9 @@ private fun DrawScope.drawLensScene(w: Float, h: Float, tableY: Float, objXNorm:
     draw3DRedCandle(objX, tableY - 14f, 36f, h * 0.17f, true, 0f, timeSec, 0.4f)
     val lensPath = Path().apply {
         if (isConvex) {
-            moveTo(lensX, axisY - h * 0.18f); quadraticTo(lensX + 38f, axisY, lensX, axisY + h * 0.18f); quadraticTo(lensX - 38f, axisY, lensX, axisY - h * 0.18f)
+            moveTo(lensX, axisY - h * 0.18f); quadraticBezierTo(lensX + 38f, axisY, lensX, axisY + h * 0.18f); quadraticBezierTo(lensX - 38f, axisY, lensX, axisY - h * 0.18f)
         } else {
-            moveTo(lensX - 24f, axisY - h * 0.18f); lineTo(lensX + 24f, axisY - h * 0.18f); quadraticTo(lensX + 8f, axisY, lensX + 24f, axisY + h * 0.18f); lineTo(lensX - 24f, axisY + h * 0.18f); quadraticTo(lensX - 8f, axisY, lensX - 24f, axisY - h * 0.18f)
+            moveTo(lensX - 24f, axisY - h * 0.18f); lineTo(lensX + 24f, axisY - h * 0.18f); quadraticBezierTo(lensX + 8f, axisY, lensX + 24f, axisY + h * 0.18f); lineTo(lensX - 24f, axisY + h * 0.18f); quadraticBezierTo(lensX - 8f, axisY, lensX - 24f, axisY - h * 0.18f)
         }
         close()
     }
@@ -600,7 +600,7 @@ private fun DrawScope.drawLeverScene(w: Float, h: Float, tableY: Float, leftPos:
     drawText(textMeasurer, "Left: ${leftMass.toInt()}kg × ${"%.1f".format(leftPos * 10)}m  |  Right: ${rightMass.toInt()}kg × ${"%.1f".format(rightPos * 10)}m", Offset(w * 0.26f, fulTop.y - h * 0.24f), TextStyle(color = Color(0xFF0F172A), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold))
 }
 
-private fun DrawScope.drawDensityScene(w: Float, h: Float, tableY: Float, blocks: List<DensityBlock>, textMeasurer: TextMeasurer) {
+private fun DrawScope.drawDensityScene(w: Float, h: Float, tableY: Float, blocks: List<LabDensityBlock>, textMeasurer: TextMeasurer) {
     draw3DGlassBeaker(w * 0.50f, tableY, w * 0.20f, h * 0.34f, 0.72f, Color(0xFF38BDF8))
     for (b in blocks) {
         val bx = w * b.xNorm; val by = h * b.yNorm; val sz = 58f

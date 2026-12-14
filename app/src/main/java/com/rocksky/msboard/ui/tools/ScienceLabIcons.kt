@@ -36,9 +36,9 @@ fun ScienceLabBlueIcon(size: Dp = 28.dp) {
             lineTo(w * 0.64f, h * 0.14f)
             lineTo(w * 0.60f, h * 0.42f)
             lineTo(w * 0.86f, h * 0.84f)
-            quadraticTo(w * 0.89f, h * 0.92f, w * 0.78f, h * 0.92f)
+            quadraticBezierTo(w * 0.89f, h * 0.92f, w * 0.78f, h * 0.92f)
             lineTo(w * 0.22f, h * 0.92f)
-            quadraticTo(w * 0.11f, h * 0.92f, w * 0.14f, h * 0.84f)
+            quadraticBezierTo(w * 0.11f, h * 0.92f, w * 0.14f, h * 0.84f)
             lineTo(w * 0.40f, h * 0.42f)
             close()
         }
@@ -85,8 +85,8 @@ fun SubjectTabIcon(subject: ScienceSubject, active: Boolean, size: Dp = 20.dp) {
                 val leafColor = if (active) Color.White else Color(0xFF16A34A)
                 val leaf = Path().apply {
                     moveTo(w * 0.20f, h * 0.82f)
-                    quadraticTo(w * 0.18f, h * 0.22f, w * 0.84f, h * 0.18f)
-                    quadraticTo(w * 0.82f, h * 0.78f, w * 0.20f, h * 0.82f)
+                    quadraticBezierTo(w * 0.18f, h * 0.22f, w * 0.84f, h * 0.18f)
+                    quadraticBezierTo(w * 0.82f, h * 0.78f, w * 0.20f, h * 0.82f)
                     close()
                 }
                 drawPath(leaf, color = leafColor)
@@ -152,8 +152,8 @@ fun Experiment3DIcon(exp: LabExperimentId, modifier: Modifier = Modifier) {
                 LabExperimentId.CONCAVE_LENS -> {
                     val lens = Path().apply {
                         moveTo(w * 0.34f, h * 0.16f); lineTo(w * 0.66f, h * 0.16f)
-                        quadraticTo(w * 0.50f, h * 0.50f, w * 0.66f, h * 0.84f); lineTo(w * 0.34f, h * 0.84f)
-                        quadraticTo(w * 0.50f, h * 0.50f, w * 0.34f, h * 0.16f); close()
+                        quadraticBezierTo(w * 0.50f, h * 0.50f, w * 0.66f, h * 0.84f); lineTo(w * 0.34f, h * 0.84f)
+                        quadraticBezierTo(w * 0.50f, h * 0.50f, w * 0.34f, h * 0.16f); close()
                     }
                     drawPath(lens, brush = Brush.horizontalGradient(listOf(Color(0xFF7DD3FC), Color(0xFFE0F2FE), Color(0xFF38BDF8))))
                     drawPath(lens, color = Color(0xFF0284C7), style = Stroke(3.5f))
@@ -313,8 +313,8 @@ fun Experiment3DIcon(exp: LabExperimentId, modifier: Modifier = Modifier) {
                 LabExperimentId.PHOTOSYNTHESIS, LabExperimentId.TRANSPIRATION -> {
                     val leaf = Path().apply {
                         moveTo(w * 0.18f, h * 0.80f)
-                        quadraticTo(w * 0.18f, h * 0.20f, w * 0.84f, h * 0.18f)
-                        quadraticTo(w * 0.82f, h * 0.80f, w * 0.18f, h * 0.80f); close()
+                        quadraticBezierTo(w * 0.18f, h * 0.20f, w * 0.84f, h * 0.18f)
+                        quadraticBezierTo(w * 0.82f, h * 0.80f, w * 0.18f, h * 0.80f); close()
                     }
                     drawPath(leaf, brush = Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A))))
                     drawLine(Color(0xFFDCFCE7), Offset(w * 0.24f, h * 0.74f), Offset(w * 0.72f, h * 0.28f), strokeWidth = 3.5f, cap = StrokeCap.Round)

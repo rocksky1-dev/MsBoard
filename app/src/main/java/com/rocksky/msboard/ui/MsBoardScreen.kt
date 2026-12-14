@@ -2413,6 +2413,19 @@ fun MsBoardScreen() {
         if (showBrowserWin) {
             BrowserPopupWindow(
                 onClose = { showBrowserWin = false },
+                onImportImage = { bmp ->
+                    mutatePage { cur ->
+                        cur.copy(
+                            images = cur.images + BoardImageItem(
+                                id = System.nanoTime(),
+                                bitmap = bmp,
+                                position = Offset(280f, 140f),
+                                sizeDp = 280f
+                            )
+                        )
+                    }
+                    bgSavedToast = "Image imported to board!"
+                },
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -2574,15 +2587,23 @@ fun MsBoardScreen() {
                     ) {
                         SelectBarPillBtn("Color", selected = showSelColorRow, onClick = {
                             showSelColorRow = !showSelColorRow
-                        }) { RecolorPaletteIcon(Color(0xFF0284C7), 19.dp) }
+                        }) {
+                            Canvas(Modifier.size(21.dp)) {
+                                val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                val r = size.minDimension * 0.44f
+                                drawCircle(Brush.sweepGradient(listOf(Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E), Color(0xFF0EA5E9), Color(0xFFA855F7), Color(0xFFEF4444))), r, c)
+                                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent), Offset(c.x - r * 0.32f, c.y - r * 0.32f), r * 0.9f), r, c)
+                                drawCircle(Color.White, r * 0.28f, c)
+                            }
+                        }
 
                         SelectBarPillBtn("Search", onClick = {
                             val bMinY = allSelPts.minOf { it.y }
                             visualSearchAnchorPos = Offset((bMaxX + 40f).coerceAtLeast(120f), bMinY.coerceAtLeast(90f))
                             showVisualSearchPanel = true
                             visualSearchLoading = true
-                            visualSearchTitle = "Analyzing Selection..."
-                            visualSearchSummary = "Sending cropped selection to AI & searching Google Images..."
+                            visualSearchTitle = ""
+                            visualSearchSummary = ""
                             visualSearchImages = emptyList()
                             val capturedStrokes = selStrokes.toList()
                             scope.launch {
@@ -2595,50 +2616,66 @@ fun MsBoardScreen() {
                                         curBaseUrl, aiModelId, aiApiKey, b64
                                     )
                                 } else {
-                                    com.rocksky.msboard.ai.VisualAnalysisResult("Search", "science diagram", "Type a query to search images.")
+                                    com.rocksky.msboard.ai.VisualAnalysisResult("Search", "science diagram", "")
                                 }
-                                visualSearchTitle = analysis.title
                                 visualSearchQuery = analysis.query
-                                visualSearchSummary = analysis.summary
-                                visualSearchImages = com.rocksky.msboard.ai.VisualSearchEngine.searchImages(analysis.query, limit = 10)
                                 visualSearchLoading = false
                             }
                         }) {
-                            Canvas(Modifier.size(19.dp)) {
-                                val r = size.minDimension * 0.32f
+                            Canvas(Modifier.size(21.dp)) {
+                                val r = size.minDimension * 0.33f
                                 val c = Offset(size.width * 0.42f, size.height * 0.42f)
-                                drawCircle(Color(0xFF0F172A), radius = r, center = c, style = Stroke(width = 2.2.dp.toPx()))
-                                drawLine(Color(0xFF0F172A), Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.86f, size.height * 0.86f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color(0xFF1E293B), Offset(c.x + r * 0.70f, c.y + r * 0.70f), Offset(size.width * 0.88f, size.height * 0.88f), strokeWidth = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                                drawCircle(Brush.radialGradient(listOf(Color(0xFFE0F2FE), Color(0xFF38BDF8)), Offset(c.x - r * 0.3f, c.y - r * 0.3f), r * 1.4f), r, c)
+                                drawCircle(Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF0369A1))), r, c, style = Stroke(2.2.dp.toPx()))
                             }
                         }
 
                         SelectBarPillBtn("Graph", onClick = {
                             val bMinY = allSelPts.minOf { it.y }
-                            graphAnchorPos = Offset((bMaxX + 40f).coerceAtLeast(120f), bMinY.coerceAtLeast(90f))
-                            showGraphPopup = true
-                            graphLoading = true
+                            val capturedIds = allSelStrokeIds.toSet()
                             val capturedStrokes = selStrokes.toList()
+                            val boxW = (bMaxX - bMinX).coerceAtLeast(280f)
+                            val targetPos = Offset(bMinX.coerceAtLeast(40f), (bMinY - 40f).coerceAtLeast(40f))
+                            bgSavedToast = "Creating 2D Graph..."
                             scope.launch {
                                 val b64 = withContext(Dispatchers.Default) {
                                     com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
                                 }
                                 val curBaseUrl = BoardRepository.loadConfig(context, "ai_base_url").ifBlank { AiToolRouter.DEFAULT_BASE_URL }
-                                if (b64 != null) {
-                                    graphSpec = com.rocksky.msboard.ai.GraphEngine.analyzeHandwritingToGraph(
+                                val spec = if (b64 != null) {
+                                    com.rocksky.msboard.ai.GraphEngine.analyzeHandwritingToGraph(
                                         curBaseUrl, aiModelId, aiApiKey, b64
                                     )
+                                } else {
+                                    com.rocksky.msboard.ai.GraphSpec()
                                 }
-                                graphLoading = false
+                                val bmp = withContext(Dispatchers.Default) {
+                                    com.rocksky.msboard.ai.GraphEngine.renderGraphToBitmap(spec, 960, 620)
+                                }
+                                mutatePage { cur ->
+                                    cur.copy(
+                                        strokes = cur.strokes.filterNot { it.id in capturedIds },
+                                        images = cur.images + BoardImageItem(
+                                            id = System.nanoTime(),
+                                            bitmap = bmp,
+                                            position = targetPos,
+                                            sizeDp = (boxW * 0.85f).coerceIn(300f, 460f)
+                                        )
+                                    )
+                                }
+                                selectedStrokeId = null
+                                selectedStrokeIds = emptySet()
+                                bgSavedToast = "2D Graph placed!"
                             }
                         }) {
-                            Canvas(Modifier.size(19.dp)) {
-                                drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.14f), Offset(size.width * 0.14f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                                drawLine(Color(0xFF0F172A), Offset(size.width * 0.14f, size.height * 0.86f), Offset(size.width * 0.88f, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                            Canvas(Modifier.size(21.dp)) {
+                                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFBAE6FD))), Offset(size.width * 0.08f, size.height * 0.08f), androidx.compose.ui.geometry.Size(size.width * 0.84f, size.height * 0.84f), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()))
                                 val wave = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(size.width * 0.20f, size.height * 0.68f)
-                                    cubicTo(size.width * 0.36f, size.height * 0.18f, size.width * 0.56f, size.height * 0.82f, size.width * 0.84f, size.height * 0.24f)
+                                    moveTo(size.width * 0.16f, size.height * 0.72f)
+                                    cubicTo(size.width * 0.36f, size.height * 0.18f, size.width * 0.58f, size.height * 0.80f, size.width * 0.84f, size.height * 0.24f)
                                 }
-                                drawPath(wave, Color(0xFF0284C7), style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round))
+                                drawPath(wave, Brush.horizontalGradient(listOf(Color(0xFF0284C7), Color(0xFF7C3AED))), style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
                             }
                         }
 
@@ -2650,23 +2687,17 @@ fun MsBoardScreen() {
                                 })
                             }
                         }) {
-                            Canvas(Modifier.size(19.dp)) {
+                            Canvas(Modifier.size(21.dp)) {
                                 val mid = size.width * 0.5f
-                                drawLine(Color(0xFF0284C7), Offset(mid, size.height * 0.14f), Offset(mid, size.height * 0.86f), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color(0xFF0284C7), Offset(mid, size.height * 0.14f), Offset(mid, size.height * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
                                 val leftTri = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(mid - 2.5.dp.toPx(), size.height * 0.22f)
-                                    lineTo(size.width * 0.14f, size.height * 0.78f)
-                                    lineTo(mid - 2.5.dp.toPx(), size.height * 0.78f)
-                                    close()
+                                    moveTo(mid - 2.5.dp.toPx(), size.height * 0.22f); lineTo(size.width * 0.12f, size.height * 0.78f); lineTo(mid - 2.5.dp.toPx(), size.height * 0.78f); close()
                                 }
                                 val rightTri = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(mid + 2.5.dp.toPx(), size.height * 0.22f)
-                                    lineTo(size.width * 0.86f, size.height * 0.78f)
-                                    lineTo(mid + 2.5.dp.toPx(), size.height * 0.78f)
-                                    close()
+                                    moveTo(mid + 2.5.dp.toPx(), size.height * 0.22f); lineTo(size.width * 0.88f, size.height * 0.78f); lineTo(mid + 2.5.dp.toPx(), size.height * 0.78f); close()
                                 }
-                                drawPath(leftTri, Color(0xFF0284C7))
-                                drawPath(rightTri, Color(0xFF38BDF8))
+                                drawPath(leftTri, Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))))
+                                drawPath(rightTri, Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFF38BDF8))))
                             }
                         }
 
@@ -2678,20 +2709,20 @@ fun MsBoardScreen() {
                                 cur.copy(strokes = if (alreadyTop) selected + others else others + selected)
                             }
                         }) {
-                            Canvas(Modifier.size(19.dp)) {
-                                fun drawLayerDiamond(cy: Float, col: Color) {
+                            Canvas(Modifier.size(21.dp)) {
+                                fun drawLayerDiamond(cy: Float, c1: Color, c2: Color) {
                                     val p = androidx.compose.ui.graphics.Path().apply {
-                                        moveTo(size.width * 0.5f, cy - 3.2.dp.toPx())
-                                        lineTo(size.width * 0.86f, cy)
-                                        lineTo(size.width * 0.5f, cy + 3.2.dp.toPx())
-                                        lineTo(size.width * 0.14f, cy)
+                                        moveTo(size.width * 0.5f, cy - 3.4.dp.toPx())
+                                        lineTo(size.width * 0.88f, cy)
+                                        lineTo(size.width * 0.5f, cy + 3.4.dp.toPx())
+                                        lineTo(size.width * 0.12f, cy)
                                         close()
                                     }
-                                    drawPath(p, col)
+                                    drawPath(p, Brush.horizontalGradient(listOf(c1, c2)))
                                 }
-                                drawLayerDiamond(size.height * 0.72f, Color(0xFF0369A1))
-                                drawLayerDiamond(size.height * 0.52f, Color(0xFF0284C7))
-                                drawLayerDiamond(size.height * 0.32f, Color(0xFF38BDF8))
+                                drawLayerDiamond(size.height * 0.72f, Color(0xFF1D4ED8), Color(0xFF0369A1))
+                                drawLayerDiamond(size.height * 0.52f, Color(0xFF0284C7), Color(0xFF38BDF8))
+                                drawLayerDiamond(size.height * 0.32f, Color(0xFF38BDF8), Color(0xFFBAE6FD))
                             }
                         }
 
@@ -2703,13 +2734,26 @@ fun MsBoardScreen() {
                             val newIds = copies.map { it.id }.toSet()
                             selectedStrokeIds = newIds
                             selectedStrokeId = copies.firstOrNull()?.id
-                        }) { DuplicateIcon(Color(0xFF0F172A), 19.dp) }
+                        }) {
+                            Canvas(Modifier.size(21.dp)) {
+                                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFF0284C7))), Offset(size.width * 0.14f, size.height * 0.14f), androidx.compose.ui.geometry.Size(size.width * 0.52f, size.height * 0.56f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+                                drawRoundRect(Brush.verticalGradient(listOf(Color.White, Color(0xFFE0F2FE))), Offset(size.width * 0.34f, size.height * 0.30f), androidx.compose.ui.geometry.Size(size.width * 0.52f, size.height * 0.56f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+                                drawRoundRect(Color(0xFF0284C7), Offset(size.width * 0.34f, size.height * 0.30f), androidx.compose.ui.geometry.Size(size.width * 0.52f, size.height * 0.56f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                            }
+                        }
 
                         SelectBarPillBtn("Delete", isDanger = true, onClick = {
                             mutatePage { cur -> cur.copy(strokes = cur.strokes.filterNot { it.id in allSelStrokeIds }) }
                             selectedStrokeId = null
                             selectedStrokeIds = emptySet()
-                        }) { TrashVectorIcon(MsColors.DangerRed, 19.dp) }
+                        }) {
+                            Canvas(Modifier.size(21.dp)) {
+                                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFF87171), Color(0xFFDC2626))), Offset(size.width * 0.26f, size.height * 0.30f), androidx.compose.ui.geometry.Size(size.width * 0.48f, size.height * 0.56f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+                                drawRoundRect(Color(0xFFB91C1C), Offset(size.width * 0.18f, size.height * 0.20f), androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.12f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+                                drawLine(Color.White.copy(alpha = 0.85f), Offset(size.width * 0.40f, size.height * 0.42f), Offset(size.width * 0.40f, size.height * 0.74f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color.White.copy(alpha = 0.85f), Offset(size.width * 0.60f, size.height * 0.42f), Offset(size.width * 0.60f, size.height * 0.74f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                            }
+                        }
                     }
 
                     if (showSelColorRow) {
@@ -2748,20 +2792,65 @@ fun MsBoardScreen() {
             }
         }
 
-        // Side Visual Search Results Panel (Google Images + AI Analysis -> Tap to Import onto Board)
+        // Side Visual Search Results Panel (Real Google Images WebView + Tap-to-Import onto Board)
         if (showVisualSearchPanel) {
+            var panelPickedSrc by remember { mutableStateOf<String?>(null) }
+            var panelImporting by remember { mutableStateOf(false) }
+            var panelImportErr by remember { mutableStateOf(false) }
+            var panelWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
+            var panelLoadedQuery by remember { mutableStateOf("") }
+
+            val googleImgTapJs = """
+                (function(){
+                  try {
+                    if (window.__msBoardPanelImgHooked) return;
+                    window.__msBoardPanelImgHooked = true;
+                    document.addEventListener('click', function(e) {
+                      try {
+                        var el = e.target;
+                        var img = null;
+                        if (el && el.tagName === 'IMG') {
+                          img = el;
+                        } else if (el && el.closest) {
+                          var container = el.closest('a, figure, g-img, div[data-ri], div[data-ved]');
+                          if (container) {
+                            var found = container.querySelector('img');
+                            if (found) img = found;
+                          }
+                        }
+                        if (img) {
+                          var rect = img.getBoundingClientRect();
+                          var alt = (img.getAttribute('alt') || '').toLowerCase();
+                          if (alt === 'google' || img.id === 'hplogo') return;
+                          if (rect.width >= 40 && rect.height >= 40) {
+                            var src = img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('data-iurl');
+                            var link = img.closest ? img.closest('a[href*="imgres"]') : null;
+                            if (link && link.href && link.href.indexOf('imgurl=') !== -1) {
+                              if (!src || src.indexOf('data:image') === 0) src = link.href;
+                            }
+                            if (src && window.MsBoardPanelBridge) {
+                              window.MsBoardPanelBridge.onImageTapped(src);
+                            }
+                          }
+                        }
+                      } catch(err){}
+                    }, true);
+                  } catch(e){}
+                })();
+            """.trimIndent()
+
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 14.dp, top = 16.dp, bottom = dockH + 22.dp)
-                    .width(336.dp)
+                    .width(360.dp)
                     .fillMaxHeight()
                     .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x5500D2FF), spotColor = Color(0x550284C7))
                     .clip(RoundedCornerShape(22.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EAF4FF))))
                     .border(1.5.dp, Brush.verticalGradient(listOf(Color.White, Color(0xAA38BDF8))), RoundedCornerShape(22.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2773,12 +2862,12 @@ fun MsBoardScreen() {
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF0EA5E9)),
+                                .background(Brush.linearGradient(listOf(Color(0xFF4285F4), Color(0xFF0EA5E9)))),
                             contentAlignment = Alignment.Center
                         ) {
                             Text("G", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                         }
-                        Text("Visual Image Search", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Google Images", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                     Box(
                         modifier = Modifier
@@ -2817,11 +2906,11 @@ fun MsBoardScreen() {
                             .clickable {
                                 val q = visualSearchQuery.trim()
                                 if (q.isNotEmpty()) {
-                                    visualSearchLoading = true
-                                    scope.launch {
-                                        visualSearchImages = com.rocksky.msboard.ai.VisualSearchEngine.searchImages(q, limit = 10)
-                                        visualSearchLoading = false
-                                    }
+                                    panelPickedSrc = null
+                                    panelImportErr = false
+                                    panelLoadedQuery = q
+                                    val enc = java.net.URLEncoder.encode(q, "UTF-8")
+                                    panelWebView?.loadUrl("https://www.google.com/search?udm=2&q=$enc")
                                 }
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -2830,92 +2919,170 @@ fun MsBoardScreen() {
                     }
                 }
 
-                // AI Recognition Summary Card
-                if (visualSearchTitle.isNotBlank()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFE0F2FE))
-                            .border(1.dp, Color(0x8838BDF8), RoundedCornerShape(12.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(visualSearchTitle, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        if (visualSearchSummary.isNotBlank()) {
-                            Text(visualSearchSummary, color = Color(0xFF1E293B), fontSize = 11.5.sp, lineHeight = 15.sp)
-                        }
-                    }
-                }
-
                 if (visualSearchLoading) {
                     Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF0284C7), modifier = Modifier.size(34.dp))
-                            Text("Searching Google Images...", color = Color(0xFF475569), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Analyzing selection...", color = Color(0xFF475569), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
-                } else if (visualSearchImages.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Text("No images found. Try editing the query above.", color = Color(0xFF64748B), fontSize = 12.5.sp)
-                    }
                 } else {
-                    Text("Tap any image to import onto board:", color = Color(0xFF475569), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFBAE6FD), RoundedCornerShape(14.dp))
                     ) {
-                        visualSearchImages.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { imgItem ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(116.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color.White)
-                                            .border(1.2.dp, Color(0xFFBAE6FD), RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                SoundEffects.playClick()
-                                                mutatePage { cur ->
-                                                    cur.copy(
-                                                        images = cur.images + BoardImageItem(
-                                                            id = System.nanoTime(),
-                                                            bitmap = imgItem.bitmap,
-                                                            position = visualSearchAnchorPos,
-                                                            sizeDp = 240f
-                                                        )
-                                                    )
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                android.webkit.WebView(ctx).apply {
+                                    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                                    layoutParams = android.view.ViewGroup.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.loadWithOverviewMode = true
+                                    settings.useWideViewPort = true
+                                    settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                                    addJavascriptInterface(
+                                        object {
+                                            @android.webkit.JavascriptInterface
+                                            fun onImageTapped(src: String?) {
+                                                val clean = src?.trim().orEmpty()
+                                                if (clean.isNotEmpty()) {
+                                                    mainHandler.post {
+                                                        panelPickedSrc = clean
+                                                        panelImportErr = false
+                                                    }
                                                 }
-                                                bgSavedToast = "Image imported to board!"
                                             }
-                                    ) {
-                                        Image(
-                                            bitmap = imgItem.bitmap.asImageBitmap(),
-                                            contentDescription = imgItem.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(4.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xBB0F172A))
-                                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("+ Add", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                        },
+                                        "MsBoardPanelBridge"
+                                    )
+                                    setOnTouchListener { v, event ->
+                                        if (event.action == android.view.MotionEvent.ACTION_UP) {
+                                            val hit = (v as? android.webkit.WebView)?.hitTestResult
+                                            val t = hit?.type
+                                            val ex = hit?.extra
+                                            if ((t == android.webkit.WebView.HitTestResult.IMAGE_TYPE ||
+                                                    t == android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                                                !ex.isNullOrBlank()
+                                            ) {
+                                                panelPickedSrc = ex
+                                                panelImportErr = false
+                                            }
+                                        }
+                                        false
+                                    }
+                                    webViewClient = object : android.webkit.WebViewClient() {
+                                        override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                                            view?.evaluateJavascript(googleImgTapJs, null)
+                                            view?.postDelayed({ view.evaluateJavascript(googleImgTapJs, null) }, 800L)
                                         }
                                     }
+                                    panelWebView = this
+                                    val qInit = visualSearchQuery.trim()
+                                    if (qInit.isNotEmpty()) {
+                                        panelLoadedQuery = qInit
+                                        val enc = java.net.URLEncoder.encode(qInit, "UTF-8")
+                                        loadUrl("https://www.google.com/search?udm=2&q=$enc")
+                                    }
                                 }
-                                if (pair.size == 1) {
-                                    Spacer(Modifier.weight(1f))
+                            },
+                            update = { wv ->
+                                val qNow = visualSearchQuery.trim()
+                                if (qNow.isNotEmpty() && panelLoadedQuery.isEmpty()) {
+                                    panelLoadedQuery = qNow
+                                    val enc = java.net.URLEncoder.encode(qNow, "UTF-8")
+                                    wv.loadUrl("https://www.google.com/search?udm=2&q=$enc")
+                                }
+                            }
+                        )
+
+                        // Floating Import to Board Pill inside Google Images Panel
+                        if (panelPickedSrc != null) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(10.dp)
+                                    .shadow(16.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x660284C7), spotColor = Color(0x660EA5E9))
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5E0F2FE))))
+                                    .border(1.5.dp, Color(0xAA38BDF8), RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (panelImportErr) "Failed, retry" else "Photo ready",
+                                    color = if (panelImportErr) MsColors.DangerRed else Color(0xFF0F172A),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF2563EB))))
+                                        .clickable(enabled = !panelImporting) {
+                                            val target = panelPickedSrc ?: return@clickable
+                                            SoundEffects.playClick()
+                                            panelImporting = true
+                                            panelImportErr = false
+                                            scope.launch {
+                                                val bmp = com.rocksky.msboard.ai.VisualSearchEngine.downloadOrDecodeBitmap(target)
+                                                panelImporting = false
+                                                if (bmp != null) {
+                                                    mutatePage { cur ->
+                                                        cur.copy(
+                                                            images = cur.images + BoardImageItem(
+                                                                id = System.nanoTime(),
+                                                                bitmap = bmp,
+                                                                position = visualSearchAnchorPos,
+                                                                sizeDp = 260f
+                                                            )
+                                                        )
+                                                    }
+                                                    bgSavedToast = "Image imported to board!"
+                                                    panelPickedSrc = null
+                                                } else {
+                                                    panelImportErr = true
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (panelImporting) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Text("Import to Board", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE2E8F0))
+                                        .clickable {
+                                            panelPickedSrc = null
+                                            panelImportErr = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("✕", color = Color(0xFF334155), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

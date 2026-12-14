@@ -254,7 +254,7 @@ private fun DrawScope.drawPhotosynthesisScene(w: Float, h: Float, tableY: Float,
     draw3DSphere(Offset(sunX, sunY), 46f, Color(0xFFFACC15), Color.White)
     val cx = w * 0.50f; val cy = tableY - h * 0.18f
     drawGlassTableShadow(cx, tableY + 2f, w * 0.18f, 15f, 0.24f)
-    val leaf = Path().apply { moveTo(cx - 140f, cy + 40f); quadraticTo(cx - 120f, cy - 110f, cx + 140f, cy - 85f); quadraticTo(cx + 120f, cy + 70f, cx - 140f, cy + 40f); close() }
+    val leaf = Path().apply { moveTo(cx - 140f, cy + 40f); quadraticBezierTo(cx - 120f, cy - 110f, cx + 140f, cy - 85f); quadraticBezierTo(cx + 120f, cy + 70f, cx - 140f, cy + 40f); close() }
     drawPath(leaf, brush = Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A))))
     val rate = (1.1f - sunNorm).coerceIn(0.15f, 1f)
     for (i in 0 until (rate * 6).roundToInt().coerceAtLeast(1)) {
