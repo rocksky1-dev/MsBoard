@@ -63,6 +63,41 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+object SketchfabWebViewCache {
+    private val views = mutableMapOf<Long, Pair<String, WebView>>()
+    private val loadedIds = mutableSetOf<Long>()
+
+    fun get(id: Long, url: String): WebView? {
+        val entry = views[id] ?: return null
+        if (entry.first != url) {
+            remove(id)
+            return null
+        }
+        val wv = entry.second
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.onResume()
+        return wv
+    }
+
+    fun put(id: Long, url: String, wv: WebView) {
+        views[id] = url to wv
+    }
+
+    fun isLoaded(id: Long): Boolean = id in loadedIds
+
+    fun markLoaded(id: Long) {
+        loadedIds.add(id)
+    }
+
+    fun remove(id: Long) {
+        loadedIds.remove(id)
+        views.remove(id)?.second?.let { wv ->
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.destroy()
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SketchfabModelOverlay(
@@ -72,7 +107,7 @@ fun SketchfabModelOverlay(
     onToggleLock: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var isLoading by remember(model.id, model.embedUrl) { mutableStateOf(true) }
+    var isLoading by remember(model.id, model.embedUrl) { mutableStateOf(!SketchfabWebViewCache.isLoaded(model.id)) }
     var webViewRef by remember(model.id) { mutableStateOf<WebView?>(null) }
     val onMoveState by rememberUpdatedState(onMove)
     val onResizeState by rememberUpdatedState(onResize)
@@ -280,7 +315,10 @@ fun SketchfabModelOverlay(
                         .clip(CircleShape)
                         .background(Color(0x40EF4444))
                         .border(0.75.dp, Color(0x88FCA5A5), CircleShape)
-                        .clickable(onClick = onDelete),
+                        .clickable {
+                        SketchfabWebViewCache.remove(model.id)
+                        onDelete()
+                    },
                     contentAlignment = Alignment.Center
                 ) {
                     CloseXIcon(Color(0xFFFEE2E2), 9.dp)
@@ -301,34 +339,46 @@ fun SketchfabModelOverlay(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        setBackgroundColor(AndroidColor.TRANSPARENT)
-                        setLayerType(ViewGroup.LAYER_TYPE_HARDWARE, null)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = false
-                        settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        webChromeClient = WebChromeClient()
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                isLoading = false
+                    val cached = SketchfabWebViewCache.get(model.id, model.embedUrl)
+                    if (cached != null) {
+                        webViewRef = cached
+                        if (SketchfabWebViewCache.isLoaded(model.id)) isLoading = false
+                        cached
+                    } else {
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            setBackgroundColor(AndroidColor.TRANSPARENT)
+                            setLayerType(ViewGroup.LAYER_TYPE_HARDWARE, null)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            settings.setSupportZoom(true)
+                            settings.builtInZoomControls = false
+                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            webChromeClient = WebChromeClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    SketchfabWebViewCache.markLoaded(model.id)
+                                    isLoading = false
+                                }
                             }
+                            tag = model.embedUrl
+                            webViewRef = this
+                            SketchfabWebViewCache.put(model.id, model.embedUrl, this)
+                            loadUrl(model.embedUrl)
                         }
-                        webViewRef = this
-                        loadUrl(model.embedUrl)
                     }
                 },
                 update = { webView ->
-                    if (webView.url != model.embedUrl) {
+                    if (webView.tag != model.embedUrl) {
+                        webView.tag = model.embedUrl
                         isLoading = true
+                        SketchfabWebViewCache.put(model.id, model.embedUrl, webView)
                         webView.loadUrl(model.embedUrl)
                     }
                 }

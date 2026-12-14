@@ -57,6 +57,52 @@ object SoundEffects {
     fun playPowerup() = playSequence(listOf(523f to 45, 659f to 45, 784f to 55, 1046f to 90), 0.32f)
     fun playExplosion() = playSweep(190f, 55f, 150, 0.40f)
 
+    fun playDrumBeat(strength: Float = 1f) {
+        if (isMuted) return
+        val gain = (0.45f * strength.coerceIn(0.35f, 1.2f)).coerceAtMost(0.65f)
+        thread(isDaemon = true) {
+            val durationMs = 260
+            val count = (SAMPLE_RATE * durationMs) / 1000
+            val pcm = ShortArray(count)
+            var phase1 = 0.0
+            var phase2 = 0.0
+            for (i in 0 until count) {
+                val t = i.toFloat() / count
+                val f1 = 168f * exp(-5.5 * t).toFloat() + 56f
+                val f2 = 255f * exp(-7.0 * t).toFloat() + 92f
+                phase1 += 2.0 * PI * f1 / SAMPLE_RATE
+                phase2 += 2.0 * PI * f2 / SAMPLE_RATE
+                val envBody = exp(-4.8 * t)
+                val envSnap = exp(-38.0 * t)
+                val sample = (sin(phase1) * 0.72 * envBody + sin(phase2) * 0.28 * envBody + sin(2.0 * PI * 920.0 * i / SAMPLE_RATE) * 0.22 * envSnap) * gain
+                pcm[i] = (sample * Short.MAX_VALUE).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            writePcm(pcm)
+        }
+    }
+
+    fun playClack(strength: Float = 1f) {
+        if (isMuted) return
+        val gain = (0.34f * strength.coerceIn(0.3f, 1.1f)).coerceAtMost(0.48f)
+        thread(isDaemon = true) {
+            val count = (SAMPLE_RATE * 55) / 1000
+            val pcm = ShortArray(count)
+            for (i in 0 until count) {
+                val t = i.toFloat() / count
+                val env = exp(-18.0 * t)
+                val s = (sin(2.0 * PI * 2150.0 * i / SAMPLE_RATE) * 0.6 + sin(2.0 * PI * 3420.0 * i / SAMPLE_RATE) * 0.4) * env * gain
+                pcm[i] = (s * Short.MAX_VALUE).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            writePcm(pcm)
+        }
+    }
+
+    fun playBubble() = playSweep(380f, 880f, 65, 0.22f)
+    fun playSpark() = playSweep(1400f, 480f, 55, 0.20f)
+    fun playHeartbeat() = playSequence(listOf(88f to 55, 72f to 75), 0.35f)
+
     fun startBgm() {
         if (isMuted || !isBgmEnabled || bgmRunning) return
         bgmRunning = true
