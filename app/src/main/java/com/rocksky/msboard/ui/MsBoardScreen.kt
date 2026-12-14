@@ -2648,7 +2648,15 @@ fun MsBoardScreen() {
                                         curBaseUrl, aiModelId, aiApiKey, b64
                                     )
                                 } else {
-                                    com.rocksky.msboard.ai.GraphSpec()
+                                    com.rocksky.msboard.ai.GraphSpec(
+                                        title = "Linear Graph: y = 2x + 1",
+                                        expression = "2*x + 1",
+                                        style = com.rocksky.msboard.ai.GraphStyle.LINEAR,
+                                        xMin = -6f,
+                                        xMax = 6f,
+                                        yMin = -10f,
+                                        yMax = 10f
+                                    )
                                 }
                                 val bmp = withContext(Dispatchers.Default) {
                                     com.rocksky.msboard.ai.GraphEngine.renderGraphToBitmap(spec, 960, 620)
