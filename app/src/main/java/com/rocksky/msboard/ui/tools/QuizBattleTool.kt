@@ -19,14 +19,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -41,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -143,70 +137,152 @@ fun parseQuizBattleConfig(rawJson: String?): QuizBattleConfig {
     }
 }
 
+
+private fun shuffleOptionsSafely(q: QuizBattleQuestion): QuizBattleQuestion {
+    val items = listOf(
+        q.optA to (q.answer == "A"),
+        q.optB to (q.answer == "B"),
+        q.optC to (q.answer == "C"),
+        q.optD to (q.answer == "D")
+    )
+    val dLower = q.optD.trim().lowercase()
+    val keepDAnchored = dLower.contains("all of") || dLower.contains("none of") || dLower.contains("both ")
+    val finalItems = if (keepDAnchored) {
+        items.take(3).shuffled() + items.last()
+    } else {
+        items.shuffled()
+    }
+    val letters = listOf("A", "B", "C", "D")
+    val newAnsIdx = finalItems.indexOfFirst { it.second }.coerceIn(0, 3)
+    return q.copy(
+        optA = finalItems[0].first,
+        optB = finalItems[1].first,
+        optC = finalItems[2].first,
+        optD = finalItems[3].first,
+        answer = letters[newAnsIdx]
+    )
+}
+
+private fun buildAntiCheatDeck(base: List<QuizBattleQuestion>): List<QuizBattleQuestion> =
+    base.shuffled().map { shuffleOptionsSafely(it) }
+
 @Composable
 fun QuizBattleScreen(
     configJson: String?,
     onClose: () -> Unit
 ) {
     val config = remember(configJson) { parseQuizBattleConfig(configJson) }
-    val questions = if (config.questions.isNotEmpty()) config.questions else DEFAULT_BATTLE_QUESTIONS
-    val totalQ = questions.size.coerceAtLeast(1)
+    val baseQuestions = if (config.questions.isNotEmpty()) config.questions else DEFAULT_BATTLE_QUESTIONS
+    val totalQ = baseQuestions.size.coerceAtLeast(1)
+    var deckSeed by remember(config) { mutableIntStateOf(0) }
+    val p1Questions = remember(config, deckSeed) { buildAntiCheatDeck(baseQuestions) }
+    val p2Questions = remember(config, deckSeed) { buildAntiCheatDeck(baseQuestions) }
 
-    var currentIdx by remember(config) { mutableIntStateOf(0) }
+    // Independent Player 1 State
+    var p1Idx by remember(config) { mutableIntStateOf(0) }
     var p1Score by remember(config) { mutableIntStateOf(0) }
-    var p2Score by remember(config) { mutableIntStateOf(0) }
+    var p1Streak by remember(config) { mutableIntStateOf(0) }
     var p1Delta by remember(config) { mutableIntStateOf(0) }
-    var p2Delta by remember(config) { mutableIntStateOf(0) }
+    var p1DeltaTick by remember(config) { mutableIntStateOf(0) }
     var p1Choice by remember(config) { mutableStateOf<String?>(null) }
-    var p2Choice by remember(config) { mutableStateOf<String?>(null) }
-    var firstAnswered by remember(config) { mutableIntStateOf(0) }
-    var roundLocked by remember(config) { mutableStateOf(false) }
-    var timeLeft by remember(config) {
-        mutableIntStateOf((questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180))
+    var p1Locked by remember(config) { mutableStateOf(false) }
+    var p1TimeLeft by remember(config) {
+        mutableIntStateOf((p1Questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180))
     }
+    var p1Finished by remember(config) { mutableStateOf(false) }
+
+    // Independent Player 2 State
+    var p2Idx by remember(config) { mutableIntStateOf(0) }
+    var p2Score by remember(config) { mutableIntStateOf(0) }
+    var p2Streak by remember(config) { mutableIntStateOf(0) }
+    var p2Delta by remember(config) { mutableIntStateOf(0) }
+    var p2DeltaTick by remember(config) { mutableIntStateOf(0) }
+    var p2Choice by remember(config) { mutableStateOf<String?>(null) }
+    var p2Locked by remember(config) { mutableStateOf(false) }
+    var p2TimeLeft by remember(config) {
+        mutableIntStateOf((p2Questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180))
+    }
+    var p2Finished by remember(config) { mutableStateOf(false) }
+
     var battleFinished by remember(config) { mutableStateOf(false) }
 
-    val animP1Score by animateIntAsState(targetValue = p1Score, animationSpec = tween(420), label = "p1ScoreAnim")
-    val animP2Score by animateIntAsState(targetValue = p2Score, animationSpec = tween(420), label = "p2ScoreAnim")
+    val animP1Score by animateIntAsState(targetValue = p1Score, animationSpec = tween(360), label = "p1ScoreAnim")
+    val animP2Score by animateIntAsState(targetValue = p2Score, animationSpec = tween(360), label = "p2ScoreAnim")
 
-    LaunchedEffect(currentIdx, roundLocked, battleFinished) {
-        if (battleFinished || roundLocked) return@LaunchedEffect
-        while (timeLeft > 0) {
+    // Player 1 Independent Countdown
+    LaunchedEffect(p1Idx, p1Locked, p1Finished) {
+        if (p1Finished || p1Locked) return@LaunchedEffect
+        while (p1TimeLeft > 0) {
             delay(1000L)
-            timeLeft -= 1
+            p1TimeLeft -= 1
         }
-        roundLocked = true
+        p1Streak = 0
+        p1Score -= 1
+        p1Delta = -1
+        p1DeltaTick += 1
+        SoundEffects.playBubble()
+        p1Locked = true
     }
 
-    LaunchedEffect(p1Choice, p2Choice, battleFinished) {
-        if (!battleFinished && !roundLocked && p1Choice != null && p2Choice != null) {
-            delay(250L)
-            roundLocked = true
-        }
-    }
-
-    LaunchedEffect(roundLocked, currentIdx, battleFinished) {
-        if (!roundLocked || battleFinished) return@LaunchedEffect
-        delay(1300L)
+    // Player 1 Independent Reveal & Instant Advance
+    LaunchedEffect(p1Locked, p1Idx, p1Finished) {
+        if (!p1Locked || p1Finished) return@LaunchedEffect
+        delay(680L)
         p1Delta = 0
-        p2Delta = 0
-        if (currentIdx + 1 < totalQ) {
-            val nextIdx = currentIdx + 1
-            currentIdx = nextIdx
+        if (p1Idx + 1 < totalQ) {
+            val nextIdx = p1Idx + 1
+            p1Idx = nextIdx
             p1Choice = null
-            p2Choice = null
-            firstAnswered = 0
-            timeLeft = (questions.getOrNull(nextIdx)?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
-            roundLocked = false
+            p1TimeLeft = (p1Questions.getOrNull(nextIdx)?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
+            p1Locked = false
         } else {
+            p1Finished = true
+        }
+    }
+
+    // Player 2 Independent Countdown
+    LaunchedEffect(p2Idx, p2Locked, p2Finished) {
+        if (p2Finished || p2Locked) return@LaunchedEffect
+        while (p2TimeLeft > 0) {
+            delay(1000L)
+            p2TimeLeft -= 1
+        }
+        p2Streak = 0
+        p2Score -= 1
+        p2Delta = -1
+        p2DeltaTick += 1
+        SoundEffects.playBubble()
+        p2Locked = true
+    }
+
+    // Player 2 Independent Reveal & Instant Advance
+    LaunchedEffect(p2Locked, p2Idx, p2Finished) {
+        if (!p2Locked || p2Finished) return@LaunchedEffect
+        delay(680L)
+        p2Delta = 0
+        if (p2Idx + 1 < totalQ) {
+            val nextIdx = p2Idx + 1
+            p2Idx = nextIdx
+            p2Choice = null
+            p2TimeLeft = (p2Questions.getOrNull(nextIdx)?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
+            p2Locked = false
+        } else {
+            p2Finished = true
+        }
+    }
+
+    // Show Victory Screen once BOTH players finish
+    LaunchedEffect(p1Finished, p2Finished) {
+        if (p1Finished && p2Finished) {
+            delay(250L)
             battleFinished = true
         }
     }
 
-    val safeIdx = currentIdx.coerceIn(0, totalQ - 1)
-    val formattedTimer = remember(timeLeft) {
-        "%02d:%02d".format(timeLeft / 60, timeLeft % 60)
-    }
+    val safeP1Idx = p1Idx.coerceIn(0, totalQ - 1)
+    val safeP2Idx = p2Idx.coerceIn(0, totalQ - 1)
+    val p1TimerText = remember(p1TimeLeft) { "%02d:%02d".format(p1TimeLeft / 60, p1TimeLeft % 60) }
+    val p2TimerText = remember(p2TimeLeft) { "%02d:%02d".format(p2TimeLeft / 60, p2TimeLeft % 60) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -226,233 +302,312 @@ fun QuizBattleScreen(
                 .fillMaxSize()
                 .then(if (battleFinished) Modifier.blur(18.dp) else Modifier)
         ) {
-        // AI-Generated 3D Glass UI Template (exact copy of reference 1000392198.png)
-        Image(
-            painter = painterResource(R.drawable.quiz_battle_template),
-            contentDescription = "Quiz Battle Arena",
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
-        )
+            // AI-Generated 3D Glass UI Template (exact copy of reference 1000392198.png)
+            Image(
+                painter = painterResource(R.drawable.quiz_battle_template),
+                contentDescription = "Quiz Battle Arena",
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize()
+            )
 
-        // === TOP HUD PLACEHOLDERS ===
-        // Player 1 Name
-        SlotBox(sw, sh, 0.086f, 0.044f, 0.140f, 0.068f) {
-            Text(
-                text = config.player1Name,
-                color = Color(0xFF0F172A),
-                fontSize = if (compact) 14.sp else 18.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-        // Player 1 Real-Time Score + Floating +10/+12
-        Box(
-            modifier = Modifier
-                .offset(x = sw * 0.232f, y = sh * 0.040f)
-                .size(width = sw * 0.072f, height = sh * 0.072f),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "$animP1Score",
-                color = Color.White,
-                fontSize = if (compact) 16.sp else 20.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-            AnimatedVisibility(
-                visible = p1Delta > 0,
-                enter = scaleIn(tween(200)) + fadeIn(tween(200)),
-                exit = fadeOut(tween(250)),
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp)
+            // === TOP HUD PLACEHOLDERS ===
+            // Player 1 Name
+            SlotBox(sw, sh, 0.086f, 0.044f, 0.140f, 0.068f) {
+                Text(
+                    text = config.player1Name,
+                    color = Color(0xFF0F172A),
+                    fontSize = if (compact) 14.sp else 18.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+            // Player 1 Real-Time Score + Animated +1 / +2 / -1 Delta Badge
+            Box(
+                modifier = Modifier
+                    .offset(x = sw * 0.232f, y = sh * 0.040f)
+                    .size(width = sw * 0.072f, height = sh * 0.072f),
+                contentAlignment = Alignment.Center
             ) {
-                DeltaBadge(p1Delta)
+                Text(
+                    text = "$animP1Score",
+                    color = Color.White,
+                    fontSize = if (compact) 16.sp else 20.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+                AnimatedVisibility(
+                    visible = p1Delta != 0,
+                    enter = scaleIn(tween(180)) + fadeIn(tween(180)),
+                    exit = fadeOut(tween(220)),
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp)
+                ) {
+                    DeltaBadge(p1Delta)
+                }
             }
-        }
-        // Player 1 Timer
-        SlotBox(sw, sh, 0.118f, 0.148f, 0.094f, 0.058f) {
-            Text(
-                text = formattedTimer,
-                color = if (timeLeft <= 5) Color(0xFFFCA5A5) else Color.White,
-                fontSize = if (compact) 14.sp else 17.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-        }
-        // Player 1 Counter (1 / 10)
-        SlotBox(sw, sh, 0.227f, 0.148f, 0.098f, 0.058f) {
-            Text(
-                text = "${safeIdx + 1} / $totalQ",
-                color = Color(0xFF0369A1),
-                fontSize = if (compact) 13.sp else 16.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-        }
+            // Player 1 Timer
+            SlotBox(sw, sh, 0.118f, 0.148f, 0.094f, 0.058f) {
+                Text(
+                    text = if (p1Finished) "DONE" else p1TimerText,
+                    color = if (!p1Finished && p1TimeLeft <= 5) Color(0xFFFCA5A5) else Color.White,
+                    fontSize = if (compact) 14.sp else 17.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+            }
+            // Player 1 Counter (1 / 10)
+            SlotBox(sw, sh, 0.227f, 0.148f, 0.098f, 0.058f) {
+                Text(
+                    text = "${safeP1Idx + 1} / $totalQ",
+                    color = Color(0xFF0369A1),
+                    fontSize = if (compact) 13.sp else 16.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+            }
 
-        // Player 2 Real-Time Score + Floating +10/+12
-        Box(
-            modifier = Modifier
-                .offset(x = sw * 0.696f, y = sh * 0.040f)
-                .size(width = sw * 0.072f, height = sh * 0.072f),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "$animP2Score",
-                color = Color.White,
-                fontSize = if (compact) 16.sp else 20.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-            AnimatedVisibility(
-                visible = p2Delta > 0,
-                enter = scaleIn(tween(200)) + fadeIn(tween(200)),
-                exit = fadeOut(tween(250)),
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp)
+            // Player 2 Real-Time Score + Animated +1 / +2 / -1 Delta Badge
+            Box(
+                modifier = Modifier
+                    .offset(x = sw * 0.696f, y = sh * 0.040f)
+                    .size(width = sw * 0.072f, height = sh * 0.072f),
+                contentAlignment = Alignment.Center
             ) {
-                DeltaBadge(p2Delta)
+                Text(
+                    text = "$animP2Score",
+                    color = Color.White,
+                    fontSize = if (compact) 16.sp else 20.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+                AnimatedVisibility(
+                    visible = p2Delta != 0,
+                    enter = scaleIn(tween(180)) + fadeIn(tween(180)),
+                    exit = fadeOut(tween(220)),
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp)
+                ) {
+                    DeltaBadge(p2Delta)
+                }
             }
-        }
-        // Player 2 Name
-        SlotBox(sw, sh, 0.774f, 0.044f, 0.140f, 0.068f) {
-            Text(
-                text = config.player2Name,
-                color = Color(0xFF0F172A),
-                fontSize = if (compact) 14.sp else 18.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-        // Player 2 Timer
-        SlotBox(sw, sh, 0.718f, 0.148f, 0.094f, 0.058f) {
-            Text(
-                text = formattedTimer,
-                color = if (timeLeft <= 5) Color(0xFFFCA5A5) else Color.White,
-                fontSize = if (compact) 14.sp else 17.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-        }
-        // Player 2 Counter (1 / 10)
-        SlotBox(sw, sh, 0.828f, 0.148f, 0.098f, 0.058f) {
-            Text(
-                text = "${safeIdx + 1} / $totalQ",
-                color = Color(0xFF0369A1),
-                fontSize = if (compact) 13.sp else 16.sp,
-                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
-            )
-        }
-
-        // === SMOOTH ANIMATED QUESTION + OPTIONS ===
-        AnimatedContent(
-            targetState = safeIdx,
-            transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
-            label = "qContent",
-            modifier = Modifier.fillMaxSize()
-        ) { qIndex ->
-            val qObj = questions[qIndex.coerceIn(0, totalQ - 1)]
-            val qSize = when {
-                qObj.question.length > 90 -> if (compact) 14.sp else 16.sp
-                qObj.question.length > 55 -> if (compact) 16.sp else 19.sp
-                else -> if (compact) 18.sp else 22.sp
+            // Player 2 Name
+            SlotBox(sw, sh, 0.774f, 0.044f, 0.140f, 0.068f) {
+                Text(
+                    text = config.player2Name,
+                    color = Color(0xFF0F172A),
+                    fontSize = if (compact) 14.sp else 18.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
             }
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Left Q Badge + Question Text
-                SlotBox(sw, sh, 0.164f, 0.252f, 0.126f, 0.070f) {
-                    Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
-                }
-                SlotBox(sw, sh, 0.036f, 0.332f, 0.380f, 0.124f) {
-                    Text(
-                        text = qObj.question,
-                        color = Color(0xFF0F172A),
-                        fontSize = qSize,
-                        lineHeight = qSize * 1.2f,
-                        fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            // Player 2 Timer
+            SlotBox(sw, sh, 0.718f, 0.148f, 0.094f, 0.058f) {
+                Text(
+                    text = if (p2Finished) "DONE" else p2TimerText,
+                    color = if (!p2Finished && p2TimeLeft <= 5) Color(0xFFFCA5A5) else Color.White,
+                    fontSize = if (compact) 14.sp else 17.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+            }
+            // Player 2 Counter (1 / 10)
+            SlotBox(sw, sh, 0.828f, 0.148f, 0.098f, 0.058f) {
+                Text(
+                    text = "${safeP2Idx + 1} / $totalQ",
+                    color = Color(0xFF0369A1),
+                    fontSize = if (compact) 13.sp else 16.sp,
+                    fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold
+                )
+            }
 
-                // Right Q Badge + Question Text
-                SlotBox(sw, sh, 0.710f, 0.252f, 0.126f, 0.070f) {
-                    Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
-                }
-                SlotBox(sw, sh, 0.584f, 0.332f, 0.380f, 0.124f) {
-                    Text(
-                        text = qObj.question,
-                        color = Color(0xFF0F172A),
-                        fontSize = qSize,
-                        lineHeight = qSize * 1.2f,
-                        fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Options A, B, C, D on Left & Right
-                val optYs = listOf(0.490f, 0.581f, 0.672f, 0.763f)
-                val optPairs = listOf("A" to qObj.optA, "B" to qObj.optB, "C" to qObj.optC, "D" to qObj.optD)
-                optPairs.forEachIndexed { idx, (letter, optText) ->
-                    val yNorm = optYs[idx]
-                    TemplateOptionSlot(
-                        sw = sw, sh = sh,
-                        xNorm = 0.049f, yNorm = yNorm, wNorm = 0.353f, hNorm = 0.075f,
-                        letter = letter, text = optText,
-                        isSelected = p1Choice == letter,
-                        isCorrect = qObj.answer == letter,
-                        roundLocked = roundLocked,
-                        compact = compact,
-                        enabled = !roundLocked && p1Choice == null && !battleFinished,
-                        onClick = {
-                            p1Choice = letter
-                            if (firstAnswered == 0) firstAnswered = 1
-                            if (letter == qObj.answer) {
-                                val pts = if (firstAnswered == 1) 12 else 10
-                                p1Score += pts
-                                p1Delta = pts
-                                SoundEffects.playSpark()
-                            } else {
-                                SoundEffects.playBubble()
-                            }
+            // === LEFT SIDE: PLAYER 1 INDEPENDENT QUESTIONS ===
+            AnimatedContent(
+                targetState = if (p1Finished) -1 else safeP1Idx,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "p1Content",
+                modifier = Modifier.fillMaxSize()
+            ) { qIndex ->
+                if (qIndex < 0) {
+                    SlotBox(sw, sh, 0.164f, 0.252f, 0.126f, 0.070f) {
+                        Text("DONE", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
+                    }
+                    SlotBox(sw, sh, 0.036f, 0.350f, 0.380f, 0.220f) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "${config.player1Name} Finished!",
+                                color = Color(0xFF0369A1),
+                                fontSize = if (compact) 18.sp else 22.sp,
+                                fontFamily = QuizDisplayFont,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Score: $p1Score Points\nWaiting for ${config.player2Name}...",
+                                color = Color(0xFF0F172A),
+                                fontSize = if (compact) 14.sp else 16.sp,
+                                fontFamily = QuizBodyFont,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                    )
-                    TemplateOptionSlot(
-                        sw = sw, sh = sh,
-                        xNorm = 0.598f, yNorm = yNorm, wNorm = 0.353f, hNorm = 0.075f,
-                        letter = letter, text = optText,
-                        isSelected = p2Choice == letter,
-                        isCorrect = qObj.answer == letter,
-                        roundLocked = roundLocked,
-                        compact = compact,
-                        enabled = !roundLocked && p2Choice == null && !battleFinished,
-                        onClick = {
-                            p2Choice = letter
-                            if (firstAnswered == 0) firstAnswered = 2
-                            if (letter == qObj.answer) {
-                                val pts = if (firstAnswered == 2) 12 else 10
-                                p2Score += pts
-                                p2Delta = pts
-                                SoundEffects.playSpark()
-                            } else {
-                                SoundEffects.playBubble()
-                            }
+                    }
+                } else {
+                    val qObj = p1Questions[qIndex.coerceIn(0, totalQ - 1)]
+                    val qSize = when {
+                        qObj.question.length > 90 -> if (compact) 14.sp else 16.sp
+                        qObj.question.length > 55 -> if (compact) 16.sp else 19.sp
+                        else -> if (compact) 18.sp else 22.sp
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SlotBox(sw, sh, 0.164f, 0.252f, 0.126f, 0.070f) {
+                            Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
                         }
-                    )
+                        SlotBox(sw, sh, 0.036f, 0.332f, 0.380f, 0.124f) {
+                            Text(
+                                text = qObj.question,
+                                color = Color(0xFF0F172A),
+                                fontSize = qSize,
+                                lineHeight = qSize * 1.2f,
+                                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        val optYs = listOf(0.490f, 0.581f, 0.672f, 0.763f)
+                        val optPairs = listOf("A" to qObj.optA, "B" to qObj.optB, "C" to qObj.optC, "D" to qObj.optD)
+                        optPairs.forEachIndexed { idx, (letter, optText) ->
+                            TemplateOptionSlot(
+                                sw = sw, sh = sh,
+                                xNorm = 0.049f, yNorm = optYs[idx], wNorm = 0.353f, hNorm = 0.075f,
+                                letter = letter, text = optText,
+                                isSelected = p1Choice == letter,
+                                isCorrect = qObj.answer == letter,
+                                roundLocked = p1Locked,
+                                compact = compact,
+                                enabled = !p1Locked && p1Choice == null && !p1Finished && !battleFinished,
+                                onClick = {
+                                    p1Choice = letter
+                                    if (letter == qObj.answer) {
+                                        val pts = if (p1Streak >= 1) 2 else 1
+                                        p1Streak += 1
+                                        p1Score += pts
+                                        p1Delta = pts
+                                        p1DeltaTick += 1
+                                        SoundEffects.playSpark()
+                                    } else {
+                                        p1Streak = 0
+                                        p1Score -= 1
+                                        p1Delta = -1
+                                        p1DeltaTick += 1
+                                        SoundEffects.playBubble()
+                                    }
+                                    p1Locked = true
+                                }
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        // === BOTTOM EXIT HITBOX ===
-        Box(
-            modifier = Modifier
-                .offset(x = sw * 0.435f, y = sh * 0.892f)
-                .size(width = sw * 0.130f, height = sh * 0.088f)
-                .clip(RoundedCornerShape(28.dp))
-                .clickable(enabled = !battleFinished) {
-                    SoundEffects.playClick()
-                    onClose()
+            // === RIGHT SIDE: PLAYER 2 INDEPENDENT QUESTIONS ===
+            AnimatedContent(
+                targetState = if (p2Finished) -1 else safeP2Idx,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "p2Content",
+                modifier = Modifier.fillMaxSize()
+            ) { qIndex ->
+                if (qIndex < 0) {
+                    SlotBox(sw, sh, 0.710f, 0.252f, 0.126f, 0.070f) {
+                        Text("DONE", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
+                    }
+                    SlotBox(sw, sh, 0.584f, 0.350f, 0.380f, 0.220f) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "${config.player2Name} Finished!",
+                                color = Color(0xFF0369A1),
+                                fontSize = if (compact) 18.sp else 22.sp,
+                                fontFamily = QuizDisplayFont,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Score: $p2Score Points\nWaiting for ${config.player1Name}...",
+                                color = Color(0xFF0F172A),
+                                fontSize = if (compact) 14.sp else 16.sp,
+                                fontFamily = QuizBodyFont,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    val qObj = p2Questions[qIndex.coerceIn(0, totalQ - 1)]
+                    val qSize = when {
+                        qObj.question.length > 90 -> if (compact) 14.sp else 16.sp
+                        qObj.question.length > 55 -> if (compact) 16.sp else 19.sp
+                        else -> if (compact) 18.sp else 22.sp
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SlotBox(sw, sh, 0.710f, 0.252f, 0.126f, 0.070f) {
+                            Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
+                        }
+                        SlotBox(sw, sh, 0.584f, 0.332f, 0.380f, 0.124f) {
+                            Text(
+                                text = qObj.question,
+                                color = Color(0xFF0F172A),
+                                fontSize = qSize,
+                                lineHeight = qSize * 1.2f,
+                                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        val optYs = listOf(0.490f, 0.581f, 0.672f, 0.763f)
+                        val optPairs = listOf("A" to qObj.optA, "B" to qObj.optB, "C" to qObj.optC, "D" to qObj.optD)
+                        optPairs.forEachIndexed { idx, (letter, optText) ->
+                            TemplateOptionSlot(
+                                sw = sw, sh = sh,
+                                xNorm = 0.598f, yNorm = optYs[idx], wNorm = 0.353f, hNorm = 0.075f,
+                                letter = letter, text = optText,
+                                isSelected = p2Choice == letter,
+                                isCorrect = qObj.answer == letter,
+                                roundLocked = p2Locked,
+                                compact = compact,
+                                enabled = !p2Locked && p2Choice == null && !p2Finished && !battleFinished,
+                                onClick = {
+                                    p2Choice = letter
+                                    if (letter == qObj.answer) {
+                                        val pts = if (p2Streak >= 1) 2 else 1
+                                        p2Streak += 1
+                                        p2Score += pts
+                                        p2Delta = pts
+                                        p2DeltaTick += 1
+                                        SoundEffects.playSpark()
+                                    } else {
+                                        p2Streak = 0
+                                        p2Score -= 1
+                                        p2Delta = -1
+                                        p2DeltaTick += 1
+                                        SoundEffects.playBubble()
+                                    }
+                                    p2Locked = true
+                                }
+                            )
+                        }
+                    }
                 }
-        )
+            }
+
+            // === BOTTOM EXIT HITBOX ===
+            Box(
+                modifier = Modifier
+                    .offset(x = sw * 0.435f, y = sh * 0.892f)
+                    .size(width = sw * 0.130f, height = sh * 0.088f)
+                    .clip(RoundedCornerShape(28.dp))
+                    .clickable(enabled = !battleFinished) {
+                        SoundEffects.playClick()
+                        onClose()
+                    }
+            )
         } // end blurred arena Box
 
         AnimatedVisibility(
@@ -467,16 +622,13 @@ fun QuizBattleScreen(
                 p2Score = p2Score,
                 compact = compact,
                 onReplay = {
-                    currentIdx = 0
-                    p1Score = 0
-                    p2Score = 0
-                    p1Delta = 0
-                    p2Delta = 0
-                    p1Choice = null
-                    p2Choice = null
-                    firstAnswered = 0
-                    timeLeft = (questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
-                    roundLocked = false
+                    deckSeed += 1
+                    p1Idx = 0; p1Score = 0; p1Streak = 0; p1Delta = 0; p1DeltaTick = 0
+                    p1Choice = null; p1Locked = false; p1Finished = false
+                    p1TimeLeft = (p1Questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
+                    p2Idx = 0; p2Score = 0; p2Streak = 0; p2Delta = 0; p2DeltaTick = 0
+                    p2Choice = null; p2Locked = false; p2Finished = false
+                    p2TimeLeft = (p2Questions.firstOrNull()?.timeSec ?: config.timePerQuestionSec).coerceIn(10, 180)
                     battleFinished = false
                     SoundEffects.playClick()
                 },
@@ -488,14 +640,23 @@ fun QuizBattleScreen(
 
 @Composable
 private fun DeltaBadge(delta: Int) {
+    val isPositive = delta > 0
+    val bgColor = if (isPositive) Color(0xFF16A34A) else Color(0xFFDC2626)
+    val label = if (isPositive) "+$delta" else "$delta"
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF16A34A))
+            .background(bgColor)
             .border(1.2.dp, Color.White, RoundedCornerShape(10.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .padding(horizontal = 7.dp, vertical = 1.dp)
     ) {
-        Text("+$delta", color = Color.White, fontSize = 11.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontFamily = QuizDisplayFont,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -545,7 +706,7 @@ private fun TemplateOptionSlot(
             showRed -> Color(0xE8F87171)
             else -> Color.Transparent
         },
-        animationSpec = tween(200),
+        animationSpec = tween(180),
         label = "optTop"
     )
     val targetBot by animateColorAsState(
@@ -554,7 +715,7 @@ private fun TemplateOptionSlot(
             showRed -> Color(0xE8DC2626)
             else -> Color.Transparent
         },
-        animationSpec = tween(200),
+        animationSpec = tween(180),
         label = "optBot"
     )
     val borderColor = when {
@@ -650,11 +811,11 @@ private fun QuizBattleWinnerOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 1st Place Winner Avatar inside glowing circular frame
+        // 1st Place Winner Avatar centered inside glowing circular frame (shifted slightly right)
         Box(
             modifier = Modifier
-                .offset(x = sw * 0.332f, y = sh * 0.425f)
-                .size(sh * 0.172f)
+                .offset(x = sw * 0.343f, y = sh * 0.427f)
+                .size(sh * 0.170f)
                 .clip(CircleShape)
                 .border(1.5.dp, Color(0xFFBAE6FD), CircleShape),
             contentAlignment = Alignment.Center
@@ -698,11 +859,11 @@ private fun QuizBattleWinnerOverlay(
             )
         }
 
-        // 2nd Place Runner-up Avatar inside glowing circular frame
+        // 2nd Place Runner-up Avatar centered inside glowing circular frame (shifted slightly right)
         Box(
             modifier = Modifier
-                .offset(x = sw * 0.333f, y = sh * 0.639f)
-                .size(sh * 0.170f)
+                .offset(x = sw * 0.344f, y = sh * 0.641f)
+                .size(sh * 0.168f)
                 .clip(CircleShape)
                 .border(1.5.dp, Color(0xFF93C5FD), CircleShape),
             contentAlignment = Alignment.Center

@@ -201,6 +201,10 @@ import com.rocksky.msboard.ui.tools.PeriodicTableHelper
 import com.rocksky.msboard.ui.tools.PeriodicTableOverlay
 import com.rocksky.msboard.ui.tools.ScienceLabOverlay
 import com.rocksky.msboard.ui.tools.QuizBattleScreen
+import com.rocksky.msboard.updater.MsBoardUpdateDialog
+import com.rocksky.msboard.updater.MsBoardUpdater
+import com.rocksky.msboard.updater.UpdateDownloadProgress
+import com.rocksky.msboard.updater.UpdateUiState
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
 import com.rocksky.msboard.ui.tools.StopwatchToolWindow
@@ -459,6 +463,16 @@ fun MsBoardScreen() {
     var showPeriodicTable by remember { mutableStateOf(false) }
     var showScienceLab by remember { mutableStateOf(false) }
     var showQuizBattle by remember { mutableStateOf(false) }
+    var updateUiState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Hidden) }
+    var updateDownloadCancelled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1800L)
+        val found = MsBoardUpdater.checkForUpdate(context)
+        if (found != null && updateUiState is UpdateUiState.Hidden) {
+            updateUiState = UpdateUiState.Available(found)
+        }
+    }
     var quizBattleConfigJson by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
@@ -2499,10 +2513,58 @@ fun MsBoardScreen() {
             )
         }
         if (showQuizBattle) {
-            QuizBattleScreen(
-                configJson = quizBattleConfigJson,
-                onClose = { showQuizBattle = false }
-            )
+            Box(modifier = Modifier.fillMaxSize().zIndex(85f)) {
+                QuizBattleScreen(
+                    configJson = quizBattleConfigJson,
+                    onClose = { showQuizBattle = false }
+                )
+            }
+        }
+
+        if (updateUiState !is UpdateUiState.Hidden) {
+            Box(modifier = Modifier.fillMaxSize().zIndex(95f)) {
+                MsBoardUpdateDialog(
+                    state = updateUiState,
+                    onStartDownload = { info ->
+                        updateDownloadCancelled = false
+                        updateUiState = UpdateUiState.Downloading(
+                            info,
+                            UpdateDownloadProgress(0L, info.sizeBytes, 0L)
+                        )
+                        scope.launch {
+                            val apkFile = MsBoardUpdater.downloadApk(
+                                context = context,
+                                info = info,
+                                isCancelled = { updateDownloadCancelled },
+                                onProgress = { prog ->
+                                    if (!updateDownloadCancelled) {
+                                        updateUiState = UpdateUiState.Downloading(info, prog)
+                                    }
+                                }
+                            )
+                            if (updateDownloadCancelled) {
+                                updateUiState = UpdateUiState.Hidden
+                            } else if (apkFile != null && apkFile.exists()) {
+                                updateUiState = UpdateUiState.ReadyToInstall(info, apkFile)
+                                MsBoardUpdater.installApk(context, apkFile)
+                            } else {
+                                updateUiState = UpdateUiState.Error(info, "Could not download update APK. Check internet and try again.")
+                            }
+                        }
+                    },
+                    onCancelDownload = {
+                        updateDownloadCancelled = true
+                        updateUiState = UpdateUiState.Hidden
+                    },
+                    onInstallNow = { apkFile ->
+                        MsBoardUpdater.installApk(context, apkFile)
+                    },
+                    onDismiss = {
+                        updateDownloadCancelled = true
+                        updateUiState = UpdateUiState.Hidden
+                    }
+                )
+            }
         }
 
         if (showPerfectCircle) {
@@ -3245,6 +3307,7 @@ fun MsBoardScreen() {
             }
         }
 
+        if (!showQuizBattle) {
         if (presentationMode) {
             Row(
                 modifier = Modifier
@@ -3581,12 +3644,16 @@ fun MsBoardScreen() {
         }
         }
 
+        } // end if (!showQuizBattle) dock
+
         // Compact Top-Right Real-Time Animated Clock (White + Crisp Black Shadow)
-        LiveAnimatedClock(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 14.dp)
-        )
+        if (!showQuizBattle) {
+            LiveAnimatedClock(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 14.dp)
+            )
+        }
 
         // Startup Full File Access Permission Prompt
         if (showStoragePermissionDialog && !showRestoreSavedDialog) {

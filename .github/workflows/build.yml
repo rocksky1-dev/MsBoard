@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,6 +27,11 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Install bsdiff for Delta Patches
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bsdiff
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -41,6 +49,43 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
 
+      - name: Prepare Release APK & Delta Patch
+        id: release_prep
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          NEW_APK="MsBoard-v1.0.${RUN_NUM}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$NEW_APK"
+          mkdir -p release_assets
+          cp "$NEW_APK" "release_assets/$NEW_APK"
+
+          python3 - << 'PYEOF'
+          import json, os, subprocess, urllib.request
+
+          repo = os.environ["REPO"]
+          new_apk = f"MsBoard-v1.0.{os.environ['RUN_NUM']}.apk"
+          api_url = f"https://api.github.com/repos/{repo}/releases/latest"
+          req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "MsBoard-CI"})
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              prev_tag = data.get("tag_name", "").strip()
+              apk_url = ""
+              for asset in data.get("assets", []):
+                  if asset.get("name", "").lower().endswith(".apk"):
+                      apk_url = asset.get("browser_download_url", "")
+                      break
+              if prev_tag and apk_url and prev_tag != f"v1.0.{os.environ['RUN_NUM']}":
+                  urllib.request.urlretrieve(apk_url, "prev.apk")
+                  patch_name = f"MsBoard-patch-from-{prev_tag}.bsdiff"
+                  subprocess.run(["bsdiff", "prev.apk", new_apk, f"release_assets/{patch_name}"], check=True)
+                  print(f"Created delta patch: {patch_name}")
+          except Exception as e:
+              print("Skipping delta patch (no previous release or error):", e)
+          PYEOF
+
       - name: Upload MsBoard Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -54,3 +99,15 @@ jobs:
           name: MsBoard-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Auto-Publish GitHub Release (Full APK + Delta Patch)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: MsBoard v1.0.${{ github.run_number }}
+          body: "Auto-released MsBoard build #${{ github.run_number }} with full APK and smart Delta Patch (.bsdiff)."
+          files: release_assets/*
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
