@@ -29,8 +29,12 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 enum class GraphStyle(val label: String, val accentHex: Long, val defaultExpr: String, val xMin: Float, val xMax: Float, val yMin: Float, val yMax: Float) {
-    TRIG_WAVE("Trig Wave", 0xFF38BDF8, "sin(x)", -6.28f, 6.28f, -1.8f, 1.8f),
-    PARABOLA("Parabola", 0xFFA855F7, "x^2 - 4", -5f, 5f, -6f, 12f),
+    TRIG_WAVE("Cyan Sine", 0xFF00F0FF, "sin(x)", -6.28f, 6.28f, -2.0f, 2.0f),
+    COS_HARMONIC("Violet Harmonic", 0xFFC084FC, "sin(x) + 0.5*sin(3*x)", -6.28f, 6.28f, -2.2f, 2.2f),
+    DAMPED_WAVE("Emerald Damped", 0xFF10B981, "exp(-0.18*abs(x))*cos(3*x)*1.6", -6.28f, 6.28f, -2.2f, 2.2f),
+    PARABOLA("Amber Parabola", 0xFFF59E0B, "0.25*x^2 - 2", -5f, 5f, -4f, 6f),
+    TAN_PULSE("Rose Sigmoid", 0xFFFB7185, "1.4*atan(x)", -6f, 6f, -2.5f, 2.5f),
+    INTERFERENCE("Aurora Beat", 0xFF2DD4BF, "cos(3.5*x)*cos(0.5*x)*1.4", -6.28f, 6.28f, -2.0f, 2.0f),
     LINEAR("Linear", 0xFF22C55E, "2*x + 1", -6f, 6f, -10f, 10f),
     CUBIC("Cubic Poly", 0xFFF59E0B, "x^3 - 3*x", -3.5f, 3.5f, -6f, 6f),
     EXPONENTIAL("Exponential", 0xFFEF4444, "exp(x)", -3f, 3f, -1f, 12f),
@@ -227,7 +231,7 @@ object GraphEngine {
         val prompt = """
             Carefully read the handwritten math equation, function, or expression in this smartboard selection image.
             Convert it into a plottable y = f(x) expression (using standard syntax: sin(x), cos(x), tan(x), x^2, x^3, exp(x), ln(x), sqrt(x), abs(x), floor(x), 1/x, 2*x+1) and choose the best 2D graph style from:
-            TRIG_WAVE, PARABOLA, LINEAR, CUBIC, EXPONENTIAL, LOGARITHMIC, CONIC_CIRCLE, ABSOLUTE, HYPERBOLA, STEP_FLOOR, AREA_INTEGRAL, BAR_CHART, SCATTER_FIT, POLAR_ROSE.
+            TRIG_WAVE, COS_HARMONIC, DAMPED_WAVE, PARABOLA, TAN_PULSE, INTERFERENCE, LINEAR, CUBIC, EXPONENTIAL, LOGARITHMIC, CONIC_CIRCLE, ABSOLUTE, HYPERBOLA, STEP_FLOOR, AREA_INTEGRAL, BAR_CHART, SCATTER_FIT, POLAR_ROSE.
             Return ONLY valid JSON (no markdown fences) with keys:
             {"title": "short title like y = x^2", "expression": "valid f(x)", "style": "ENUM_NAME", "xMin": -6.0, "xMax": 6.0, "yMin": -6.0, "yMax": 6.0}
         """.trimIndent()

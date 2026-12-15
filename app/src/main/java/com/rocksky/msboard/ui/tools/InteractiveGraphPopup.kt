@@ -79,6 +79,7 @@ fun InteractiveGraphPopup(
 ) {
     var traceXNorm by remember { mutableFloatStateOf(0.55f) }
     var showTrace by remember { mutableStateOf(true) }
+    var panMode by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -231,7 +232,12 @@ fun InteractiveGraphPopup(
                                 onSpecChange(
                                     spec.copy(
                                         style = st,
-                                        title = "${st.label}: y = ${spec.expression}"
+                                        expression = st.defaultExpr,
+                                        title = "${st.label}: y = ${st.defaultExpr}",
+                                        xMin = st.xMin,
+                                        xMax = st.xMax,
+                                        yMin = st.yMin,
+                                        yMax = st.yMax
                                     )
                                 )
                             }
@@ -267,21 +273,108 @@ fun InteractiveGraphPopup(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(spec) {
+                            .pointerInput(spec, panMode) {
                                 detectTapGestures { pos ->
                                     traceXNorm = (pos.x / size.width.toFloat()).coerceIn(0.06f, 0.96f)
                                     showTrace = true
                                 }
                             }
-                            .pointerInput(spec) {
-                                detectDragGestures { change, _ ->
+                            .pointerInput(spec, panMode) {
+                                detectDragGestures { change, dragAmount ->
                                     change.consume()
-                                    traceXNorm = (change.position.x / size.width.toFloat()).coerceIn(0.06f, 0.96f)
-                                    showTrace = true
+                                    if (panMode) {
+                                        val dxVal = -(dragAmount.x / size.width.coerceAtLeast(1)) * (spec.xMax - spec.xMin)
+                                        val dyVal = (dragAmount.y / size.height.coerceAtLeast(1)) * (spec.yMax - spec.yMin)
+                                        onSpecChange(
+                                            spec.copy(
+                                                xMin = spec.xMin + dxVal,
+                                                xMax = spec.xMax + dxVal,
+                                                yMin = spec.yMin + dyVal,
+                                                yMax = spec.yMax + dyVal
+                                            )
+                                        )
+                                    } else {
+                                        traceXNorm = (change.position.x / size.width.toFloat()).coerceIn(0.06f, 0.96f)
+                                        showTrace = true
+                                    }
                                 }
                             }
                     ) {
                         drawRealistic2DGraph(spec, traceXNorm, showTrace)
+                    }
+
+                    // Floating Graph Controls: Trace / Pan & Zoom / + / - / Reset
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xCC0F172A))
+                            .border(1.dp, Color(0x4438BDF8), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (!panMode) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                .clickable { panMode = false; showTrace = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { Text("Trace", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (panMode) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                .clickable { panMode = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { Text("Pan", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E293B))
+                                .clickable {
+                                    val cx = (spec.xMin + spec.xMax) * 0.5f
+                                    val cy = (spec.yMin + spec.yMax) * 0.5f
+                                    val hx = ((spec.xMax - spec.xMin) * 0.35f).coerceAtLeast(0.4f)
+                                    val hy = ((spec.yMax - spec.yMin) * 0.35f).coerceAtLeast(0.4f)
+                                    onSpecChange(spec.copy(xMin = cx - hx, xMax = cx + hx, yMin = cy - hy, yMax = cy + hy))
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { Text("+", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E293B))
+                                .clickable {
+                                    val cx = (spec.xMin + spec.xMax) * 0.5f
+                                    val cy = (spec.yMin + spec.yMax) * 0.5f
+                                    val hx = ((spec.xMax - spec.xMin) * 0.72f).coerceAtMost(100f)
+                                    val hy = ((spec.yMax - spec.yMin) * 0.72f).coerceAtMost(100f)
+                                    onSpecChange(spec.copy(xMin = cx - hx, xMax = cx + hx, yMin = cy - hy, yMax = cy + hy))
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { Text("−", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E293B))
+                                .clickable {
+                                    onSpecChange(
+                                        spec.copy(
+                                            xMin = spec.style.xMin,
+                                            xMax = spec.style.xMax,
+                                            yMin = spec.style.yMin,
+                                            yMax = spec.style.yMax
+                                        )
+                                    )
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { Text("Reset", color = Color(0xFF7DD3FC), fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -469,7 +562,7 @@ private fun DrawScope.drawRealistic2DGraph(spec: GraphSpec, traceXNorm: Float, s
         }
 
         else -> {
-            val steps = 240
+            val steps = 320
             val path = Path()
             val fillPath = Path()
             val zeroY = mapY(0f.coerceIn(spec.yMin, spec.yMax))
@@ -495,13 +588,23 @@ private fun DrawScope.drawRealistic2DGraph(spec: GraphSpec, traceXNorm: Float, s
                     started = false
                 }
             }
-            if (spec.style == GraphStyle.AREA_INTEGRAL && started) {
+            if (started) {
                 fillPath.lineTo(lastX, zeroY)
                 fillPath.close()
-                drawPath(fillPath, accent.copy(alpha = 0.25f))
+                drawPath(
+                    fillPath,
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = if (spec.style == GraphStyle.AREA_INTEGRAL) 0.32f else 0.18f), Color.Transparent),
+                        startY = padT,
+                        endY = padT + plotH
+                    )
+                )
             }
-            drawPath(path, accent.copy(alpha = 0.32f), style = Stroke(14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path, accent, style = Stroke(4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            // 3-layer realistic neon glow
+            drawPath(path, accent.copy(alpha = 0.20f), style = Stroke(24f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, accent.copy(alpha = 0.45f), style = Stroke(11f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, accent, style = Stroke(5.0f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, Color.White.copy(alpha = 0.70f), style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 

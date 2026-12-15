@@ -57,7 +57,8 @@ import kotlin.math.tan
 fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     val textMeasurer = rememberTextMeasurer()
     val drumBmp = ImageBitmap.imageResource(R.drawable.lab_3d_drum)
-    val stickBmp = ImageBitmap.imageResource(R.drawable.lab_3d_drumstick)
+    val stickBmp = ImageBitmap.imageResource(R.drawable.lab_3d_stick)
+    val candleBmp = ImageBitmap.imageResource(R.drawable.lab_3d_candle)
     val magnetBmp = ImageBitmap.imageResource(R.drawable.lab_3d_magnet)
     val prismBmp = ImageBitmap.imageResource(R.drawable.lab_3d_prism)
 
@@ -66,6 +67,9 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
     // 1. Sound Waves & Drum
     var drumSquash by remember { mutableFloatStateOf(0f) }
     var stickSwing by remember { mutableFloatStateOf(0f) }
+    var stickPull by remember { mutableFloatStateOf(0f) }
+    var draggingStick by remember { mutableStateOf(false) }
+    var stickStrikeStrength by remember { mutableFloatStateOf(0f) }
     var candle1Lit by remember { mutableStateOf(true) }
     var candle2Lit by remember { mutableStateOf(true) }
     var candle1Tilt by remember { mutableFloatStateOf(0f) }
@@ -173,7 +177,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
         SoundEffects.playDrumBeat(strength)
         drumSquash = 1f
         stickSwing = 1f
-        wavePulses.add(LabSoundWavePulse(System.nanoTime(), 0.66f, 0.57f, 0f, strength))
+        wavePulses.add(LabSoundWavePulse(System.nanoTime(), 0.57f, 0.57f, 0f, strength))
     }
 
     LaunchedEffect(experiment) {
@@ -187,23 +191,39 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
                 when (experiment) {
                     LabExperimentId.SOUND_WAVES_DRUM -> {
                         drumSquash = (drumSquash - dt * 4.5f).coerceAtLeast(0f)
-                        stickSwing = (stickSwing - dt * 4.0f).coerceAtLeast(0f)
-                        candle1Tilt *= (1f - min(0.9f, dt * 4.5f))
-                        candle2Tilt *= (1f - min(0.9f, dt * 4.5f))
-                        candle1Energy = (candle1Energy - dt * 0.25f).coerceAtLeast(0f)
-                        candle2Energy = (candle2Energy - dt * 0.25f).coerceAtLeast(0f)
+                        if (!draggingStick && stickStrikeStrength > 0f) {
+                            stickPull = (stickPull - dt * 7.5f).coerceAtLeast(0f)
+                            if (stickPull <= 0.02f) {
+                                val s = stickStrikeStrength
+                                stickStrikeStrength = 0f
+                                hitDrum(s)
+                            }
+                        }
+                        stickSwing = (stickSwing - dt * 4.2f).coerceAtLeast(0f)
+                        candle1Tilt *= (1f - min(0.9f, dt * 4.2f))
+                        candle2Tilt *= (1f - min(0.9f, dt * 4.2f))
+                        candle1Energy = (candle1Energy - dt * 0.35f).coerceAtLeast(0f)
+                        candle2Energy = (candle2Energy - dt * 0.35f).coerceAtLeast(0f)
                         val it = wavePulses.listIterator()
                         while (it.hasNext()) {
                             val p = it.next()
                             val nextAge = p.age + dt
                             val waveX = p.originX - nextAge * 0.52f
-                            if (candle2Lit && abs(waveX - candle2XNorm) < 0.03f) {
-                                candle2Tilt = -28f * p.strength; candle2Energy += p.strength * 0.65f
-                                if (candle2Energy >= 1.15f) candle2Lit = false
+                            if (candle2Lit && abs(waveX - candle2XNorm) < 0.032f) {
+                                val closeFactor = if (candle2XNorm >= 0.34f) 1.35f else 0.35f
+                                candle2Tilt = -32f * p.strength * closeFactor
+                                if (candle2XNorm >= 0.34f && p.strength >= 0.45f) {
+                                    candle2Energy += p.strength * 1.25f
+                                    if (candle2Energy >= 1.0f) candle2Lit = false
+                                }
                             }
-                            if (candle1Lit && abs(waveX - candle1XNorm) < 0.03f) {
-                                candle1Tilt = -22f * p.strength; candle1Energy += p.strength * 0.55f
-                                if (candle1Energy >= 1.15f) candle1Lit = false
+                            if (candle1Lit && abs(waveX - candle1XNorm) < 0.032f) {
+                                val closeFactor = if (candle1XNorm >= 0.34f) 1.35f else 0.35f
+                                candle1Tilt = -28f * p.strength * closeFactor
+                                if (candle1XNorm >= 0.34f && p.strength >= 0.45f) {
+                                    candle1Energy += p.strength * 1.25f
+                                    if (candle1Energy >= 1.0f) candle1Lit = false
+                                }
                             }
                             if (nextAge > 1.85f) it.remove() else it.set(p.copy(age = nextAge))
                         }
@@ -263,8 +283,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
                         val ny = offset.y / h
                         when (experiment) {
                             LabExperimentId.SOUND_WAVES_DRUM -> {
-                                if (nx in 0.56f..0.92f && ny in 0.34f..0.82f) hitDrum(1.0f)
-                                else if (abs(nx - candle1XNorm) < 0.07f && ny in 0.36f..0.80f) {
+                                if (abs(nx - candle1XNorm) < 0.07f && ny in 0.36f..0.80f) {
                                     candle1Lit = !candle1Lit; candle1Energy = 0f; SoundEffects.playClick()
                                 } else if (abs(nx - candle2XNorm) < 0.07f && ny in 0.36f..0.80f) {
                                     candle2Lit = !candle2Lit; candle2Energy = 0f; SoundEffects.playClick()
@@ -298,12 +317,18 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
                             val nx = start.x / w; val ny = start.y / h
                             when (experiment) {
                                 LabExperimentId.SOUND_WAVES_DRUM -> {
-                                    draggingCandle = when {
-                                        abs(nx - candle1XNorm) < 0.07f -> 0
-                                        abs(nx - candle2XNorm) < 0.07f -> 1
-                                        else -> -1
+                                    if (nx in 0.44f..0.68f && ny in 0.32f..0.84f) {
+                                        draggingStick = true
+                                        stickPull = 0.2f
+                                        draggingCandle = -1
+                                    } else {
+                                        draggingStick = false
+                                        draggingCandle = when {
+                                            abs(nx - candle1XNorm) < 0.075f -> 0
+                                            abs(nx - candle2XNorm) < 0.075f -> 1
+                                            else -> -1
+                                        }
                                     }
-                                    if (nx > 0.76f) hitDrum(1.05f)
                                 }
                                 LabExperimentId.MAGNETISM -> {
                                     dragMagItem = if (hypot(nx - magnetPos.x, ny - magnetPos.y) < hypot(nx - compassPos.x, ny - compassPos.y)) 1 else 2
@@ -317,7 +342,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
                                 else -> Unit
                             }
                         },
-                        onDragEnd = { draggingCandle = -1; dragMagItem = 0; cradleDragging = false; pendDragging = false; dragBlockIdx = -1; dragLeverSide = 0 },
+                        onDragEnd = { if (draggingStick && stickPull > 0.18f) { stickStrikeStrength = stickPull.coerceIn(0.45f, 1.25f) } else { stickPull = 0f }; draggingStick = false; draggingCandle = -1; dragMagItem = 0; cradleDragging = false; pendDragging = false; dragBlockIdx = -1; dragLeverSide = 0 },
                         onDragCancel = { draggingCandle = -1; dragMagItem = 0; cradleDragging = false; pendDragging = false; dragBlockIdx = -1; dragLeverSide = 0 },
                         onDrag = { change, dragAmount ->
                             change.consume()
@@ -325,8 +350,10 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
                             val nx = change.position.x / w; val ny = change.position.y / h
                             when (experiment) {
                                 LabExperimentId.SOUND_WAVES_DRUM -> {
-                                    if (draggingCandle == 0) candle1XNorm = nx.coerceIn(0.08f, 0.42f)
-                                    else if (draggingCandle == 1) candle2XNorm = nx.coerceIn(0.14f, 0.48f)
+                                    if (draggingStick) {
+                                        stickPull = ((ny - 0.45f) * 2.5f + (0.55f - nx) * 1.6f).coerceIn(0.15f, 1.15f)
+                                    } else if (draggingCandle == 0) candle1XNorm = nx.coerceIn(0.08f, 0.46f)
+                                    else if (draggingCandle == 1) candle2XNorm = nx.coerceIn(0.12f, 0.48f)
                                 }
                                 LabExperimentId.MAGNETISM -> {
                                     if (dragMagItem == 1) magnetPos = Offset(nx.coerceIn(0.14f, 0.86f), ny.coerceIn(0.32f, 0.76f))
@@ -354,7 +381,7 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
         ) {
             val w = size.width; val h = size.height; val tableY = h * 0.775f
             when (experiment) {
-                LabExperimentId.SOUND_WAVES_DRUM -> drawSoundWavesDrumScene(w, h, tableY, drumBmp, stickBmp, candle1XNorm, candle2XNorm, candle1Lit, candle2Lit, candle1Tilt, candle2Tilt, drumSquash, stickSwing, wavePulses, timeSec)
+                LabExperimentId.SOUND_WAVES_DRUM -> drawSoundWavesDrumScene(w, h, tableY, drumBmp, stickBmp, candleBmp, candle1XNorm, candle2XNorm, candle1Lit, candle2Lit, candle1Tilt, candle2Tilt, drumSquash, stickSwing, stickPull, wavePulses, timeSec, textMeasurer)
                 LabExperimentId.MAGNETISM -> drawMagnetismScene(w, h, tableY, magnetBmp, magnetPos, compassPos)
                 LabExperimentId.NEWTONS_CRADLE -> drawNewtonsCradleScene(w, h, tableY, cradleAngle, textMeasurer)
                 LabExperimentId.SIMPLE_PENDULUM -> drawSimplePendulumScene(w, h, tableY, pendAngle, pendLengthIdx, textMeasurer)
@@ -378,38 +405,92 @@ fun PhysicsLabStage(experiment: LabExperimentId, resetTrigger: Int) {
 }
 
 private fun DrawScope.drawSoundWavesDrumScene(
-    w: Float, h: Float, tableY: Float, drumBmp: ImageBitmap, stickBmp: ImageBitmap,
+    w: Float, h: Float, tableY: Float,
+    drumBmp: ImageBitmap, stickBmp: ImageBitmap, candleBmp: ImageBitmap,
     c1X: Float, c2X: Float, c1Lit: Boolean, c2Lit: Boolean, c1Tilt: Float, c2Tilt: Float,
-    drumSquash: Float, stickSwing: Float, pulses: List<LabSoundWavePulse>, timeSec: Float
+    drumSquash: Float, stickSwing: Float, stickPull: Float,
+    pulses: List<LabSoundWavePulse>, timeSec: Float, tm: TextMeasurer
 ) {
-    val candleW = (w * 0.052f).coerceIn(48f, 84f)
+    val candleW = (w * 0.072f).coerceIn(62f, 105f)
     val candleH = (h * 0.21f).coerceIn(135f, 220f)
-    draw3DRedCandle(w * c1X, tableY, candleW, candleH, c1Lit, c1Tilt, timeSec, 0.2f)
-    draw3DRedCandle(w * c2X, tableY, candleW, candleH, c2Lit, c2Tilt, timeSec, 1.9f)
+
+    fun draw3DSpriteCandle(cx: Float, lit: Boolean, tilt: Float, phase: Float) {
+        drawGlassTableShadow(cx, tableY + 2f, candleW * 0.45f, 12f, 0.28f)
+        drawGlassTableReflection(cx, tableY, candleW * 0.55f, candleH * 0.28f, Color(0xFFEF4444), 0.16f)
+        drawImage(
+            candleBmp,
+            dstOffset = IntOffset((cx - candleW / 2f).roundToInt(), (tableY - candleH).roundToInt()),
+            dstSize = IntSize(candleW.roundToInt(), candleH.roundToInt())
+        )
+        val wickTop = Offset(cx, tableY - candleH + 8f)
+        if (lit) {
+            draw3DCandleFlame(wickTop, candleH * 0.28f, tilt, timeSec + phase, 0.85f, true)
+        } else {
+            // Rising smoke wisps when blown out
+            for (k in 0..3) {
+                val sy = wickTop.y - 12f - ((timeSec * 36f + k * 16f) % 58f)
+                val sx = wickTop.x + sin(timeSec * 3f + k * 1.4f) * 8f
+                drawCircle(Color(0x99E2E8F0), 5f + k * 1.5f, Offset(sx, sy))
+            }
+        }
+    }
+
+    draw3DSpriteCandle(w * c1X, c1Lit, c1Tilt, 0.2f)
+    draw3DSpriteCandle(w * c2X, c2Lit, c2Tilt, 1.9f)
+
+    // Glowing longitudinal sound waves traveling left from drumhead skin
     for (p in pulses) {
         val r = p.age * w * 0.56f
-        val alpha = (1f - p.age / 1.85f).coerceIn(0f, 1f) * 0.85f
+        val alpha = (1f - p.age / 1.85f).coerceIn(0f, 1f) * 0.90f
         val cx = w * p.originX; val cy = h * p.originY
         for (k in 0..2) {
             val rk = (r - k * 28f).coerceAtLeast(18f)
-            drawArc(Color(0xFF38BDF8).copy(alpha = alpha * (1f - k * 0.25f)), 148f, 64f, false, Offset(cx - rk, cy - rk * 0.85f), Size(rk * 2f, rk * 1.70f), style = Stroke((6.5f - k * 1.5f).coerceAtLeast(2f), cap = StrokeCap.Round))
+            drawArc(
+                Color(0xFF00F0FF).copy(alpha = alpha * (1f - k * 0.25f)),
+                148f, 64f, false,
+                Offset(cx - rk, cy - rk * 0.85f),
+                Size(rk * 2f, rk * 1.70f),
+                style = Stroke((7.0f - k * 1.6f).coerceAtLeast(2f), cap = StrokeCap.Round)
+            )
         }
     }
-    val drumSize = (h * 0.39f).coerceIn(220f, 380f)
+
+    // 3D Red Drum (skin facing LEFT toward candles)
+    val drumSize = (h * 0.40f).coerceIn(220f, 385f)
     val drumCX = w * 0.72f; val drumBottom = tableY + 4f
     val squashX = 1f - drumSquash * 0.06f * sin(timeSec * 45f)
     val squashY = 1f + drumSquash * 0.04f * sin(timeSec * 45f)
     drawGlassTableShadow(drumCX, tableY + 2f, drumSize * 0.42f, drumSize * 0.09f, 0.30f)
     drawGlassTableReflection(drumCX, tableY, drumSize * 0.68f, drumSize * 0.38f, Color(0xFFDC2626), 0.16f)
     scale(squashX, squashY, Offset(drumCX, drumBottom)) {
-        drawImage(drumBmp, dstOffset = IntOffset((drumCX - drumSize / 2f).roundToInt(), (drumBottom - drumSize).roundToInt()), dstSize = IntSize(drumSize.roundToInt(), drumSize.roundToInt()))
+        drawImage(
+            drumBmp,
+            dstOffset = IntOffset((drumCX - drumSize / 2f).roundToInt(), (drumBottom - drumSize).roundToInt()),
+            dstSize = IntSize(drumSize.roundToInt(), drumSize.roundToInt())
+        )
     }
-    val stickH = (h * 0.30f).coerceIn(170f, 285f); val stickW = stickH * 0.38f; val stickCX = w * 0.845f
-    drawGlassTableShadow(stickCX, tableY + 2f, stickW * 0.55f, 10f, 0.24f)
-    drawGlassTableReflection(stickCX, tableY, stickW * 0.35f, stickH * 0.26f, Color(0xFFD97706), 0.15f)
-    rotate(-stickSwing * 46f, Offset(stickCX, tableY)) {
-        drawImage(stickBmp, dstOffset = IntOffset((stickCX - stickW / 2f).roundToInt(), (tableY - stickH).roundToInt()), dstSize = IntSize(stickW.roundToInt(), stickH.roundToInt()))
+
+    // 3D Drumstick positioned by the LEFT drumhead skin — pull down/back and release to strike!
+    val stickH = (h * 0.30f).coerceIn(170f, 285f)
+    val stickW = stickH * 0.24f
+    val pivotX = w * 0.54f
+    val pivotY = tableY - 4f
+    val angleDeg = 22f - stickPull * 54f + stickSwing * 16f
+    drawGlassTableShadow(pivotX, tableY + 2f, stickW * 0.9f, 10f, 0.24f)
+    rotate(angleDeg, Offset(pivotX, pivotY)) {
+        drawImage(
+            stickBmp,
+            dstOffset = IntOffset((pivotX - stickW / 2f).roundToInt(), (pivotY - stickH).roundToInt()),
+            dstSize = IntSize(stickW.roundToInt(), stickH.roundToInt())
+        )
     }
+
+    drawText(
+        tm,
+        "Pull & release drumstick to hit skin • Drag candles closer to blow out flame",
+        Offset(w * 0.18f, h * 0.14f),
+        TextStyle(color = Color(0xFF0F172A), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+    )
 }
 
 private fun DrawScope.drawMagnetismScene(w: Float, h: Float, tableY: Float, magnetBmp: ImageBitmap, magnetPos: Offset, compassPos: Offset) {

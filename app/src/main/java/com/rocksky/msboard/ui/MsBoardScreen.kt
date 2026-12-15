@@ -200,6 +200,7 @@ import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
 import com.rocksky.msboard.ui.tools.PeriodicTableHelper
 import com.rocksky.msboard.ui.tools.PeriodicTableOverlay
 import com.rocksky.msboard.ui.tools.ScienceLabOverlay
+import com.rocksky.msboard.ui.tools.QuizBattleScreen
 import com.rocksky.msboard.ui.tools.PointsCounterToolWindow
 import com.rocksky.msboard.ui.tools.RandomPickerToolWindow
 import com.rocksky.msboard.ui.tools.StopwatchToolWindow
@@ -457,6 +458,8 @@ fun MsBoardScreen() {
     var showPerfectCircle by remember { mutableStateOf(false) }
     var showPeriodicTable by remember { mutableStateOf(false) }
     var showScienceLab by remember { mutableStateOf(false) }
+    var showQuizBattle by remember { mutableStateOf(false) }
+    var quizBattleConfigJson by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { SoundEffects.init(context) }
     var presentationMode by remember { mutableStateOf(false) }
     var stickyBgColor by remember { mutableStateOf(Color(0xFFFEF08A)) }
@@ -1630,6 +1633,8 @@ fun MsBoardScreen() {
                     "close_periodic_table" -> showPeriodicTable = false
                     "science_lab" -> showScienceLab = true
                     "close_science_lab" -> showScienceLab = false
+                    "quiz_battle" -> { quizBattleConfigJson = arg.takeIf { it.isNotBlank() }; showQuizBattle = true }
+                    "close_quiz_battle" -> showQuizBattle = false
                     "capture" -> showCaptureWin = true
                     "ruler" -> showRuler = !showRuler
                     "protractor" -> showProtractor = !showProtractor
@@ -1649,7 +1654,7 @@ fun MsBoardScreen() {
                     "close_all" -> {
                         showStopwatchWin = false; showCalculator = false; showPicker = false
                         showScoreboard = false; showBrowserWin = false; showMapsWin = false
-                        showGamesWin = false; showDiceWin = false; showPerfectCircle = false
+                        showGamesWin = false; showDiceWin = false; showPerfectCircle = false; showQuizBattle = false
                     }
                 }
             }
@@ -2493,6 +2498,12 @@ fun MsBoardScreen() {
                 onClose = { showScienceLab = false }
             )
         }
+        if (showQuizBattle) {
+            QuizBattleScreen(
+                configJson = quizBattleConfigJson,
+                onClose = { showQuizBattle = false }
+            )
+        }
 
         if (showPerfectCircle) {
             val curBg = pages[currentPageIdx].background
@@ -2630,11 +2641,10 @@ fun MsBoardScreen() {
 
                         SelectBarPillBtn("Graph", onClick = {
                             val bMinY = allSelPts.minOf { it.y }
-                            val capturedIds = allSelStrokeIds.toSet()
+                            graphAnchorPos = Offset(bMinX.coerceAtLeast(40f), (bMinY - 40f).coerceAtLeast(40f))
+                            showGraphPopup = true
+                            graphLoading = true
                             val capturedStrokes = selStrokes.toList()
-                            val boxW = (bMaxX - bMinX).coerceAtLeast(280f)
-                            val targetPos = Offset(bMinX.coerceAtLeast(40f), (bMinY - 40f).coerceAtLeast(40f))
-                            bgSavedToast = "Creating 2D Graph..."
                             scope.launch {
                                 val b64 = withContext(Dispatchers.Default) {
                                     com.rocksky.msboard.ai.VisualSearchEngine.renderStrokesToBitmapBase64(capturedStrokes)
@@ -2646,32 +2656,17 @@ fun MsBoardScreen() {
                                     )
                                 } else {
                                     com.rocksky.msboard.ai.GraphSpec(
-                                        title = "Linear Graph: y = 2x + 1",
-                                        expression = "2*x + 1",
-                                        style = com.rocksky.msboard.ai.GraphStyle.LINEAR,
-                                        xMin = -6f,
-                                        xMax = 6f,
-                                        yMin = -10f,
-                                        yMax = 10f
+                                        title = "Cyan Sine: y = sin(x)",
+                                        expression = "sin(x)",
+                                        style = com.rocksky.msboard.ai.GraphStyle.TRIG_WAVE,
+                                        xMin = -6.28f,
+                                        xMax = 6.28f,
+                                        yMin = -2.0f,
+                                        yMax = 2.0f
                                     )
                                 }
-                                val bmp = withContext(Dispatchers.Default) {
-                                    com.rocksky.msboard.ai.GraphEngine.renderGraphToBitmap(spec, 960, 620)
-                                }
-                                mutatePage { cur ->
-                                    cur.copy(
-                                        strokes = cur.strokes.filterNot { it.id in capturedIds },
-                                        images = cur.images + BoardImageItem(
-                                            id = System.nanoTime(),
-                                            bitmap = bmp,
-                                            position = targetPos,
-                                            sizeDp = (boxW * 0.85f).coerceIn(300f, 460f)
-                                        )
-                                    )
-                                }
-                                selectedStrokeId = null
-                                selectedStrokeIds = emptySet()
-                                bgSavedToast = "2D Graph placed!"
+                                graphSpec = spec
+                                graphLoading = false
                             }
                         }) {
                             Image(

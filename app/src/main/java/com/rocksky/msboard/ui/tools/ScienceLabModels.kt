@@ -5,11 +5,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ScienceSubject(val label: String, val accent: Color) {
@@ -573,4 +578,69 @@ fun DrawScope.draw3DGlassBeaker(
         val ty = tableY - beakerH * (i * 0.18f)
         drawLine(Color(0xAA0F172A), Offset(left + beakerW * 0.62f, ty), Offset(left + beakerW * 0.78f, ty), strokeWidth = 2f)
     }
+}
+
+
+fun phIndicatorColor(ph: Float): Color {
+    val p = ph.coerceIn(0f, 14f)
+    return when {
+        p < 2.5f -> lerp(Color(0xFFDC2626), Color(0xFFEA580C), p / 2.5f)
+        p < 5.0f -> lerp(Color(0xFFEA580C), Color(0xFFF59E0B), (p - 2.5f) / 2.5f)
+        p < 6.5f -> lerp(Color(0xFFF59E0B), Color(0xFF84CC16), (p - 5.0f) / 1.5f)
+        p <= 7.5f -> lerp(Color(0xFF84CC16), Color(0xFF22C55E), (p - 6.5f))
+        p < 9.5f -> lerp(Color(0xFF22C55E), Color(0xFF06B6D4), (p - 7.5f) / 2.0f)
+        p < 11.5f -> lerp(Color(0xFF06B6D4), Color(0xFF2563EB), (p - 9.5f) / 2.0f)
+        else -> lerp(Color(0xFF2563EB), Color(0xFF7C3AED), (p - 11.5f) / 2.5f)
+    }
+}
+
+fun DrawScope.draw3DSpriteBeaker(
+    beakerBmp: ImageBitmap,
+    centerX: Float,
+    tableY: Float,
+    beakerW: Float,
+    beakerH: Float,
+    liquidFraction: Float,
+    liquidColor: Color
+) {
+    drawGlassTableShadow(centerX, tableY + 2f, beakerW * 0.62f, beakerW * 0.15f, 0.24f)
+    drawGlassTableReflection(centerX, tableY, beakerW * 0.85f, beakerH * 0.30f, liquidColor, 0.18f)
+    val left = centerX - beakerW / 2f
+    val top = tableY - beakerH
+    val innerLeft = left + beakerW * 0.13f
+    val innerW = beakerW * 0.74f
+    val innerBottom = tableY - beakerH * 0.07f
+    val liqFrac = liquidFraction.coerceIn(0f, 0.88f)
+    if (liqFrac > 0.02f) {
+        val liqH = beakerH * 0.80f * liqFrac
+        val liqTop = innerBottom - liqH
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    liquidColor.copy(alpha = 0.82f),
+                    liquidColor.copy(alpha = 0.56f),
+                    liquidColor.copy(alpha = 0.85f)
+                ),
+                startX = innerLeft,
+                endX = innerLeft + innerW
+            ),
+            topLeft = Offset(innerLeft, liqTop),
+            size = Size(innerW, liqH),
+            cornerRadius = CornerRadius(12f, 12f)
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.50f), liquidColor.copy(alpha = 0.75f)),
+                center = Offset(centerX, liqTop),
+                radius = innerW * 0.55f
+            ),
+            topLeft = Offset(innerLeft, liqTop - 7f),
+            size = Size(innerW, 14f)
+        )
+    }
+    drawImage(
+        image = beakerBmp,
+        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+        dstSize = IntSize(beakerW.roundToInt().coerceAtLeast(1), beakerH.roundToInt().coerceAtLeast(1))
+    )
 }
