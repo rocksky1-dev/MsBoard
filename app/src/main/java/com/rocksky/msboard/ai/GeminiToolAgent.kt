@@ -106,8 +106,8 @@ object GeminiToolAgent {
                         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$curModel:generateContent?key=${apiKey.trim()}")
                         val conn = (url.openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
-                            connectTimeout = 12000
-                            readTimeout = 30000
+                            connectTimeout = 20000
+                            readTimeout = 90000
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json")
                         }

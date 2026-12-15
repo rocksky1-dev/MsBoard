@@ -451,23 +451,24 @@ fun QuizBattleScreen(
                 } else {
                     val qObj = p1Questions[qIndex.coerceIn(0, totalQ - 1)]
                     val qSize = when {
-                        qObj.question.length > 90 -> if (compact) 14.sp else 16.sp
-                        qObj.question.length > 55 -> if (compact) 16.sp else 19.sp
-                        else -> if (compact) 18.sp else 22.sp
+                        qObj.question.length > 95 -> if (compact) 11.5.sp else 13.5.sp
+                        qObj.question.length > 60 -> if (compact) 13.sp else 15.sp
+                        qObj.question.length > 35 -> if (compact) 14.sp else 16.5.sp
+                        else -> if (compact) 15.5.sp else 18.5.sp
                     }
                     Box(modifier = Modifier.fillMaxSize()) {
                         SlotBox(sw, sh, 0.164f, 0.252f, 0.126f, 0.070f) {
                             Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
                         }
-                        SlotBox(sw, sh, 0.036f, 0.332f, 0.380f, 0.124f) {
+                        SlotBox(sw, sh, 0.032f, 0.324f, 0.388f, 0.145f) {
                             Text(
                                 text = qObj.question,
                                 color = Color(0xFF0F172A),
                                 fontSize = qSize,
-                                lineHeight = qSize * 1.2f,
-                                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                                lineHeight = qSize * 1.15f,
+                                fontFamily = QuizBodyFont, fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                maxLines = 3,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -541,23 +542,24 @@ fun QuizBattleScreen(
                 } else {
                     val qObj = p2Questions[qIndex.coerceIn(0, totalQ - 1)]
                     val qSize = when {
-                        qObj.question.length > 90 -> if (compact) 14.sp else 16.sp
-                        qObj.question.length > 55 -> if (compact) 16.sp else 19.sp
-                        else -> if (compact) 18.sp else 22.sp
+                        qObj.question.length > 95 -> if (compact) 11.5.sp else 13.5.sp
+                        qObj.question.length > 60 -> if (compact) 13.sp else 15.sp
+                        qObj.question.length > 35 -> if (compact) 14.sp else 16.5.sp
+                        else -> if (compact) 15.5.sp else 18.5.sp
                     }
                     Box(modifier = Modifier.fillMaxSize()) {
                         SlotBox(sw, sh, 0.710f, 0.252f, 0.126f, 0.070f) {
                             Text("Q${qIndex + 1}", color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold)
                         }
-                        SlotBox(sw, sh, 0.584f, 0.332f, 0.380f, 0.124f) {
+                        SlotBox(sw, sh, 0.580f, 0.324f, 0.388f, 0.145f) {
                             Text(
                                 text = qObj.question,
                                 color = Color(0xFF0F172A),
                                 fontSize = qSize,
-                                lineHeight = qSize * 1.2f,
-                                fontFamily = QuizDisplayFont, fontWeight = FontWeight.Bold,
+                                lineHeight = qSize * 1.15f,
+                                fontFamily = QuizBodyFont, fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                maxLines = 3,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

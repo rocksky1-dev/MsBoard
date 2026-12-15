@@ -190,6 +190,7 @@ object AiToolCatalog {
     )
 
     private val CORE_QA_TOOLS = setOf(
+        "launch_quiz_battle",
         "web_search",
         "wikipedia_summary",
         "evaluate_math_expr",
@@ -205,7 +206,7 @@ object AiToolCatalog {
             "remove", "hata", "hatao", "replace", "badal", "jagah", "text", "move", "resize", "edit", "layout", "map", "periodic", "element",
             "stopwatch", "timer", "graph", "plot", "chart", "pie", "bar", "venn", "number line",
             "geometry", "triangle", "circle", "triangle", "rectangle", "square", "star", "andar", "inside", "angle", "polygon", "proof", "solve", "equation",
-            "quiz", "quiz battle", "battle", "1v1", "mcq", "sticky", "callout", "formula", "definition", "heading", "bullet",
+            "quiz", "battle", "bana", "again", "karao", "quiz battle", "battle", "1v1", "mcq", "sticky", "callout", "formula", "definition", "heading", "bullet",
             "hindi", "color", "pen", "brush", "background", "theme", "zoom", "undo", "redo",
             "save", "search", "wiki", "youtube", "browser", "mind map", "art", "mandala", "blueprint",
             "image", "photo", "science", "cell", "animal", "character", "kholo", "chala", "start",

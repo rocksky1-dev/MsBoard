@@ -164,26 +164,44 @@ object AiToolRouter {
                     }
                     val endpoint = "$cleanBase/chat/completions"
                     val isNvidiaEndpoint = cleanBase.contains("nvidia.com", ignoreCase = true) || cleanKey.startsWith("nvapi-")
-                    var (code, rootOpt, errBody) = postOpenAiStreaming(
-                        endpoint = endpoint,
-                        apiKey = cleanKey,
-                        body = buildOpenAiCompatiblePayload(
-                            modelId = cleanModel,
-                            messages = messages,
-                            includeParallel = false,
-                            enableThinking = false,
-                            useStream = true,
-                            isNvidia = isNvidiaEndpoint,
-                            includeTools = true,
-                            toolsArray = toolsForPrompt
-                        ),
-                        onThinkingDelta = { liveThinking ->
-                            val tail = liveThinking.trim().lines().filter { it.isNotBlank() }.takeLast(2).joinToString(" ").take(120)
-                            if (tail.isNotBlank()) {
-                                onPlanUpdate("Thinking...", tail)
+                    var (code, rootOpt, errBody) = try {
+                        postOpenAiStreaming(
+                            endpoint = endpoint,
+                            apiKey = cleanKey,
+                            body = buildOpenAiCompatiblePayload(
+                                modelId = cleanModel,
+                                messages = messages,
+                                includeParallel = false,
+                                enableThinking = false,
+                                useStream = true,
+                                isNvidia = isNvidiaEndpoint,
+                                includeTools = true,
+                                toolsArray = toolsForPrompt
+                            ),
+                            onThinkingDelta = { liveThinking ->
+                                val tail = liveThinking.trim().lines().filter { it.isNotBlank() }.takeLast(2).joinToString(" ").take(120)
+                                if (tail.isNotBlank()) {
+                                    onPlanUpdate("Thinking...", tail)
+                                }
                             }
-                        }
-                    )
+                        )
+                    } catch (_: java.net.SocketTimeoutException) {
+                        val retry = postOpenAi(
+                            endpoint,
+                            cleanKey,
+                            buildOpenAiCompatiblePayload(
+                                modelId = cleanModel,
+                                messages = messages,
+                                includeParallel = false,
+                                enableThinking = false,
+                                useStream = false,
+                                isNvidia = isNvidiaEndpoint,
+                                includeTools = true,
+                                toolsArray = toolsForPrompt
+                            )
+                        )
+                        Triple(retry.first, if (retry.first in 200..299) runCatching { JSONObject(retry.second) }.getOrNull() else null, retry.second)
+                    }
                     if (code == 400 || code == 422) {
                         val retry = postOpenAi(
                             endpoint,
@@ -3180,8 +3198,8 @@ object AiToolRouter {
     private fun postOpenAi(endpoint: String, apiKey: String, body: String): Pair<Int, String> {
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 12000
-            readTimeout = 40000
+            connectTimeout = 20000
+            readTimeout = 90000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Authorization", "Bearer $apiKey")
@@ -3240,8 +3258,8 @@ object AiToolRouter {
     ): Triple<Int, JSONObject?, String> {
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 10000
-            readTimeout = 35000
+            connectTimeout = 20000
+            readTimeout = 90000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "text/event-stream")
