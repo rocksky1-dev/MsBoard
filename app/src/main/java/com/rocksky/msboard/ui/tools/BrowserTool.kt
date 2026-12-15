@@ -235,7 +235,23 @@ fun BrowserPopupWindow(
           try {
             if (window.__msBoardImgHooked) return;
             window.__msBoardImgHooked = true;
+            var __msDownX = 0, __msDownY = 0, __msScrolled = false;
+            document.addEventListener('touchstart', function(e) {
+              if (e.touches && e.touches.length > 0) {
+                __msDownX = e.touches[0].clientX;
+                __msDownY = e.touches[0].clientY;
+                __msScrolled = false;
+              }
+            }, true);
+            document.addEventListener('touchmove', function(e) {
+              if (e.touches && e.touches.length > 0) {
+                if (Math.abs(e.touches[0].clientX - __msDownX) > 14 || Math.abs(e.touches[0].clientY - __msDownY) > 14) {
+                  __msScrolled = true;
+                }
+              }
+            }, true);
             document.addEventListener('click', function(e) {
+              if (__msScrolled) return;
               try {
                 var el = e.target;
                 var img = null;
@@ -480,17 +496,34 @@ fun BrowserPopupWindow(
                             },
                             "MsBoardBridge"
                         )
+                        var downX = 0f
+                        var downY = 0f
+                        var isScrolling = false
                         setOnTouchListener { v, event ->
-                            if (event.action == MotionEvent.ACTION_UP) {
-                                val hit = (v as? WebView)?.hitTestResult
-                                val type = hit?.type
-                                val extra = hit?.extra
-                                if ((type == WebView.HitTestResult.IMAGE_TYPE ||
-                                        type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
-                                    !extra.isNullOrBlank()
-                                ) {
-                                    selectedImageSrc = extra
-                                    importError = false
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    downX = event.x
+                                    downY = event.y
+                                    isScrolling = false
+                                }
+                                MotionEvent.ACTION_MOVE -> {
+                                    if (kotlin.math.abs(event.x - downX) > 16f || kotlin.math.abs(event.y - downY) > 16f) {
+                                        isScrolling = true
+                                    }
+                                }
+                                MotionEvent.ACTION_UP -> {
+                                    if (!isScrolling) {
+                                        val hit = (v as? WebView)?.hitTestResult
+                                        val type = hit?.type
+                                        val extra = hit?.extra
+                                        if ((type == WebView.HitTestResult.IMAGE_TYPE ||
+                                                type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                                            !extra.isNullOrBlank()
+                                        ) {
+                                            selectedImageSrc = extra
+                                            importError = false
+                                        }
+                                    }
                                 }
                             }
                             false

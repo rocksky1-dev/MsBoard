@@ -225,63 +225,115 @@ object GraphEngine {
         }
 
         val prompt = """
-            Read the handwritten math equation, function, or values in this whiteboard selection image.
-            Convert it into a plottable y = f(x) expression and choose the best 2D graph style from:
+            Carefully read the handwritten math equation, function, or expression in this smartboard selection image.
+            Convert it into a plottable y = f(x) expression (using standard syntax: sin(x), cos(x), tan(x), x^2, x^3, exp(x), ln(x), sqrt(x), abs(x), floor(x), 1/x, 2*x+1) and choose the best 2D graph style from:
             TRIG_WAVE, PARABOLA, LINEAR, CUBIC, EXPONENTIAL, LOGARITHMIC, CONIC_CIRCLE, ABSOLUTE, HYPERBOLA, STEP_FLOOR, AREA_INTEGRAL, BAR_CHART, SCATTER_FIT, POLAR_ROSE.
-            Return ONLY valid JSON (no markdown) with keys:
-            {"title": "short title", "expression": "valid f(x) like sin(x) or x^2-4 or 2*x+1", "style": "ENUM_NAME", "xMin": -6.28, "xMax": 6.28, "yMin": -2.0, "yMax": 2.0}
+            Return ONLY valid JSON (no markdown fences) with keys:
+            {"title": "short title like y = x^2", "expression": "valid f(x)", "style": "ENUM_NAME", "xMin": -6.0, "xMax": 6.0, "yMin": -6.0, "yMax": 6.0}
         """.trimIndent()
 
-        val rawText = runCatching {
-            val isGemini = cleanKey.startsWith("AIza") ||
-                modelId.startsWith("gemini", ignoreCase = true) ||
-                baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
+        val cleanModel = modelId.trim()
+        val isGemini = cleanKey.startsWith("AIza") ||
+            cleanModel.startsWith("gemini", ignoreCase = true) ||
+            baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
 
-            if (isGemini) {
-                val gm = if (modelId.contains("gemini", ignoreCase = true)) modelId.trim() else "gemini-2.5-flash"
-                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
-                val body = JSONObject().apply {
-                    put("contents", JSONArray().put(JSONObject().apply {
-                        put("parts", JSONArray().apply {
-                            put(JSONObject().put("text", prompt))
-                            put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
-                        })
-                    }))
-                    put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 240))
+        var rawText = ""
+
+        if (isGemini) {
+            val candidates = listOf(
+                cleanModel.takeIf { it.startsWith("gemini", ignoreCase = true) },
+                "gemini-2.5-flash",
+                "gemini-2.0-flash"
+            ).filterNotNull().distinct()
+
+            for (gm in candidates) {
+                var conn: HttpURLConnection? = null
+                try {
+                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$gm:generateContent?key=$cleanKey")
+                    val body = JSONObject().apply {
+                        put("contents", JSONArray().put(JSONObject().apply {
+                            put("parts", JSONArray().apply {
+                                put(JSONObject().put("text", prompt))
+                                put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
+                            })
+                        }))
+                        put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 512))
+                    }
+                    conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 15000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    conn.disconnect()
+                    if (code in 200..299) {
+                        val txt = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)
+                            ?.optJSONObject("content")?.optJSONArray("parts")
+                            ?.optJSONObject(0)?.optString("text", "").orEmpty()
+                            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                            .trim()
+                        if (txt.isNotBlank()) {
+                            rawText = txt
+                            break
+                        }
+                    }
+                    if (code != 404 && code != 429 && code != 503) break
+                } catch (_: Exception) {
+                    runCatching { conn?.disconnect() }
                 }
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 12000; readTimeout = 15000; doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
-                conn.disconnect()
-                JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text", "").orEmpty()
-            } else {
-                val endpoint = baseUrl.trimEnd('/') + "/chat/completions"
-                val body = JSONObject().apply {
-                    put("model", modelId.ifBlank { "gpt-4o-mini" })
-                    put("temperature", 0.1)
-                    put("max_tokens", 240)
-                    put("messages", JSONArray().put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", JSONArray().apply {
-                            put(JSONObject().put("type", "text").put("text", prompt))
-                            put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
-                        })
-                    }))
-                }
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 12000; readTimeout = 15000; doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $cleanKey")
-                }
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
-                conn.disconnect()
-                JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "").orEmpty()
             }
-        }.getOrDefault("")
+        } else {
+            val rawBase = baseUrl.ifBlank { AiToolRouter.DEFAULT_BASE_URL }.trimEnd('/')
+            val cleanBase = if (rawBase.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+                AiToolRouter.DEFAULT_BASE_URL
+            } else rawBase
+            val chatVisionModel = if (AiToolRouter.isVisionCapableModel(cleanModel)) cleanModel else AiToolRouter.DEFAULT_MODEL_ID
+            val vlmCandidates = listOf(chatVisionModel, AiToolRouter.DEFAULT_MODEL_ID).distinct()
+
+            for (mdl in vlmCandidates) {
+                var conn: HttpURLConnection? = null
+                try {
+                    val body = JSONObject().apply {
+                        put("model", mdl)
+                        put("temperature", 0.1)
+                        put("max_tokens", 1024)
+                        put("messages", JSONArray().put(JSONObject().apply {
+                            put("role", "user")
+                            put("content", JSONArray().apply {
+                                put(JSONObject().put("type", "text").put("text", prompt))
+                                put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
+                            })
+                        }))
+                    }
+                    conn = (URL("$cleanBase/chat/completions").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 15000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $cleanKey")
+                    }
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    conn.disconnect()
+                    if (code in 200..299) {
+                        val msgObj = JSONObject(resp).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                        val contentStr = msgObj?.optString("content", "")?.takeIf { it != "null" }.orEmpty()
+                        val reasonStr = msgObj?.optString("reasoning_content", "")?.takeIf { it != "null" }.orEmpty()
+                        val stripped = (if (contentStr.isNotBlank()) contentStr else reasonStr)
+                            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+                            .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
+                            .trim()
+                        if (stripped.isNotBlank()) {
+                            rawText = stripped
+                            break
+                        }
+                    }
+                    if (code != 404 && code != 429 && code != 503) break
+                } catch (_: Exception) {
+                    runCatching { conn?.disconnect() }
+                }
+            }
+        }
 
         val cleaned = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val obj = runCatching {

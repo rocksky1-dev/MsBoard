@@ -228,9 +228,10 @@ fun BoardCanvas(
 
     LaunchedEffect(page.strokes) {
         while (page.strokes.any { it.penStyle == PenStyle.LASER || it.blinkFade }) {
-            nowMs = System.currentTimeMillis()
-            onExpireLasers(nowMs)
-            delay(16L)
+            androidx.compose.runtime.withFrameMillis {
+                nowMs = System.currentTimeMillis()
+                onExpireLasers(nowMs)
+            }
         }
     }
 
@@ -717,11 +718,15 @@ fun BoardCanvas(
                         if (age >= 10_000L) {
                             0f
                         } else {
-                            // Silky 60fps continuous cosine pulse (gentle dip & immediate smooth rise) + smooth tail fade
-                            val pulse = 0.5f + 0.5f * cos(age * 2f * PI.toFloat() / 1150f)
-                            val softBlink = 0.44f + 0.56f * pulse
-                            val gradFade = 1f - (age / 10_000f) * 0.40f
-                            val endFade = if (age > 8200L) (1f - (age - 8200f) / 1800f).coerceIn(0f, 1f) else 1f
+                            // Ultra-smooth VSYNC cosine breathing blink + cosine ease-out tail
+                            val pulse = 0.5f + 0.5f * cos(age * 2f * PI.toFloat() / 1450f)
+                            val smoothPulse = pulse * pulse * (3f - 2f * pulse)
+                            val softBlink = 0.25f + 0.75f * smoothPulse
+                            val gradFade = 1f - (age / 10_000f) * 0.28f
+                            val endFade = if (age > 7800L) {
+                                val t = ((age - 7800f) / 2200f).coerceIn(0f, 1f)
+                                0.5f + 0.5f * cos(t * PI.toFloat())
+                            } else 1f
                             (softBlink * gradFade * endFade).coerceIn(0f, 1f)
                         }
                     }
@@ -1296,11 +1301,6 @@ private fun DrawScope.drawBoardStroke(
                     2 -> -10f
                     else -> 7f
                 }
-                drawCircle(
-                    color = Color(0x4DFACC15).copy(alpha = 0.45f * finalAlpha),
-                    radius = sPx * 0.56f,
-                    center = pt
-                )
                 rotate(degrees = tiltDeg, pivot = pt) {
                     drawImage(
                         image = starStampBitmap,
