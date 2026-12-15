@@ -565,6 +565,7 @@ fun BrowserPopupWindow(
 }
 
 
+@Composable
 private fun BrowserFloatingImportPill(
     visible: Boolean,
     importError: Boolean,
