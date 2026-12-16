@@ -198,6 +198,7 @@ fun DraggableToolWindow(
 @Composable
 fun MoreToolsMenuPopover(
     onSelectTool: (MoreToolId) -> Unit,
+    onEditTools: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val cfg = LocalConfiguration.current
@@ -237,6 +238,28 @@ fun MoreToolsMenuPopover(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x330284C7))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFDBEAFE))))
+                    .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(12.dp))
+                    .clickable {
+                        SoundEffects.playClick()
+                        onEditTools()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Edit Tools",
+                    color = Color(0xFF0369A1),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(34.dp)

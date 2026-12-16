@@ -173,7 +173,7 @@ object AiToolRouter {
                                 messages = messages,
                                 includeParallel = false,
                                 enableThinking = false,
-                                useStream = !isNvidiaEndpoint,
+                                useStream = true,
                                 isNvidia = isNvidiaEndpoint,
                                 includeTools = true,
                                 toolsArray = toolsForPrompt
@@ -3415,10 +3415,7 @@ object AiToolRouter {
             }
             put("temperature", 0.25)
             put("top_p", 0.95)
-            put("max_tokens", if (isNvidia) 4096 else 16384)
-            if (isNvidia && !enableThinking) {
-                put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
-            }
+            put("max_tokens", 16384)
             if (useStream) put("stream", true)
         }.toString()
     }

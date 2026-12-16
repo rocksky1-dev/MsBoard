@@ -196,7 +196,11 @@ import com.rocksky.msboard.ui.tools.MapsToolHelper
 import com.rocksky.msboard.ui.tools.MapsToolWindow
 import com.rocksky.msboard.ui.tools.MoreToolId
 import com.rocksky.msboard.ui.tools.PerfectCircleBoardOverlay
+import com.rocksky.msboard.ui.tools.EditDockToolsPopup
+import com.rocksky.msboard.ui.tools.EditableDockItem
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
+import com.rocksky.msboard.ui.tools.parseDockOrder
+import com.rocksky.msboard.ui.tools.serializeDockOrder
 import com.rocksky.msboard.ui.tools.PeriodicTableHelper
 import com.rocksky.msboard.ui.tools.PeriodicTableOverlay
 import com.rocksky.msboard.ui.tools.ScienceLabOverlay
@@ -375,6 +379,10 @@ fun MsBoardScreen() {
     var currentPageIdx by remember { mutableIntStateOf(0) }
 
     var activeTool by remember { mutableStateOf(DockTool.PEN) }
+    var dockToolsOrder by remember {
+        mutableStateOf(parseDockOrder(BoardRepository.loadConfig(context, "pref_dock_tools_order")))
+    }
+    var showEditDockTools by remember { mutableStateOf(false) }
     var penStyle by remember {
         mutableStateOf(
             BoardRepository.loadConfig(context, "pref_pen_style").let { saved ->
@@ -3302,9 +3310,25 @@ fun MsBoardScreen() {
                             MoreToolId.SCIENCE_LAB -> showScienceLab = true
                         }
                     },
+                    onEditTools = {
+                        activePopup = ActivePopup.NONE
+                        showEditDockTools = true
+                    },
                     onClose = { activePopup = ActivePopup.NONE }
                 )
             }
+        }
+
+        if (showEditDockTools) {
+            EditDockToolsPopup(
+                initialActiveTools = dockToolsOrder,
+                onSave = { updatedOrder ->
+                    dockToolsOrder = updatedOrder
+                    BoardRepository.saveConfig(context, "pref_dock_tools_order", serializeDockOrder(updatedOrder))
+                    showEditDockTools = false
+                },
+                onDismiss = { showEditDockTools = false }
+            )
         }
 
         if (!showQuizBattle) {
@@ -3448,91 +3472,103 @@ fun MsBoardScreen() {
                     )
                     val toolSlotW = (48f * uiScale * dockBarScale * dockBtnScale).coerceIn(36f, 76f).dp
                     val toolGap = (2f * uiScale * dockBtnScale).coerceIn(1f, 6f).dp
-                    val activeToolIdx = when (activeTool) {
-                        DockTool.SELECT -> 0
-                        DockTool.PEN -> 1
-                        DockTool.ERASER -> 2
-                        DockTool.SHAPES -> 4
-                        DockTool.MODEL_3D -> 5
-                        DockTool.GEOMETRY -> 6
-                        DockTool.INSERT -> 7
-                        DockTool.MORE -> 8
+                    val activeEditableMatch = when (activeTool) {
+                        DockTool.SELECT -> EditableDockItem.SELECT
+                        DockTool.PEN -> EditableDockItem.PEN
+                        DockTool.ERASER -> EditableDockItem.ERASER
+                        DockTool.SHAPES -> EditableDockItem.SHAPES
+                        DockTool.MODEL_3D -> EditableDockItem.MODEL_3D
+                        DockTool.GEOMETRY -> EditableDockItem.GEOMETRY
+                        DockTool.INSERT -> EditableDockItem.INSERT
+                        DockTool.MORE -> null
                     }
+                    val activeToolIdx = if (activeTool == DockTool.MORE) {
+                        dockToolsOrder.size
+                    } else {
+                        dockToolsOrder.indexOf(activeEditableMatch)
+                    }
+                    val showActiveBubble = activeToolIdx >= 0
                     val bubbleOffsetX by animateDpAsState(
-                        targetValue = (toolSlotW + toolGap) * activeToolIdx,
+                        targetValue = (toolSlotW + toolGap) * activeToolIdx.coerceAtLeast(0),
                         animationSpec = spring(dampingRatio = 0.84f, stiffness = 1400f),
                         label = "dockBubbleX"
                     )
                     val dockDensity = LocalDensity.current
                     Box(contentAlignment = Alignment.CenterStart) {
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    translationX = with(dockDensity) { bubbleOffsetX.toPx() }
-                                }
-                                .width(toolSlotW)
-                                .height(dockH - (8f * uiScale).dp)
-                                .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x660284C7), spotColor = Color(0x660284C7))
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MsColors.LiquidGlassActiveFill)
-                                .border(1.3.dp, MsColors.LiquidGlassActiveBorder, RoundedCornerShape(14.dp))
-                        )
+                        if (showActiveBubble) {
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        translationX = with(dockDensity) { bubbleOffsetX.toPx() }
+                                    }
+                                    .width(toolSlotW)
+                                    .height(dockH - (8f * uiScale).dp)
+                                    .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x660284C7), spotColor = Color(0x660284C7))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MsColors.LiquidGlassActiveFill)
+                                    .border(1.3.dp, MsColors.LiquidGlassActiveBorder, RoundedCornerShape(14.dp))
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(toolGap),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
-                            ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                if (activeTool != DockTool.PEN) {
-                                    activeTool = DockTool.PEN
-                                    activePopup = ActivePopup.NONE
-                                } else {
-                                    activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
+                            dockToolsOrder.forEach { dockItem ->
+                                when (dockItem) {
+                                    EditableDockItem.SELECT -> ScaledToolBtn("Select", activeTool == DockTool.SELECT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, { activeTool = DockTool.SELECT; activePopup = ActivePopup.NONE }) { SelectCursorIcon(it, iconSz) }
+                                    EditableDockItem.PEN -> ScaledToolBtn("Pen", activeTool == DockTool.PEN, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        if (activeTool != DockTool.PEN) {
+                                            activeTool = DockTool.PEN
+                                            activePopup = ActivePopup.NONE
+                                        } else {
+                                            activePopup = if (activePopup == ActivePopup.PEN) ActivePopup.NONE else ActivePopup.PEN
+                                        }
+                                    }) { PenToolIcon(it, iconSz) }
+                                    EditableDockItem.ERASER -> ScaledToolBtn("Eraser", activeTool == DockTool.ERASER, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        if (activeTool != DockTool.ERASER) {
+                                            activeTool = DockTool.ERASER
+                                            activePopup = ActivePopup.NONE
+                                        } else {
+                                            activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
+                                        }
+                                    }) { EraserToolIcon(it, iconSz) }
+                                    EditableDockItem.CLEAR_ALL -> ScaledToolBtn("Clear All", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        runCatching {
+                                            pendingInkBatch.clear()
+                                            shapePenBatch.clear()
+                                            isShapePenDrawing = false
+                                            offlineShapePicker = null
+                                            selectedStrokeId = null
+                                            mutatePage { cur ->
+                                                cur.copy(
+                                                    strokes = emptyList(),
+                                                    textItems = emptyList(),
+                                                    models3D = emptyList(),
+                                                    sketchfabModels = emptyList(),
+                                                    images = emptyList()
+                                                )
+                                            }
+                                            activePopup = ActivePopup.NONE
+                                        }
+                                    }) { ClearBoardIcon(it, iconSz) }
+                                    EditableDockItem.SHAPES -> ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        activeTool = DockTool.SHAPES
+                                        activePopup = if (activePopup == ActivePopup.SHAPES) ActivePopup.NONE else ActivePopup.SHAPES
+                                    }) { ShapesToolIcon(it, iconSz) }
+                                    EditableDockItem.MODEL_3D -> ScaledToolBtn("3D Model", activeTool == DockTool.MODEL_3D, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        activeTool = DockTool.MODEL_3D
+                                        activePopup = if (activePopup == ActivePopup.MODEL_3D) ActivePopup.NONE else ActivePopup.MODEL_3D
+                                    }) { Cube3DIcon(it, iconSz) }
+                                    EditableDockItem.GEOMETRY -> ScaledToolBtn("Geometry", activeTool == DockTool.GEOMETRY, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        activeTool = DockTool.GEOMETRY
+                                        activePopup = if (activePopup == ActivePopup.GEOMETRY) ActivePopup.NONE else ActivePopup.GEOMETRY
+                                    }) { GeometryToolIcon(it, iconSz) }
+                                    EditableDockItem.INSERT -> ScaledToolBtn("Insert", activeTool == DockTool.INSERT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        activeTool = DockTool.INSERT
+                                        activePopup = if (activePopup == ActivePopup.INSERT) ActivePopup.NONE else ActivePopup.INSERT
+                                    }) { InsertPlusBoxIcon(it, iconSz) }
                                 }
-                            }) { PenToolIcon(it, iconSz) }
-                            ScaledToolBtn("Eraser", activeTool == DockTool.ERASER, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                if (activeTool != DockTool.ERASER) {
-                                    activeTool = DockTool.ERASER
-                                    activePopup = ActivePopup.NONE
-                                } else {
-                                    activePopup = if (activePopup == ActivePopup.ERASER) ActivePopup.NONE else ActivePopup.ERASER
-                                }
-                            }) { EraserToolIcon(it, iconSz) }
-                            ScaledToolBtn("Clear All", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                runCatching {
-                                    pendingInkBatch.clear()
-                                    shapePenBatch.clear()
-                                    isShapePenDrawing = false
-                                    offlineShapePicker = null
-                                    selectedStrokeId = null
-                                    mutatePage { cur ->
-                                        cur.copy(
-                                            strokes = emptyList(),
-                                            textItems = emptyList(),
-                                            models3D = emptyList(),
-                                            sketchfabModels = emptyList(),
-                                            images = emptyList()
-                                        )
-                                    }
-                                    activePopup = ActivePopup.NONE
-                                }
-                            }) { ClearBoardIcon(it, iconSz) }
-                            ScaledToolBtn("Shapes", activeTool == DockTool.SHAPES, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.SHAPES
-                                activePopup = if (activePopup == ActivePopup.SHAPES) ActivePopup.NONE else ActivePopup.SHAPES
-                            }) { ShapesToolIcon(it, iconSz) }
-                            ScaledToolBtn("3D Model", activeTool == DockTool.MODEL_3D, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.MODEL_3D
-                                activePopup = if (activePopup == ActivePopup.MODEL_3D) ActivePopup.NONE else ActivePopup.MODEL_3D
-                            }) { Cube3DIcon(it, iconSz) }
-                            ScaledToolBtn("Geometry", activeTool == DockTool.GEOMETRY, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.GEOMETRY
-                                activePopup = if (activePopup == ActivePopup.GEOMETRY) ActivePopup.NONE else ActivePopup.GEOMETRY
-                            }) { GeometryToolIcon(it, iconSz) }
-                            ScaledToolBtn("Insert", activeTool == DockTool.INSERT, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
-                                activeTool = DockTool.INSERT
-                                activePopup = if (activePopup == ActivePopup.INSERT) ActivePopup.NONE else ActivePopup.INSERT
-                            }) { InsertPlusBoxIcon(it, iconSz) }
+                            }
                             ScaledToolBtn("More", activeTool == DockTool.MORE, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
                                 activeTool = DockTool.MORE
                                 activePopup = if (activePopup == ActivePopup.MORE) ActivePopup.NONE else ActivePopup.MORE

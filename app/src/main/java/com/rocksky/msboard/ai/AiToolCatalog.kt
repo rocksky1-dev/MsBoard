@@ -223,7 +223,7 @@ object AiToolCatalog {
             .any { q.contains(it) }
     }
 
-    private val QUIZ_BATTLE_TOOLS = setOf("launch_quiz_battle", "web_search", "evaluate_math_expr")
+    private val QUIZ_BATTLE_TOOLS = setOf("launch_quiz_battle")
     private val UTILITY_TOOLS = setOf(
         "launch_quiz_battle", "control_stopwatch", "open_science_lab", "open_games_window",
         "open_dice_window", "open_calculator", "web_search", "wikipedia_summary", "evaluate_math_expr"

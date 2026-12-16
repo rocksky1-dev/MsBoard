@@ -246,6 +246,9 @@ fun BoardCanvas(
 
                     var multiTouchMode = false
                     var selectDragMode = SelectDragMode.NONE
+                    var selectedImageId: Long? = null
+                    var draggingImageId: Long? = null
+                    var resizingImageId: Long? = null
                     var activeSelectedId: Long? = currentSelectedIdState
                     val downBoard = screenToBoard(down.position)
                     var lastSinglePos = downBoard
@@ -311,18 +314,47 @@ fun BoardCanvas(
                                 }
                             }
                             DockTool.SELECT -> {
+                                draggingImageId = null
+                                resizingImageId = null
+                                val imgHit = currentPageState.images.lastOrNull { img ->
+                                    if (img.isLocked || img.isSlideEmbedded) false
+                                    else {
+                                        val px = with(density) { img.sizeDp.dp.toPx() }
+                                        downBoard.x in (img.position.x - 16f)..(img.position.x + px + 16f) &&
+                                            downBoard.y in (img.position.y - 16f)..(img.position.y + px + 16f)
+                                    }
+                                }
+                                val selImg = selectedImageId?.let { sid ->
+                                    currentPageState.images.firstOrNull { it.id == sid && !it.isLocked && !it.isSlideEmbedded }
+                                }
+                                val selImgPx = selImg?.let { with(density) { it.sizeDp.dp.toPx() } } ?: 0f
+                                val hitResizeCorner = selImg != null &&
+                                    hypot(downBoard.x - (selImg.position.x + selImgPx), downBoard.y - (selImg.position.y + selImgPx)) <= 44f
+
                                 val selStrokes = currentPageState.strokes.filter { it.id in currentSelectedIdsState }
                                 val selBounds = computeCombinedBounds(selStrokes, 26f)
-                                if (selStrokes.isNotEmpty() && selBounds != null && isNearCornerHandle(downBoard, selBounds)) {
+                                if (hitResizeCorner && selImg != null) {
+                                    lassoPoints.clear()
+                                    resizingImageId = selImg.id
+                                    selectDragMode = SelectDragMode.RESIZE
+                                } else if (imgHit != null) {
+                                    lassoPoints.clear()
+                                    selectedImageId = imgHit.id
+                                    draggingImageId = imgHit.id
+                                    selectDragMode = SelectDragMode.MOVE
+                                } else if (selStrokes.isNotEmpty() && selBounds != null && isNearCornerHandle(downBoard, selBounds)) {
+                                    selectedImageId = null
                                     lassoPoints.clear()
                                     selectDragMode = SelectDragMode.RESIZE
                                 } else if (selStrokes.isNotEmpty() && selBounds != null &&
                                     downBoard.x in selBounds.left..selBounds.right &&
                                     downBoard.y in selBounds.top..selBounds.bottom
                                 ) {
+                                    selectedImageId = null
                                     lassoPoints.clear()
                                     selectDragMode = SelectDragMode.MOVE
                                 } else {
+                                    selectedImageId = null
                                     lassoPoints.clear()
                                     lassoPoints.add(downBoard)
                                     selectDragMode = SelectDragMode.LASSO
@@ -466,7 +498,21 @@ fun BoardCanvas(
 
                             when (currentToolState) {
                                 DockTool.SELECT -> {
-                                    if (selectDragMode == SelectDragMode.LASSO) {
+                                    val activeResizeImgId = resizingImageId
+                                    val activeDragImgId = draggingImageId
+                                    if (activeResizeImgId != null && dist > 0.3f) {
+                                        val targetImg = currentPageState.images.firstOrNull { it.id == activeResizeImgId }
+                                        if (targetImg != null) {
+                                            val px = with(density) { targetImg.sizeDp.dp.toPx() }
+                                            val center = Offset(targetImg.position.x + px / 2f, targetImg.position.y + px / 2f)
+                                            val prevDist = hypot(pt.x - delta.x - center.x, pt.y - delta.y - center.y).coerceAtLeast(24f)
+                                            val newDist = hypot(pt.x - center.x, pt.y - center.y).coerceAtLeast(24f)
+                                            val factor = (newDist / prevDist).coerceIn(0.85f, 1.18f)
+                                            onScaleImageState(activeResizeImgId, factor)
+                                        }
+                                    } else if (activeDragImgId != null && dist > 0.2f) {
+                                        onMoveImageState(activeDragImgId, delta)
+                                    } else if (selectDragMode == SelectDragMode.LASSO) {
                                         val last = lassoPoints.lastOrNull()
                                         if (last == null || hypot(pt.x - last.x, pt.y - last.y) > 2.2f) {
                                             lassoPoints.add(pt)
@@ -510,6 +556,8 @@ fun BoardCanvas(
                         }
                     } while (event.changes.any { it.pressed })
 
+                    draggingImageId = null
+                    resizingImageId = null
                     if (currentToolState == DockTool.PEN) {
                         onPenDrawingStateChangedState(false)
                     }
@@ -650,26 +698,7 @@ fun BoardCanvas(
                 val imgModifier = Modifier
                     .offset { IntOffset(liveImgX, liveImgY) }
                     .size(liveImgDp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .then(
-                        if (activeTool == DockTool.SELECT) {
-                            Modifier.border(
-                                width = 1.8.dp,
-                                color = MsColors.SelectBlue.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        } else Modifier
-                    )
-                    .let { base ->
-                        if (activeTool == DockTool.SELECT) {
-                            base.pointerInput(img.id) {
-                                detectDragGestures { change, dragAmount ->
-                                    change.consume()
-                                    if (!img.isLocked) onMoveImage(img.id, dragAmount)
-                                }
-                            }
-                        } else base
-                    }
+                    .clip(RoundedCornerShape(10.dp))
                 Image(
                     bitmap = cachedImageBitmap,
                     contentDescription = "Board Image",
