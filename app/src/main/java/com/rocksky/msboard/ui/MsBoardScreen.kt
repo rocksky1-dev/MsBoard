@@ -197,6 +197,8 @@ import com.rocksky.msboard.ui.tools.MapsToolWindow
 import com.rocksky.msboard.ui.tools.MoreToolId
 import com.rocksky.msboard.ui.tools.PerfectCircleBoardOverlay
 import com.rocksky.msboard.ui.tools.EditDockToolsPopup
+import com.rocksky.msboard.ui.tools.ExitConfirmGlassDialog
+import com.rocksky.msboard.ui.tools.ExitToolIcon
 import com.rocksky.msboard.ui.tools.EditableDockItem
 import com.rocksky.msboard.ui.tools.MoreToolsMenuPopover
 import com.rocksky.msboard.ui.tools.parseDockOrder
@@ -380,9 +382,10 @@ fun MsBoardScreen() {
 
     var activeTool by remember { mutableStateOf(DockTool.PEN) }
     var dockToolsOrder by remember {
-        mutableStateOf(parseDockOrder(BoardRepository.loadConfig(context, "pref_dock_tools_order")))
+        mutableStateOf(parseDockOrder(BoardRepository.loadConfig(context, "pref_dock_tools_order_v2")))
     }
     var showEditDockTools by remember { mutableStateOf(false) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
     var penStyle by remember {
         mutableStateOf(
             BoardRepository.loadConfig(context, "pref_pen_style").let { saved ->
@@ -3324,10 +3327,20 @@ fun MsBoardScreen() {
                 initialActiveTools = dockToolsOrder,
                 onSave = { updatedOrder ->
                     dockToolsOrder = updatedOrder
-                    BoardRepository.saveConfig(context, "pref_dock_tools_order", serializeDockOrder(updatedOrder))
+                    BoardRepository.saveConfig(context, "pref_dock_tools_order_v2", serializeDockOrder(updatedOrder))
                     showEditDockTools = false
                 },
                 onDismiss = { showEditDockTools = false }
+            )
+        }
+
+        if (showExitConfirmDialog) {
+            ExitConfirmGlassDialog(
+                onConfirmExit = {
+                    showExitConfirmDialog = false
+                    (context as? android.app.Activity)?.finishAffinity()
+                },
+                onDismiss = { showExitConfirmDialog = false }
             )
         }
 
@@ -3567,6 +3580,10 @@ fun MsBoardScreen() {
                                         activeTool = DockTool.INSERT
                                         activePopup = if (activePopup == ActivePopup.INSERT) ActivePopup.NONE else ActivePopup.INSERT
                                     }) { InsertPlusBoxIcon(it, iconSz) }
+                                    EditableDockItem.EXIT -> ScaledToolBtn("Exit", false, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
+                                        activePopup = ActivePopup.NONE
+                                        showExitConfirmDialog = true
+                                    }) { ExitToolIcon(iconSz) }
                                 }
                             }
                             ScaledToolBtn("More", activeTool == DockTool.MORE, uiScale, toolSlotW, dockH - (8f * uiScale).dp, labelSp, {
