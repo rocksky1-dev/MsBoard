@@ -317,7 +317,7 @@ fun BoardCanvas(
                                 draggingImageId = null
                                 resizingImageId = null
                                 val imgHit = currentPageState.images.lastOrNull { img ->
-                                    if (img.isLocked || img.isSlideEmbedded) false
+                                    if (img.isLocked || img.slideNormX != null) false
                                     else {
                                         val px = with(density) { img.sizeDp.dp.toPx() }
                                         downBoard.x in (img.position.x - 16f)..(img.position.x + px + 16f) &&
@@ -325,7 +325,7 @@ fun BoardCanvas(
                                     }
                                 }
                                 val selImg = selectedImageId?.let { sid ->
-                                    currentPageState.images.firstOrNull { it.id == sid && !it.isLocked && !it.isSlideEmbedded }
+                                    currentPageState.images.firstOrNull { it.id == sid && !it.isLocked && it.slideNormX == null }
                                 }
                                 val selImgPx = selImg?.let { with(density) { it.sizeDp.dp.toPx() } } ?: 0f
                                 val hitResizeCorner = selImg != null &&
