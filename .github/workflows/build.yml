@@ -22,16 +22,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Accept Android SDK licenses & install Android 34
-        run: |
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Install bsdiff for Delta Patches
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq bsdiff
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -46,16 +36,15 @@ jobs:
           rm -f app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart1.kt \
                 app/src/main/java/com/rocksky/msboard/ui/tools/ArcadeGamesPart2.kt
 
-      - name: Build Debug & Release APKs
-        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+      - name: Build Release APK (Fast Mode)
+        run: gradle assembleRelease --parallel --build-cache --no-daemon
 
-      - name: Prepare Release APK & Delta Patch
-        id: release_prep
+      - name: Install bsdiff & Prepare Delta Patch
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_NUM: ${{ github.run_number }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bsdiff
           NEW_APK="MsBoard-v1.0.${RUN_NUM}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$NEW_APK"
           mkdir -p release_assets
@@ -86,13 +75,6 @@ jobs:
               print("Skipping delta patch (no previous release or error):", e)
           PYEOF
 
-      - name: Upload MsBoard Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MsBoard-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
       - name: Upload MsBoard Release APK
         uses: actions/upload-artifact@v4
         with:
@@ -100,13 +82,13 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Auto-Publish GitHub Release (Full APK + Delta Patch)
+      - name: Auto-Publish GitHub Release (Release APK + Delta Patch)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: MsBoard v1.0.${{ github.run_number }}
-          body: "Auto-released MsBoard build #${{ github.run_number }} with full APK and smart Delta Patch (.bsdiff)."
+          body: "Auto-released MsBoard build #${{ github.run_number }} with Release APK and smart Delta Patch (.bsdiff)."
           files: release_assets/*
           make_latest: true
         env:

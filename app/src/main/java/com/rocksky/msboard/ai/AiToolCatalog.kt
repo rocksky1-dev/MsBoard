@@ -223,11 +223,34 @@ object AiToolCatalog {
             .any { q.contains(it) }
     }
 
+    private val QUIZ_BATTLE_TOOLS = setOf("launch_quiz_battle", "web_search", "evaluate_math_expr")
+    private val UTILITY_TOOLS = setOf(
+        "launch_quiz_battle", "control_stopwatch", "open_science_lab", "open_games_window",
+        "open_dice_window", "open_calculator", "web_search", "wikipedia_summary", "evaluate_math_expr"
+    )
+
     fun buildOpenAiToolsJsonForPrompt(prompt: String): JSONArray {
-        if (hasBoardOrActionIntent(prompt)) return buildOpenAiToolsJson(includePpt = hasPptIntent(prompt))
+        val q = prompt.lowercase()
+        val isQuizBattle = q.contains("battle") || q.contains("1v1") ||
+            (q.contains("quiz") && !q.contains("ppt") && !q.contains("slide") && !q.contains("presentation"))
+        val isBoardDrawOrEdit = listOf(
+            "draw", "sketch", "diagram", "board", "page", "clear", "delete", "erase", "move",
+            "resize", "color", "pen", "brush", "shape", "circle", "triangle", "rectangle",
+            "angle", "3d", "model", "map", "periodic", "mind map", "translate", "text",
+            "write", "likh", "banao", "lagao", "image", "photo", "blueprint", "geometry", "proof"
+        ).any { q.contains(it) }
+
+        val allowedSubset: Set<String>? = when {
+            isQuizBattle && !isBoardDrawOrEdit -> QUIZ_BATTLE_TOOLS
+            !hasBoardOrActionIntent(prompt) -> CORE_QA_TOOLS
+            !hasPptIntent(prompt) && !isBoardDrawOrEdit -> UTILITY_TOOLS
+            else -> null
+        }
+
+        if (allowedSubset == null) return buildOpenAiToolsJson(includePpt = hasPptIntent(prompt))
         val arr = JSONArray()
         for (spec in TOOL_SPECS) {
-            if (spec.name !in CORE_QA_TOOLS) continue
+            if (spec.name !in allowedSubset) continue
             val propObj = JSONObject()
             spec.props.forEach { (k, t) -> propObj.put(k, JSONObject().put("type", t)) }
             arr.put(

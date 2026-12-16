@@ -107,7 +107,7 @@ object AiToolRouter {
 
                 onPlanUpdate("Thinking...", "")
                 val isVisionModel = isVisionCapableModel(cleanModel)
-                val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && (needsBoardVision(prompt) || AiToolCatalog.hasBoardOrActionIntent(prompt)))
+                val attachBoardVision = !imageBase64.isNullOrBlank() || (isVisionModel && needsBoardVision(prompt))
                 val initialBoardImg = if (!imageBase64.isNullOrBlank()) imageBase64 else if (attachBoardVision) actions.captureBoardImageBase64() else null
                 val userTextPrompt = if (AiToolCatalog.hasBoardOrActionIntent(prompt)) {
                     "BOARD_JSON: ${actions.getBoardContextJson()}\n\nUSER_REQUEST: $prompt"
@@ -173,7 +173,7 @@ object AiToolRouter {
                                 messages = messages,
                                 includeParallel = false,
                                 enableThinking = false,
-                                useStream = true,
+                                useStream = !isNvidiaEndpoint,
                                 isNvidia = isNvidiaEndpoint,
                                 includeTools = true,
                                 toolsArray = toolsForPrompt
@@ -3415,7 +3415,10 @@ object AiToolRouter {
             }
             put("temperature", 0.25)
             put("top_p", 0.95)
-            put("max_tokens", 16384)
+            put("max_tokens", if (isNvidia) 4096 else 16384)
+            if (isNvidia && !enableThinking) {
+                put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+            }
             if (useStream) put("stream", true)
         }.toString()
     }
